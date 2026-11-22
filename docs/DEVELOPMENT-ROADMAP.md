@@ -62,3 +62,9 @@ Current local package: `dist/live-validation-1.2.1/DeadlockHelper.exe` (`1.2.1-d
 The beta is built from the live-tested 1.2.1-dev code. Full lifecycle validation covered Standard/Unranked, including automatic report display. Comparing three local summaries with the corresponding public results matched objective damage for 35 of 36 players. For the single differing row, the public final sample was one second later than the local capture. The cause remains unverified. Live Ranked hero swaps, confirmed lanes, final inventory, and FPS/1% lows are still open.
 
 See [release notes](RELEASE-v1.2.0-beta.1.md) and the [GitHub release](https://github.com/Alexkvintin/deadlock-helper/releases/tag/v1.2.0-beta.1).
+
+### Player Intelligence 1.3.0-dev
+
+Local checkpoint with recurring-roster party evidence, offline skill calibration, Scout Player Assessment and comparable history windows, a situational anti-heal shortcut, two-player comparison and separate verified public-final revisions. Reproducible checks and remaining manual validation are in [Player Intelligence 1.3](PLAYER-INTELLIGENCE-1.3.md).
+
+Next priorities are a full Ranked lifecycle with actual hero swaps, source checks for delayed public totals and controlled FPS/1% low measurement. Calibration requires patch-, rank-, hero- and mode-matched cohorts with independent holdout labels before user-facing skill tags can be considered.

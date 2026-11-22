@@ -62,12 +62,13 @@ namespace DeadlockOverlay {
    if(session==null)throw new ArgumentNullException("session");
    rows=rows.Where(r=>r!=null&&r.Account>0&&(r.Team==2||r.Team==3)).GroupBy(r=>r.Account).Where(g=>g.Count()==1).Select(g=>g.First()).ToArray();
    var result=rows.ToDictionary(r=>r.Account,r=>PartyInfo.Unknown());var available=rows.ToDictionary(r=>r.Account);
-   Action<long[],PartyConfidence,string> assign=(members,confidence,reason)=>{if(members.Length<2)return;var info=new PartyInfo{Confidence=confidence,Members=members,Reason=reason};foreach(long id in members)result[id]=info;};
+   Action<long[],PartyConfidence,string> assign=(members,confidence,reason)=>{if(members.Length<2||members.Length>6)return;var info=new PartyInfo{Confidence=confidence,Members=members,Reason=reason};foreach(long id in members)result[id]=info;};
    // Only an explicit current-roster source can confirm a group. No current producer
    // supplies this evidence; history, friendship and same_party never enter here.
-   var direct=(current??new CurrentPartyEvidence[0]).Where(e=>e.DirectCurrentRoster&&match>0&&e.MatchId==match&&e.Source.Length>0&&e.Group.Length>0&&e.Observed<=now&&(now-e.Observed).TotalSeconds<=30&&available.ContainsKey(e.Account)).ToArray();
-   var conflicting=new HashSet<long>(direct.GroupBy(e=>e.Account).Where(g=>g.Select(e=>e.Group).Distinct().Count()>1).Select(g=>g.Key));
-   foreach(var group in direct.Where(e=>!conflicting.Contains(e.Account)).GroupBy(e=>available[e.Account].Team+":"+e.Group).OrderBy(g=>g.Key))assign(group.Select(e=>e.Account).Distinct().OrderBy(x=>x).ToArray(),PartyConfidence.Confirmed,L.Choose("Direct current-roster evidence: ","Прямые сведения текущего состава: ")+group.First().Source);
+   var direct=(current??new CurrentPartyEvidence[0]).Where(e=>e!=null&&e.DirectCurrentRoster&&match>0&&e.MatchId==match&&!string.IsNullOrWhiteSpace(e.Source)&&!string.IsNullOrWhiteSpace(e.Group)&&e.Observed<=now&&(now-e.Observed).TotalSeconds<=30&&available.ContainsKey(e.Account)).ToArray();
+   var conflicting=new HashSet<long>(direct.GroupBy(e=>e.Account).Where(g=>g.Select(e=>new{e.Source,e.Group}).Distinct().Count()>1).Select(g=>g.Key));
+   foreach(var group in direct.Where(e=>!conflicting.Contains(e.Account)).GroupBy(e=>new{available[e.Account].Team,e.Source,e.Group}).OrderBy(g=>g.Key.Team).ThenBy(g=>g.Key.Source).ThenBy(g=>g.Key.Group))
+    assign(group.Select(e=>e.Account).Distinct().OrderBy(x=>x).ToArray(),PartyConfidence.Confirmed,L.Choose("Direct current-roster evidence: ","Прямые сведения текущего состава: ")+group.Key.Source);
    foreach(var team in rows.GroupBy(r=>r.Team).OrderBy(g=>g.Key)){
     var candidates=team.Where(r=>result[r.Account].Confidence==PartyConfidence.Unknown&&!conflicting.Contains(r.Account)).OrderBy(r=>r.Account).Take(6).Select(r=>profile(r.Account)).ToArray();
     foreach(var group in RepeatedGroups(candidates,now)){

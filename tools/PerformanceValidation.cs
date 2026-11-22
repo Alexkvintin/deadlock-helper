@@ -7,13 +7,15 @@ using DeadlockOverlay;
 // Offline validation over supplied, independently labeled cases. No data downloads.
 static class PerformanceValidation {
  public sealed class Case {
-  public long Account, PredictionBefore, HoldoutEnd;
-  public string ObservedClass;
-  public PerformanceSample[] History;
+  public long Account { get; set; }
+  public long PredictionBefore { get; set; }
+  public long HoldoutEnd { get; set; }
+  public string ObservedClass { get; set; }
+  public PerformanceSample[] History { get; set; }
  }
  public sealed class Dataset {
-  public PerformanceSample[] Baseline;
-  public Case[] Holdout;
+  public PerformanceSample[] Baseline { get; set; }
+  public Case[] Holdout { get; set; }
  }
  public static int Main(string[] args) {
   if(args.Length!=1){Console.Error.WriteLine("Usage: PerformanceValidation.exe dataset.json");return 2;}
