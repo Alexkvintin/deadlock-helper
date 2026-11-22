@@ -6,11 +6,13 @@ using System.Windows.Forms;
 namespace DeadlockOverlay {
  public sealed class ReviewDashboard : Control {
   readonly MatchSummary summary;readonly ImpactRow[] rows;readonly HeroImages portraits=new HeroImages();readonly ArtCache art=new ArtCache();
-  readonly ToolTip tooltip=new ToolTip();RectangleF[] cards=new RectangleF[0];int metric,hover=-1;float factor=1;
+  readonly ReviewLeader[] leaders;
+  readonly ToolTip tooltip=new ToolTip();RectangleF[] cards=new RectangleF[0];int metric,hover=-1,first=-1,second=-1;float factor=1;
   public event Action<Player> PlayerSelected;
   public static string[] Tabs{get{return new[]{L.Choose("Overview","Обзор"),L.Choose("Economy","Экономика"),L.Choose("Damage","Урон"),L.Choose("Healing","Лечение"),L.Choose("Structures","Строения"),L.Choose("Compare","Сравнить")};}}
-  public int Metric{get{return metric;}set{metric=Math.Max(0,Math.Min(5,value));Invalidate();}}
-  public ReviewDashboard(MatchSummary s){summary=s;rows=s.Rank().OrderBy(x=>x.Player.Team).ThenByDescending(x=>x.Score??-1).ToArray();DoubleBuffered=true;BackColor=Theme.Background;Cursor=Cursors.Hand;Height=760;Resize+=(a,e)=>{Height=(int)(760*Width/1160f);Invalidate();};AccessibleName=L.Choose("Match player cards. Select a player for details.","Карточки игроков. Выберите игрока для подробностей.");}
+  public int Metric{get{return metric;}set{metric=Math.Max(0,Math.Min(5,value));FitHeight();Invalidate();}}
+  public ReviewDashboard(MatchSummary s){summary=s;rows=s.Rank().OrderBy(x=>x.Player.Team).ThenByDescending(x=>x.Score??-1).ToArray();leaders=ReviewComparison.Leaders(rows);DoubleBuffered=true;BackColor=Theme.Background;Cursor=Cursors.Hand;Height=760;Resize+=(a,e)=>{FitHeight();Invalidate();};AccessibleName=L.Choose("Match player cards. Select a player for details.","Карточки игроков. Выберите игрока для подробностей.");}
+  void FitHeight(){int height=(int)((metric==5&&second>=0?1110:760)*Width/1160f);if(height>0&&Height!=height)Height=height;}
   long? Value(Player p){return metric==1?p.Souls:metric==3?p.Healing:metric==4?p.ObjectDamage:p.Damage;}
   Color Accent{get{return metric==1?Theme.SoulsBlue:metric==3?Theme.Healing:metric==4?Theme.StructureDamage:Theme.HeroDamage;}}
   protected override void OnPaint(PaintEventArgs e){base.OnPaint(e);var g=e.Graphics;factor=Width/1160f;g.ScaleTransform(factor,factor);g.SmoothingMode=SmoothingMode.AntiAlias;g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
@@ -41,8 +43,15 @@ namespace DeadlockOverlay {
     Theme.Fill(g,Color.FromArgb(48,64,70),new RectangleF(42,y+30,508,7),3);if(valid&&a+b>0){float w=508f*a/(a+b);if(w>0)Theme.Fill(g,Theme.Gold,new RectangleF(42,y+30,w,7),Math.Min(3,w/2));}
    }
    Theme.Fill(g,Theme.Card,new RectangleF(592,464,544,266),9);Design.Frame(g,new RectangleF(592,464,544,266),Design.Line);Design.Text(g,L.Choose("STANDOUT PERFORMANCE","ЛИДЕР ВКЛАДА"),14,Theme.Gold,new RectangleF(612,482,504,24),true);
-   if(best!=null){var img=portraits.Get(best.Player.Hero);if(img!=null)g.DrawImage(img,612,524,88,88);Design.Text(g,best.Player.Name,24,Theme.Ink,new RectangleF(718,521,390,34),true);Design.Text(g,best.Player.HeroName+" · "+Patrons.Name(best.Player.Team),13,Theme.Muted,new RectangleF(718,559,390,23));Design.Text(g,best.Score.Value.ToString("0.0")+" "+best.Grade,32,Theme.Green,new RectangleF(718,591,390,45),true);Design.Text(g,SummaryView.Strength(best),14,Theme.Gold,new RectangleF(612,652,500,24));}
-   else Design.Text(g,L.Choose("Not enough data for an impact score","Недостаточно данных для оценки вклада"),16,Theme.Muted,new RectangleF(612,540,500,35));
+   for(int i=0;i<leaders.Length;i++){
+    var leader=leaders[i];float y=525+i*37;
+    string name=leader.Players[0].Name+(leader.Players.Length>1?" +"+(leader.Players.Length-1):"");
+    string coverage=leader.Available<rows.Length?" ("+leader.Available+"/"+rows.Length+")":"";
+    Design.Text(g,leader.Label+coverage,13,Theme.Muted,new RectangleF(612,y,160,24));
+    Design.Text(g,name,14,Theme.Ink,new RectangleF(775,y,195,24),true);
+    Design.Text(g,leader.Value.ToString("N"+(leader.Unit==L.Choose(" pts"," баллов")?"1":"0"))+leader.Unit,14,Theme.Green,new RectangleF(975,y,145,24),true);
+   }
+   if(leaders.Length==0)Design.Text(g,L.Choose("No recorded totals available","Итоговые данные недоступны"),16,Theme.Muted,new RectangleF(612,540,500,35));
   }
   void DrawComparison(Graphics g){
    string[] names={"K / D / A",L.Choose("Hero damage","Урон героям"),L.Choose("Objectives","Строения"),L.Choose("Healing","Лечение"),L.Choose("Net worth","Экономика"),L.Choose("Impact","Вклад")};
@@ -51,16 +60,37 @@ namespace DeadlockOverlay {
    var maximum=values.Select(f=>rows.Select(f).Where(v=>v.HasValue).Select(v=>v.Value).DefaultIfEmpty(0).Max()).ToArray();
    float left=260,cw=145;for(int i=0;i<6;i++)Design.Text(g,names[i],14,colors[i],new RectangleF(left+i*cw,148,cw-8,24),true);
    cards=new RectangleF[rows.Length];
-   for(int i=0;i<rows.Length;i++){var r=rows[i];var p=r.Player;float y=180+i*45;var box=new RectangleF(24,y,1112,41);cards[i]=box;Theme.Fill(g,i==hover?Color.FromArgb(29,54,56):Theme.Card,box,6);var portrait=portraits.Get(p.Hero);if(portrait!=null)g.DrawImage(portrait,32,y+4,34,34);Design.Text(g,p.Name,13,p.Team==2?Theme.Gold:Theme.SoulsBlue,new RectangleF(74,y+1,174,19),true);Design.Text(g,p.HeroName,11,Theme.Muted,new RectangleF(74,y+20,174,18));
+   for(int i=0;i<rows.Length;i++){var r=rows[i];var p=r.Player;float y=180+i*45;var box=new RectangleF(24,y,1112,41);cards[i]=box;Theme.Fill(g,i==hover||i==first||i==second?Color.FromArgb(29,54,56):Theme.Card,box,6);if(i==first||i==second)Design.Frame(g,box,Theme.Green);var portrait=portraits.Get(p.Hero);if(portrait!=null)g.DrawImage(portrait,32,y+4,34,34);Design.Text(g,p.Name,13,p.Team==2?Theme.Gold:Theme.SoulsBlue,new RectangleF(74,y+1,174,19),true);Design.Text(g,p.HeroName,11,Theme.Muted,new RectangleF(74,y+20,174,18));
     Design.Text(g,MatchSummary.N(p.Kills)+" / "+MatchSummary.N(p.Deaths)+" / "+MatchSummary.N(p.Assists),14,Theme.Ink,new RectangleF(left,y+9,cw-8,24));
     for(int m=1;m<6;m++){float x=left+m*cw;var v=values[m](r);Design.Text(g,v.HasValue?(m==5?v.Value.ToString("0.0"):v.Value.ToString("N0")):"—",14,v.HasValue?colors[m]:Theme.Muted,new RectangleF(x,y+2,cw-12,22),true);if(v.HasValue&&maximum[m]>0){Theme.Fill(g,Color.FromArgb(44,60,64),new RectangleF(x,y+30,cw-18,4),2);float w=(float)(v.Value/maximum[m])*(cw-18);if(w>0)Theme.Fill(g,colors[m],new RectangleF(x,y+30,w,4),Math.Min(w/2,2));}}
    }
-   Design.Text(g,L.Choose("Bars compare available values in this match only. Missing values are not zeros.","Полосы сравнивают доступные значения только в этом матче. Отсутствующие значения не равны нулю."),12,Theme.Muted,new RectangleF(24,730,1112,22));
+   Design.Text(g,L.Choose("Select two players to see the difference. Impact measures contribution in this match.","Выберите двух игроков для сравнения. Индекс измеряет вклад в этом матче."),12,Theme.Muted,new RectangleF(24,730,1112,22));
+   if(second>=0)DrawPair(g,rows[first],rows[second]);
   }
+  void DrawPair(Graphics g,ImpactRow a,ImpactRow b){
+   Theme.Fill(g,Theme.Card,new RectangleF(24,760,1112,327),9);
+   string[] headings={L.Choose("Match totals","Итоги матча"),a.Player.Name,b.Player.Name,L.Choose("Difference (first minus second)","Разница (первый минус второй)")};
+   float[] x={42,330,595,845};
+   for(int i=0;i<headings.Length;i++)Design.Text(g,headings[i],15,Theme.Gold,new RectangleF(x[i],775,245,24),true);
+   var metrics=ReviewComparison.Between(a,b);
+   for(int i=0;i<metrics.Length;i++){
+    var m=metrics[i];float y=809+i*32;
+    Design.Text(g,m.Label,14,Theme.Muted,new RectangleF(x[0],y,245,24));
+    Design.Text(g,Exact(m.First,m.Unit,false),14,Theme.Ink,new RectangleF(x[1],y,245,24));
+    Design.Text(g,Exact(m.Second,m.Unit,false),14,Theme.Ink,new RectangleF(x[2],y,245,24));
+    Design.Text(g,Exact(m.Difference,m.Unit,true),14,Theme.Ink,new RectangleF(x[3],y,245,24),true);
+   }
+  }
+  static string Exact(double? value,string unit,bool signed){return value.HasValue?value.Value.ToString(signed?"+#,0.##;-#,0.##;0":"#,0.##")+unit:"—";}
   static string Compact(long? value){return value.HasValue?OverlayRenderer.Format(value.Value,true):"—";}
-  protected override void OnMouseMove(MouseEventArgs e){base.OnMouseMove(e);int hit=Array.FindIndex(cards,r=>r.Contains(e.X/factor,e.Y/factor));if(hit==hover)return;hover=hit;tooltip.SetToolTip(this,hit<0?"":rows[hit].Player.Name+" · "+rows[hit].Player.HeroName+"\n"+L.Choose("Click for player details","Нажмите для подробностей"));Invalidate();}
+  protected override void OnMouseMove(MouseEventArgs e){base.OnMouseMove(e);int hit=Array.FindIndex(cards,r=>r.Contains(e.X/factor,e.Y/factor));if(hit==hover)return;hover=hit;tooltip.SetToolTip(this,hit<0?"":rows[hit].Player.Name+" · "+rows[hit].Player.HeroName+"\n"+(metric==5?L.Choose("Select for comparison","Выбрать для сравнения"):L.Choose("Click for player details","Нажмите для подробностей")));Invalidate();}
   protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hover=-1;Invalidate();}
-  protected override void OnMouseClick(MouseEventArgs e){base.OnMouseClick(e);int hit=Array.FindIndex(cards,r=>r.Contains(e.X/factor,e.Y/factor));if(hit>=0&&PlayerSelected!=null)PlayerSelected(rows[hit].Player);}
+  protected override void OnMouseClick(MouseEventArgs e){base.OnMouseClick(e);int hit=Array.FindIndex(cards,r=>r.Contains(e.X/factor,e.Y/factor));if(hit<0)return;
+   if(metric!=5){if(PlayerSelected!=null)PlayerSelected(rows[hit].Player);return;}
+   if(first<0||second>=0){first=hit;second=-1;}else if(first==hit)first=-1;else second=hit;
+   FitHeight();Invalidate();
+   if(second>=0&&Parent is ScrollableControl)((ScrollableControl)Parent).AutoScrollPosition=new Point(0,(int)(745*factor));
+  }
   protected override void Dispose(bool disposing){if(disposing){portraits.Dispose();art.Dispose();tooltip.Dispose();}base.Dispose(disposing);}
  }
  public sealed class PlayerDetailWindow : Form {

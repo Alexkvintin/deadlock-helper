@@ -54,5 +54,15 @@ namespace DeadlockOverlay {
             foreach(var raw in situations){var fields=raw as object[];if(fields==null||fields.Length<3)continue;string name=Convert.ToString(fields[1]);HelperPick pick;if(!ranked.TryGetValue(name,out pick))continue;pick.Condition=Plain(Convert.ToString(fields[0]));if(pick.Condition.Length==0)continue;string reason=Plain(Convert.ToString(fields[2]));if(reason.Length>0)pick.Why=reason;result.Add(pick);}
             return result.OrderByDescending(p=>souls.HasValue&&p.Cost.HasValue&&p.Cost<=souls.Value).ThenByDescending(p=>p.Score).Take(2).ToArray();
         }
+        static readonly Regex OpponentHealingReduction=new Regex(@"\b(?:reduces? (?:(?:their|the target's|the enemy's|enemy|enemies') (?:incoming )?healing|incoming healing on (?:the )?(?:bleeding )?target)|(?:applies?|inflicts?) healing reduction|healing reduction (?:to|on) (?:the target|enemies)|enemy healing reduction)\b",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+        public HelperPick[] AntiHeal(string enemy,string you,string phase,ISet<long> owned,long? souls){
+            var valid=Rank(enemy,you,phase,owned,souls,100).Where(p=>{
+                var item=catalog[p.Name];
+                var description=Obj(item,"description");
+                return OpponentHealingReduction.IsMatch(Plain(Json.Str(description,"desc")+" "+Json.Str(description,"active")+" "+Json.Str(description,"passive")));
+            }).Take(3).ToArray();
+            foreach(var pick in valid)pick.Condition="If the opponent's current build relies on healing allies";
+            return valid;
+        }
     }
 }

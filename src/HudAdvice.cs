@@ -9,6 +9,7 @@ namespace DeadlockOverlay {
  public sealed class HudAdvice : IDisposable {
   readonly object gate=new object();readonly Dictionary<string,ItemSuggestion[]> results=new Dictionary<string,ItemSuggestion[]>();
   readonly Dictionary<CounterMode,ItemSuggestion[]> categories=new Dictionary<CounterMode,ItemSuggestion[]>();
+  readonly Dictionary<string,ItemSuggestion[]> historicalAntiHeal=new Dictionary<string,ItemSuggestion[]>();
   readonly HashSet<long> owned=new HashSet<long>();readonly HashSet<string> manual=new HashSet<string>();readonly Dictionary<long,string> markedNames=new Dictionary<long,string>();string manualScope="";CounterContext current=new CounterContext();
   readonly Dictionary<long,DateTime> iconRetry=new Dictionary<long,DateTime>();
   HelperPick[] pendingPictures=new HelperPick[0];DateTime nextIconCheck;
@@ -22,6 +23,10 @@ namespace DeadlockOverlay {
   public ItemSuggestion[] Get(Player player){lock(gate){string identity=CounterContext.Key(player);ItemSuggestion[] items;return current.Enemies.Any(p=>CounterContext.Key(p)==identity&&p.Hero==player.Hero&&p.Team==player.Team)&&results.TryGetValue(identity,out items)?items:new ItemSuggestion[0];}}
   public ItemSuggestion[] Get(int hero){lock(gate){var players=current.Enemies.Where(p=>p.Hero==hero).ToArray();return players.Length==1?Get(players[0]):new ItemSuggestion[0];}}
   public ItemSuggestion[] GetCategory(CounterMode mode){lock(gate){ItemSuggestion[] items;return categories.TryGetValue(mode,out items)?items:new ItemSuggestion[0];}}
+  public ItemSuggestion[] GetHistoricalAntiHeal(long account,int hero){lock(gate){
+   ItemSuggestion[] items;
+   return current.Enemies.Any(p=>p.AccountId==account&&p.Hero==hero)&&historicalAntiHeal.TryGetValue(account+"/"+hero,out items)?items:new ItemSuggestion[0];
+  }}
   public void SelectLane(string enemy){lock(gate){manual.Clear();if(!string.IsNullOrEmpty(enemy))manual.Add(enemy);manualScope=current.Identity;key="";revision++;}}
   public void ToggleLane(string enemy){lock(gate){if(current.Focus==null||!current.Enemies.Any(p=>CounterContext.Key(p)==enemy))return;if(!manual.Add(enemy))manual.Remove(enemy);manualScope=current.Identity;key="";revision++;}}
   public string ManualLane{get{lock(gate)return manual.OrderBy(x=>x).FirstOrDefault()??"";}}
@@ -34,7 +39,7 @@ namespace DeadlockOverlay {
   static ItemSuggestion[] Merge(IEnumerable<ItemSuggestion> picks){return picks.GroupBy(p=>p.Id).Select(g=>{var p=g.OrderByDescending(x=>x.Priority).First();return new ItemSuggestion{Id=p.Id,Name=p.Name,Cost=p.Cost,Priority=g.Max(x=>x.Priority),Why=string.Join(" | ",g.GroupBy(x=>x.Why).Select(x=>string.Join(", ",x.Select(y=>y.Target).Distinct())+": "+x.Key)),Image=p.Image,Affordable=p.Affordable,Target=string.Join(", ",g.Select(x=>x.Target).Distinct())};}).OrderByDescending(p=>p.Affordable==true).ThenByDescending(p=>p.Priority).ThenBy(p=>p.Name).ToArray();}
   public void Update(MatchState state,MapSnapshot map,Settings settings){
    lock(gate){
-    if(match!=state.MatchId){match=state.MatchId;key="";manual.Clear();manualScope="";owned.Clear();markedNames.Clear();results.Clear();categories.Clear();current=new CounterContext();revision++;}
+    if(match!=state.MatchId){match=state.MatchId;key="";manual.Clear();manualScope="";owned.Clear();markedNames.Clear();results.Clear();categories.Clear();historicalAntiHeal.Clear();current=new CounterContext();revision++;}
     if(!settings.ShowItems||(!state.Active&&!LocalSnapshot.Pregame(state.Phase))||state.Demo){Context=settings.ShowItems?L.Choose("Waiting for match","Ожидание матча"):L.Choose("Recommendations disabled","Подсказки отключены");if(results.Count>0||categories.Count>0||current.Focus!=null){results.Clear();categories.Clear();key="";current=new CounterContext();revision++;}return;}
     if(!offlineSource&&!UiReview.Active&&!loading&&DateTime.UtcNow>=retry){loading=true;retry=DateTime.UtcNow.AddHours(1);Task.Run(()=>{
      try{if(source==null){try{var cached=HelperSource.Load(false);lock(gate){source=cached;sourceRevision++;}}catch{}}
@@ -45,7 +50,7 @@ namespace DeadlockOverlay {
     if(context.Focus!=null&&LocalSnapshot.Pregame(state.Phase)&&context.Phase.Length==0)context.Phase="early";
     current=context;var player=context.Focus;string phase=context.Phase;var mode=(CounterMode)settings.CounterMode;
     string next=L.Language+":"+sourceRevision+":"+context.Signature(source==null?"":source.AffordabilityKey(context.Souls),string.Join(",",owned.OrderBy(id=>id)),mode);
-    if(next==key){EnsureIcons(next);return;}key=next;results.Clear();categories.Clear();pendingPictures=new HelperPick[0];revision++;
+    if(next==key){EnsureIcons(next);return;}key=next;results.Clear();categories.Clear();historicalAntiHeal.Clear();pendingPictures=new HelperPick[0];revision++;
     if(LiveDiagnostics.Enabled)LiveDiagnostics.Event("counter","recompute match="+LiveDiagnostics.Match(state.MatchId)+" phase="+phase+" mode="+mode+" enemies="+context.Enemies.Length+" lane="+context.LaneEnemies.Length);
     Context=player==null?L.T("Определяю вашего героя…"):phase==""?L.T("Ожидание времени матча"):source==null?L.T("Загрузка Counter Helper…"):player.HeroName+" · "+(phase=="early"?L.T("Линия"):phase=="mid"?L.T("Середина"):L.T("Поздняя игра"));
     if(player==null||phase==""||source==null)return;
@@ -54,6 +59,7 @@ namespace DeadlockOverlay {
     foreach(var enemy in context.Enemies){string enemyName=string.IsNullOrEmpty(enemy.HeroName)?LocalSnapshot.HeroName(enemy.Hero):enemy.HeroName;string focusName=string.IsNullOrEmpty(player.HeroName)?LocalSnapshot.HeroName(player.Hero):player.HeroName;
      var picks=source.Rank(enemyName,focusName,phase,owned,context.Souls);var situation=source.Situational(enemyName,focusName,phase,owned,context.Souls);pictures.AddRange(picks);pictures.AddRange(situation);
      var normal=picks.Select(p=>Suggest(p,enemy,context.Souls)).ToArray();var specific=situation.Select(p=>Suggest(p,enemy,context.Souls)).ToArray();team.AddRange(normal);situational.AddRange(specific);
+     if(enemy.AccountId>0){var antiHeal=source.AntiHeal(enemyName,focusName,phase,owned,context.Souls);historicalAntiHeal[enemy.AccountId+"/"+enemy.Hero]=antiHeal.Select(p=>Suggest(p,enemy,context.Souls)).ToArray();pictures.AddRange(antiHeal);}
      bool onLane=context.LaneEnemies.Any(p=>CounterContext.Key(p)==CounterContext.Key(enemy));if(onLane)lane.AddRange(normal);
      if(!laneMode||onLane)results[CounterContext.Key(enemy)]=mode==CounterMode.Situational?specific:normal;
     }

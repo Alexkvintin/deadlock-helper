@@ -8,6 +8,8 @@ namespace DeadlockOverlay {
  public sealed partial class ScoutView:Control {
   public int? UserTeam;public ScoutRow[] Rows=new ScoutRow[0];public ScoutService Service;public ScoutOptions Options;public string Phase="";
   public Dictionary<long,PartyInfo> Parties=new Dictionary<long,PartyInfo>();
+  public Func<long,int,bool> CanOpenAntiHeal;
+  public Action<long,int> OpenAntiHeal;
   readonly ScoutRankImages ranks=new ScoutRankImages();readonly HeroImages portraits=new HeroImages();readonly ToolTip tooltip=new ToolTip();readonly ScrollRail rail=new ScrollRail();
   readonly List<KeyValuePair<RectangleF,string>> tips=new List<KeyValuePair<RectangleF,string>>();readonly List<KeyValuePair<RectangleF,ScoutRow>> hits=new List<KeyValuePair<RectangleF,ScoutRow>>();
   readonly TextBox search=new TextBox{BorderStyle=BorderStyle.FixedSingle,BackColor=Theme.Card,ForeColor=Theme.Ink};
@@ -47,11 +49,13 @@ namespace DeadlockOverlay {
    TextAt(g,string.IsNullOrEmpty(row.Name)?"Account "+row.Account:row.Name,15,Theme.Ink,new RectangleF(x+62,y+9,Math.Max(10,w-116),22));
    TextAt(g,LocalSnapshot.HeroName(row.Hero)+"  ·  "+Rank(p.Badge),12,accent,new RectangleF(x+62,y+32,w-76,19));
    if(!p.Loaded){TextAt(g,!Options.Network?T("Network analysis off","Сетевой анализ выключен"):p.Error.Length>0?T("Source unavailable — retry scheduled","Источник недоступен — повтор запланирован"):T("Loading public statistics…","Загрузка публичной статистики…"),13,Theme.Muted,new RectangleF(x+12,y+62,w-24,42));return;}
-   var recent=data.History.Take(20).ToArray();TextAt(g,"WR "+ScoutStatistics.Rate(recent)+"  ·  "+T("last ","посл. ")+recent.Length,13,Theme.Ink,new RectangleF(x+12,y+57,205,20));
+   var recent=data.History.Take(20).ToArray();TextAt(g,"WR "+ScoutStatistics.Rate(recent),13,Theme.Ink,new RectangleF(x+12,y+57,w*.48f-12,20));
    int at=x+12;foreach(var match in data.History.Take(5)){var img=portraits.Get(match.Hero);if(img!=null)g.DrawImage(img,at,y+82,21,21);using(var ink=new SolidBrush(match.Won==true?Theme.Green:match.Won==false?Color.FromArgb(236,116,112):Theme.Muted))g.FillRectangle(ink,at,y+105,21,2);at+=27;}
    int tagX=x+12;var ordered=PlayerInsightEngine.Ordered(data.Tags);foreach(var tag in ordered.Take(4)){var rect=new RectangleF(tagX,y+114,19,19);ScoutGlyphs.Draw(g,tag.Key,rect,Theme.Green);tips.Add(new KeyValuePair<RectangleF,string>(new RectangleF(rect.X,rect.Y+110-offset,rect.Width,rect.Height),ScoutProfileData.Tip(tag.Key)));tagX+=25;}
    if(ordered.Length>4){var more=new RectangleF(tagX,y+114,38,20);TextAt(g,"+"+(ordered.Length-4),13,Theme.Green,more);tips.Add(new KeyValuePair<RectangleF,string>(new RectangleF(more.X,more.Y+110-offset,more.Width,more.Height),string.Join("\n",ordered.Skip(4).Select(t=>ScoutProfileData.Tip(t.Key)))));}
-   string main=data.Main==0?"—":LocalSnapshot.HeroName(data.Main);bool stale=(DateTime.UtcNow-p.Fetched).TotalMinutes>=30;TextAt(g,stale?T("Stale ","Устарело ")+p.Fetched.ToLocalTime().ToString("dd/MM HH:mm"):T("Main ","Мейн ")+main,12,stale?Theme.Gold:Theme.Muted,new RectangleF(x+225,y+57,Math.Max(1,w-237),20));
+   string main=data.Main==0?"—":LocalSnapshot.HeroName(data.Main);bool stale=(DateTime.UtcNow-p.Fetched).TotalMinutes>=30;
+   TextAt(g,T("Main ","Мейн ")+main,12,stale?Theme.Gold:Theme.Muted,new RectangleF(x+w*.48f,y+57,w*.52f-12,20));
+   if(w>=230)TextAt(g,T("Hero ","Герой ")+recent.Count(m=>row.Hero>0&&m.Hero==row.Hero)+"/"+recent.Length,11,Theme.Muted,new RectangleF(x+w-105,y+114,93,20));
   }
   static string Number(Dictionary<string,object>d,string key){var value=LocalSnapshot.Number(d,key);return value.HasValue?value.Value.ToString("0.0"):"—";}
   bool MatchesSearch(ScoutRow row){string q=search.Text.Trim();return q.Length==0||(row.Name??"").IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0||LocalSnapshot.HeroName(row.Hero).IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0||row.Account.ToString().Contains(q);}

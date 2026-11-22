@@ -124,7 +124,7 @@ namespace DeadlockOverlay {
             ScoutCheck("Open on another monitor without focus","Открывать на другом мониторе без фокуса",settings.Scout.AutoOpen,v=>settings.Scout.AutoOpen=v);
             var monitors=new ScrollSafeComboBox{DropDownStyle=ComboBoxStyle.DropDownList};monitors.Items.Add(L.Choose("Automatic additional monitor","Автоматически другой монитор"));foreach(var screen in Screen.AllScreens)monitors.Items.Add(screen.DeviceName);monitors.SelectedIndex=Math.Max(0,monitors.Items.IndexOf(settings.Scout.Monitor));scoutTranslations.Add(()=>monitors.Items[0]=L.Choose("Automatic additional monitor","Автоматически другой монитор"));monitors.SelectedIndexChanged+=(a,e)=>{settings.Scout.Monitor=monitors.SelectedIndex==0?"":monitors.SelectedItem.ToString();Save();};Add(monitors);
             ScoutNumber("Ranked sample (20–30)","Рейтинговая выборка (20–30)",20,30,settings.Scout.Sample,v=>settings.Scout.Sample=v);
-            ScoutNumber("SMURF win rate above (%)","СМУРФ: винрейт выше (%)",50,99,settings.Scout.SmurfPercent,v=>settings.Scout.SmurfPercent=v);
+            ScoutNumber("SMURF win rate above (%)","СМУРФ: винрейт выше (%)",70,99,Math.Max(70,settings.Scout.SmurfPercent),v=>settings.Scout.SmurfPercent=v);
             ScoutNumber("Confirmed early departures","Подтверждённые выходы",1,20,settings.Scout.Leaves,v=>settings.Scout.Leaves=v);
             ScoutNumber("Low efficiency percentile (reserved)","Процентиль низкой эффективности (резерв)",1,40,settings.Scout.LowPercentile,v=>settings.Scout.LowPercentile=v);
             ScoutNumber("Low efficiency matches (reserved)","Матчей с низкой эффективностью (резерв)",10,20,settings.Scout.LowGames,v=>settings.Scout.LowGames=v);
@@ -132,7 +132,7 @@ namespace DeadlockOverlay {
             ScoutCheck("Include likely groups (dashed)","Вероятные пати (пунктир)",settings.Scout.ShowLikelyParty,v=>settings.Scout.ShowLikelyParty=v);
             ScoutCheck("Party marks in overlay","Метки пати в оверлее",settings.Scout.OverlayParty,v=>settings.Scout.OverlayParty=v);
             ScoutNumber("Party highlight intensity (%)","Интенсивность выделения пати (%)",15,100,settings.Scout.PartyIntensity,v=>settings.Scout.PartyIntensity=v);
-            string[] keys={"smurf","leaver","main","new","streak","low","high"};string[] en={"SMURF","LEAVER","MAIN","NEW TO HERO","WIN STREAK","LOW SKILL (awaiting validation)","HIGH SKILL (awaiting validation)"};string[] ru={"СМУРФ","РУИНЕР","МЕЙНЕР","НОВИЧОК","ВИНСТРИК","ЛОУСКИЛЛ (ожидает проверки)","ХАЙСКИЛЛ (ожидает проверки)"};
+            string[] keys={"smurf","leaver","main","new","streak"};string[] en={"SMURF","LEAVER","MAIN","NEW TO HERO","WIN STREAK"};string[] ru={"СМУРФ","РУИНЕР","МЕЙНЕР","НОВИЧОК","ВИНСТРИК"};
             for(int i=0;i<keys.Length;i++){string key=keys[i];ScoutCheck(en[i],ru[i],!(settings.Scout.DisabledTags??"").Split(',').Contains(key),v=>{var list=(settings.Scout.DisabledTags??"").Split(',').Where(x=>x.Length>0&&x!=key).ToList();if(!v)list.Add(key);settings.Scout.DisabledTags=string.Join(",",list);});}
         }
         void ScoutNumber(string en,string ru,int min,int max,int value,Action<int> set){var label=new Label{Text=L.Choose(en,ru),AutoSize=true};Add(label);scoutTranslations.Add(()=>label.Text=L.Choose(en,ru));var number=new NumericUpDown{Minimum=min,Maximum=max,Value=Math.Max(min,Math.Min(max,value))};number.ValueChanged+=(a,e)=>{set((int)number.Value);Save();};Add(number);}

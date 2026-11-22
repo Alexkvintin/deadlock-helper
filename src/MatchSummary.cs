@@ -27,6 +27,9 @@ namespace DeadlockOverlay {
         public int? WinningTeam;
         public long? DurationSeconds;
         public string SavedPath;
+        public string Source;
+        public DateTime? OriginalCapture;
+        public long[] PublicSnapshotSeconds;
         public static MatchSummary Capture(MatchState state,string reason){
             return new MatchSummary {MatchId=state.MatchId,Reason=reason,WinningTeam=state.WinningTeam,DurationSeconds=state.DurationSeconds,Captured=DateTime.UtcNow,Fresh=state.Healthy&&state.Connected(DateTime.UtcNow)&&state.Players.Values.All(p=>(DateTime.UtcNow-p.Updated).TotalSeconds<15),
                 Players=state.Players.Values.Select(p=>new Player{SteamId=p.SteamId,Slot=p.Slot,Team=p.Team,Hero=p.Hero,Name=p.Name,HeroName=p.HeroName,Damage=p.Damage,ObjectDamage=p.ObjectDamage,Healing=p.Healing,Kills=p.Kills,Deaths=p.Deaths,Assists=p.Assists,Souls=p.Souls,UnspentSouls=p.UnspentSouls,Updated=p.Updated}).ToArray()};
@@ -34,7 +37,7 @@ namespace DeadlockOverlay {
         public ImpactRow[] Rank(){return ImpactProcessor.Rank(Players);}
         public void Save(){
             string folder=Path.Combine(SettingsManager.Folder,"summaries");Directory.CreateDirectory(folder);
-            string stem=MatchId+"-"+Captured.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture);
+            string stem=MatchId+"-"+Captured.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture)+(Source=="public-final"?"-public":"");
             SavedPath=Path.Combine(folder,stem+".html");
             File.WriteAllText(SavedPath,Html(),Encoding.UTF8);
             File.WriteAllText(Path.Combine(folder,stem+".json"),Json.Serializer().Serialize(this),Encoding.UTF8);

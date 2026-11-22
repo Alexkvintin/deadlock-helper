@@ -13,7 +13,28 @@ namespace DeadlockOverlay {
    if(match!=state.MatchId){match=state.MatchId;result=null;next=DateTime.MinValue;}
    if(match.Length==0||state.Demo||state.Players.Count==0)return false;
    if(result!=null){double duration=Json.Number(result,"duration_s")??0;if(!map.Ended&&map.ScreenClock&&map.Seconds.HasValue&&map.Seconds.Value<duration-3)return false;
-    foreach(var raw in Json.Get(result,"players") as object[]??new object[0]){var p=Json.Obj(raw);string steam=((Json.Number(p,"account_id")??0)+76561197960265728L).ToString();var target=state.Players.Values.FirstOrDefault(x=>x.SteamId==steam);if(target==null)continue;var stats=(Json.Get(p,"stats") as object[]??new object[0]).Select(Json.Obj).OrderBy(x=>Json.Number(x,"time_stamp_s")??0).LastOrDefault();if(stats==null)continue;target.Damage=Json.Number(stats,"player_damage");target.ObjectDamage=Json.Number(stats,"boss_damage");target.Healing=Json.Number(stats,"player_healing");target.Kills=Json.Number(p,"kills");target.Deaths=Json.Number(p,"deaths");target.Assists=Json.Number(p,"assists");target.Souls=Json.Number(p,"net_worth");target.UnspentSouls=null;target.Updated=DateTime.UtcNow;}
+    var rows=(Json.Get(result,"players") as object[]??new object[0]).Select(Json.Obj)
+     .Where(p=>Json.Number(p,"account_id")>0).GroupBy(p=>Json.Number(p,"account_id")).Where(g=>g.Count()==1).Select(g=>g.First());
+    foreach(var p in rows){
+     long account=Json.Number(p,"account_id").Value;
+     var target=state.Players.Values.Where(x=>x.AccountId==account).Take(2).ToArray();
+     if(target.Length!=1)continue;
+     var player=target[0];
+     var hero=Json.Number(p,"hero_id");var team=Json.Number(p,"team");
+     if(hero.HasValue&&hero!=player.Hero||team.HasValue&&team!=player.Team-2)continue;
+     var stats=(Json.Get(p,"stats") as object[]??new object[0]).Select(Json.Obj)
+      .Where(x=>Json.Number(x,"time_stamp_s")>=duration-3&&Json.Number(x,"time_stamp_s")<=duration+3)
+      .OrderByDescending(x=>Json.Number(x,"time_stamp_s")).FirstOrDefault();
+     if(stats==null)continue;
+     player.Damage=Json.Number(stats,"player_damage")??player.Damage;
+     player.ObjectDamage=Json.Number(stats,"boss_damage")??player.ObjectDamage;
+     player.Healing=Json.Number(stats,"player_healing")??player.Healing;
+     player.Kills=Json.Number(p,"kills")??player.Kills;
+     player.Deaths=Json.Number(p,"deaths")??player.Deaths;
+     player.Assists=Json.Number(p,"assists")??player.Assists;
+     player.Souls=Json.Number(p,"net_worth")??player.Souls;
+     player.UnspentSouls=null;player.Updated=DateTime.UtcNow;
+    }
     state.WinningTeam=(int)(Json.Number(result,"winning_team").Value+2);state.DurationSeconds=Json.Number(result,"duration_s");
     state.Healthy=true;state.Received=DateTime.UtcNow;return true;
    }
