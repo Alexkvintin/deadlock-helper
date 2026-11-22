@@ -38,8 +38,8 @@ namespace DeadlockOverlay {
    var tags=new List<PlayerInsight>();var h=ScoutStatistics.History(p);
    Action<string,string,string,string> add=(key,en,ru,reason)=>{if(!(o.DisabledTags??"").Split(',').Contains(key))tags.Add(new PlayerInsight{Key=key,Label=L.Choose(en,ru),Reason=reason});};
    var ranked=h.Where(m=>m.Mode==4).Take(o.Sample).ToArray();var scored=ranked.Where(m=>m.Won.HasValue).ToArray();
-   if(scored.Length>=20&&100.0*scored.Count(m=>m.Won==true)/scored.Length>o.SmurfPercent)add("smurf","SMURF","СМУРФ",L.Choose("Statistical indicator, not proof of an alternate account. Ranked WR: ","Статистический индикатор, не доказательство второго аккаунта. Рейтинговый WR: ")+ScoutStatistics.Rate(scored));
-   var recent=h.Take(20).ToArray();int leaves=recent.Count(m=>m.Abandoned>0);
+   if(scored.Length>=20&&100.0*scored.Count(m=>m.Won==true)/scored.Length>Math.Max(70,o.SmurfPercent))add("smurf","SMURF","СМУРФ",L.Choose("Ranked WR ","Рейтинговый WR ")+(100.0*scored.Count(m=>m.Won==true)/scored.Length).ToString("0.#")+"% · "+scored.Length+L.Choose(" matches. Statistical indicator, not proof of an alternate account."," матчей. Статистический признак, не доказательство второго аккаунта."));
+   var recent=h.Take(20).ToArray();int leaves=recent.Count(m=>m.Abandoned>0&&m.Abandoned<=m.Duration);
    if(leaves>=o.Leaves)add("leaver","LEAVER","РУИНЕР",L.Choose("Confirmed early departures: ","Подтверждённые досрочные выходы: ")+leaves+"/"+recent.Length);
    if(recent.Length==20){var main=recent.Where(m=>m.Hero>0).GroupBy(m=>m.Hero).OrderByDescending(g=>g.Count()).ThenBy(g=>g.Key).FirstOrDefault();if(main!=null&&hero>0&&main.Key==hero&&main.Count()>=14)add("main","MAIN","МЕЙНЕР",LocalSnapshot.HeroName(main.Key)+" · "+main.Count()+"/20");}
    if(p.Loaded&&h.Length>0&&hero>0&&h.All(m=>m.Hero>0)&&!h.Any(m=>m.Hero==hero))add("new","NEW TO HERO","НОВИЧОК",L.Choose("No games on this hero in the available normal-mode history, not lifetime. Sample: ","Нет игр на герое в доступной истории обычного режима, не за всю карьеру. Выборка: ")+h.Length);

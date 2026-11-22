@@ -60,6 +60,7 @@ namespace DeadlockOverlay {
   }
   public static Dictionary<long,PartyInfo> Analyze(ScoutRow[] rows,Func<long,ScoutProfile> profile,IEnumerable<CurrentPartyEvidence> current,long match,DateTime now,PartySessionRegistry session){
    if(session==null)throw new ArgumentNullException("session");
+   rows=rows.Where(r=>r!=null&&r.Account>0&&(r.Team==2||r.Team==3)).GroupBy(r=>r.Account).Where(g=>g.Count()==1).Select(g=>g.First()).ToArray();
    var result=rows.ToDictionary(r=>r.Account,r=>PartyInfo.Unknown());var available=rows.ToDictionary(r=>r.Account);
    Action<long[],PartyConfidence,string> assign=(members,confidence,reason)=>{if(members.Length<2)return;var info=new PartyInfo{Confidence=confidence,Members=members,Reason=reason};foreach(long id in members)result[id]=info;};
    // Only an explicit current-roster source can confirm a group. No current producer
@@ -68,25 +69,57 @@ namespace DeadlockOverlay {
    var conflicting=new HashSet<long>(direct.GroupBy(e=>e.Account).Where(g=>g.Select(e=>e.Group).Distinct().Count()>1).Select(g=>g.Key));
    foreach(var group in direct.Where(e=>!conflicting.Contains(e.Account)).GroupBy(e=>available[e.Account].Team+":"+e.Group).OrderBy(g=>g.Key))assign(group.Select(e=>e.Account).Distinct().OrderBy(x=>x).ToArray(),PartyConfidence.Confirmed,L.Choose("Direct current-roster evidence: ","Прямые сведения текущего состава: ")+group.First().Source);
    foreach(var team in rows.GroupBy(r=>r.Team).OrderBy(g=>g.Key)){
-    var unused=new List<ScoutRow>(team.Where(r=>result[r.Account].Confidence==PartyConfidence.Unknown).OrderBy(r=>r.Account));
-    while(unused.Count>0){var seed=unused[0];unused.RemoveAt(0);var group=new List<ScoutRow>{seed};var reasons=new List<string>();foreach(var candidate in unused.ToArray()){
-      var evidence=group.Select(r=>LikelyEvidence(profile(r.Account),profile(candidate.Account),now)).ToArray();if(evidence.All(e=>e!=null)){group.Add(candidate);unused.Remove(candidate);reasons.AddRange(evidence);}
-     }
-     if(group.Count>1)assign(group.Select(r=>r.Account).ToArray(),PartyConfidence.Likely,L.Choose("Likely, not confirmed. ","Вероятно, не подтверждено. ")+string.Join("\n",reasons.Distinct()));
+    var candidates=team.Where(r=>result[r.Account].Confidence==PartyConfidence.Unknown&&!conflicting.Contains(r.Account)).OrderBy(r=>r.Account).Take(6).Select(r=>profile(r.Account)).ToArray();
+    foreach(var group in RepeatedGroups(candidates,now)){
+     if(group.Members.Any(id=>result[id].Confidence!=PartyConfidence.Unknown))continue;
+     assign(group.Members,PartyConfidence.Likely,L.Choose("Shared lineup: ","Общий состав: ")+group.Count+L.Choose(" matches across "," матчей за ")+group.Days+
+       L.Choose(" UTC dates in the last 14 days. Smallest share of recent games: "," дат UTC за последние 14 дней. Наименьшая доля недавних игр: ")+
+       group.Share.ToString("P0")+L.Choose(". Public historical friendship corroborates these games.",". Игры подтверждаются публичными сведениями об исторической дружбе."));
     }
    }
    // Allocate after detection in canonical order, independent of confidence/source order.
    lock(session){foreach(var info in result.Values.Where(p=>p.Confidence!=PartyConfidence.Unknown).Distinct().OrderBy(p=>available[p.Members[0]].Team).ThenBy(p=>p.Members.Min()))session.Decorate(info,available[info.Members[0]].Team);}
    return result;
   }
+  sealed class RepeatedGroup {
+   public long[] Members;
+   public int Count,Days;
+   public long Last;
+   public double Share;
+  }
+  static readonly DateTime Epoch=new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc);
+  static bool Fresh(DateTime fetched,DateTime now){return fetched<=now&&now-fetched<=TimeSpan.FromMinutes(30);}
+  static IEnumerable<long> MateMatches(ScoutProfile profile,long account,DateTime now){
+   if(!Fresh(profile.MatesFetched,now))return Enumerable.Empty<long>();
+   return (profile.Mates??new HistoricalMate[0]).Where(m=>m!=null&&m.Account==account).SelectMany(m=>m.MatchIds??new long[0]);
+  }
+  static RepeatedGroup[] RepeatedGroups(ScoutProfile[] profiles,DateTime now){
+   profiles=profiles.Where(p=>p!=null&&p.Loaded&&Fresh(p.Fetched,now)).Take(6).ToArray();
+   long latest=(long)(now-Epoch).TotalSeconds,earliest=latest-14*86400;
+   var histories=profiles.Select(p=>ScoutStatistics.History(p).Where(m=>m.Start>=earliest&&m.Start+(long)m.Duration.Value<=latest).Take(20).ToDictionary(m=>m.Id)).ToArray();
+   var edges=new Dictionary<int,HashSet<long>>();
+   for(int a=0;a<profiles.Length;a++)for(int b=a+1;b<profiles.Length;b++){
+    var corroborated=new HashSet<long>(MateMatches(profiles[a],profiles[b].Account,now).Concat(MateMatches(profiles[b],profiles[a].Account,now)));
+    edges[a*6+b]=new HashSet<long>(histories[a].Values.Where(m=>m.Team>=0&&m.Team<=1&&histories[b].ContainsKey(m.Id)&&histories[b][m.Id].Team==m.Team&&corroborated.Contains(m.Id)).Select(m=>m.Id));
+   }
+   var groups=new List<RepeatedGroup>();
+   for(int mask=1;mask<(1<<profiles.Length);mask++){
+    var indices=Enumerable.Range(0,profiles.Length).Where(i=>(mask&(1<<i))!=0).ToArray();
+    if(indices.Length<2)continue;
+    var shared=new HashSet<long>(edges[indices[0]*6+indices[1]]);
+    for(int a=0;a<indices.Length&&shared.Count>=3;a++)for(int b=a+1;b<indices.Length;b++)shared.IntersectWith(edges[indices[a]*6+indices[b]]);
+    if(shared.Count<3)continue;
+    double share=shared.Count/(double)indices.Max(i=>histories[i].Count);
+    var starts=shared.Select(id=>histories[indices[0]][id].Start).ToArray();
+    int days=starts.Select(t=>t/86400).Distinct().Count();
+    if(share<.15||days<2)continue;
+    groups.Add(new RepeatedGroup{Members=indices.Select(i=>profiles[i].Account).ToArray(),Count=shared.Count,Days=days,Last=starts.Max(),Share=share});
+   }
+   return groups.OrderByDescending(g=>g.Members.Length).ThenByDescending(g=>g.Count).ThenByDescending(g=>g.Share).ThenByDescending(g=>g.Days).ThenByDescending(g=>g.Last).ToArray();
+  }
   public static string LikelyEvidence(ScoutProfile a,ScoutProfile b,DateTime now){
-   if(!a.Loaded||!b.Loaded||a.Fetched>now||b.Fetched>now||(now-a.Fetched).TotalMinutes>30||(now-b.Fetched).TotalMinutes>30)return null;
-   var left=ScoutStatistics.History(a).Take(20).ToArray();var right=ScoutStatistics.History(b).Take(20).ToDictionary(m=>m.Id);long min=(long)(now.AddDays(-14)-new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc)).TotalSeconds;
-   var shared=left.Where(m=>m.Start>=min&&m.Team.HasValue&&right.ContainsKey(m.Id)&&right[m.Id].Team.HasValue&&m.Team==right[m.Id].Team).ToArray();
-   if(shared.Length<3||shared.Select(m=>m.Start/86400).Distinct().Count()<2)return null;
-   var historical=(a.Mates??new HistoricalMate[0]).FirstOrDefault(m=>m.Account==b.Account);var source=a;if(historical==null){historical=(b.Mates??new HistoricalMate[0]).FirstOrDefault(m=>m.Account==a.Account);source=b;}
-   if(historical==null||source.MatesFetched>now||(now-source.MatesFetched).TotalMinutes>30||historical.MatchIds.Intersect(shared.Select(m=>m.Id)).Count()<3)return null;
-   return a.Account+" + "+b.Account+": "+shared.Length+L.Choose(" recent same-team matches on "," недавних матчей в одной команде за ")+shared.Select(m=>m.Start/86400).Distinct().Count()+L.Choose(" days; API same_party corroborates historical friendship. These signals are correlated and cannot prove the current party."," дня; API same_party указывает на историческую дружбу. Признаки связаны и не доказывают текущую пати.");
+   var group=RepeatedGroups(new[]{a,b},now).FirstOrDefault();
+   return group==null?null:group.Count+L.Choose(" repeated same-team matches with historical friendship evidence"," совместных матчей с историческими сведениями о дружбе");
   }
  }
  public sealed class ScoutDecoration {public int Hero;public PlayerInsight[] Tags=new PlayerInsight[0];public int Badge;public string RankPath="";public PartyInfo Party=PartyInfo.Unknown();public DateTime RankFetched;}
