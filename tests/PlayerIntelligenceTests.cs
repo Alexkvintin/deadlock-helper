@@ -34,16 +34,35 @@ static class PlayerIntelligenceTests {
   var rows=map.Keys.Select(i=>new ScoutRow{Team=2,Account=i}).ToArray();
   var found=PartyDetectionService.Analyze(rows,i=>map[i],null,11,Now,new PartySessionRegistry());
   Check(found.Values.All(p=>p.Members.Length<3),"pairwise edges from different matches cannot form a triple");
-  for(int i=1;i<=12;i++)map[i]=Profile(i,i<=6?new[]{11,12,13,14}:new[]{21,22,23});
+  for(int i=1;i<=12;i++)map[i]=Profile(i,i<=6?new[]{11,12,13,14}:new[]{21,22,23,24});
   rows=map.Keys.Select(i=>new ScoutRow{Team=i<=6?2:3,Account=i}).ToArray();
   foreach(var group in new[]{Enumerable.Range(1,6).ToArray(),new[]{7,8},new[]{9,10},new[]{11,12}})
-   foreach(int i in group)foreach(int j in group.Where(x=>x>i))Mate(map[i],j,i<=6?new[]{11,12,13,14}:new[]{21,22,23});
+   foreach(int i in group)foreach(int j in group.Where(x=>x>i))Mate(map[i],j,i<=6?new[]{11,12,13,14}:new[]{21,22,23,24});
   var registry=new PartySessionRegistry();
   found=PartyDetectionService.Analyze(rows,i=>map[i],null,12,Now,registry);
   Check(found[1].Members.Length==6&&found[1].Confidence==PartyConfidence.Likely,"six-player repeated lineup stays likely");
   Check(found[7].Group!=found[9].Group&&found[9].Group!=found[11].Group&&found[1].Color!=found[7].Color,"multiple groups on both sides");
   var refreshed=PartyDetectionService.Analyze(rows.Reverse().Where(r=>r.Account!=12).ToArray(),i=>map[i],null,12,Now,registry);
   Check(refreshed[7].Group==found[7].Group&&refreshed[1].Color==found[1].Color,"stable group color on roster change");
+  rows[0].Hero=31;
+  var swapped=PartyDetectionService.Analyze(rows,i=>map[i],null,12,Now,registry);
+  Check(swapped[rows[0].Account].Group==found[rows[0].Account].Group,"hero swap preserves party identity");
+  var tied=new[]{Profile(41,new[]{11,12,13,14}),Profile(42,new[]{11,12,13,14}),Profile(43,new[]{11,12,13,14})};
+  Mate(tied[0],42,11,12,13,14);Mate(tied[1],43,11,12,13,14);
+  var ambiguous=PartyDetectionService.Analyze(tied.Select(p=>new ScoutRow{Account=p.Account,Team=2}).ToArray(),id=>tied.Single(p=>p.Account==id),null,12,Now,registry);
+  Check(ambiguous.Values.All(p=>p.Confidence==PartyConfidence.Unknown),"equally strong overlapping pairs abstain");
+  // Controlled ground truth: repeated public matchmaking can correlate friends who queued separately.
+  int negatives=0,falseLinks=0;
+  for(int overlap=0;overlap<=3;overlap++){
+   var left=Profile(51,Enumerable.Range(10,5));var right=Profile(52,Enumerable.Range(10,overlap).Concat(Enumerable.Range(30,5-overlap)));
+   Mate(left,52,Enumerable.Range(10,overlap).ToArray());
+   negatives++;
+   if(PartyDetectionService.LikelyEvidence(left,right,Now)!=null)falseLinks++;
+  }
+  Check(negatives==4&&falseLinks==0,"short independent-player control cases avoid false links");
+  var friends=Profile(61,Enumerable.Range(10,12));var independentlyQueued=Profile(62,Enumerable.Range(10,4).Concat(Enumerable.Range(30,8)));
+  Mate(friends,62,10,11,12,13);
+  Check(PartyDetectionService.LikelyEvidence(friends,independentlyQueued,Now)!=null,"strong historical friendship alone cannot distinguish independent queues");
   Check(PartyDetectionService.Analyze(rows,i=>map[i],null,12,Now.AddMinutes(31),registry).Values.All(p=>p.Confidence==PartyConfidence.Unknown),"stale evidence expires");
  }
  static PerformanceSample Performance(long account,long match,bool stronger=false){
@@ -68,6 +87,28 @@ static class PlayerIntelligenceTests {
   Check(!PerformanceCalibration.Score(1,Epoch,10,history,baseline.Take(5)).HasValue,"insufficient independent accounts");
   var future=Performance(1,999,true);future.End=Epoch;future.Patch="future";
   Check(PerformanceCalibration.Score(1,Epoch,10,history.Concat(new[]{future}),baseline)==100,"cutoff is strictly earlier than prediction");
+  WritePreparationFixture(output);
+ }
+ static void WritePreparationFixture(string output){
+  const int duration=1800;
+  var sources=new List<object>();
+  Action<int,long,long[]> save=(match,start,accounts)=>{
+   string file="calibration-match-"+match+".json";
+   var roster=accounts.Select((account,i)=>new{
+    account_id=account,team=i/6,hero_id=15,kills=account==1?20:4,deaths=account==1?1:5,assists=account==1?20:4,net_worth=account==1?35000:16000,
+    player_rank_data=new{initial_display_rank=83},
+    stats=new[]{new{time_stamp_s=duration,player_damage=account==1?38000:11000,boss_damage=account==1?4000:1500,teammate_healing=account==1?8000:400}}
+   }).ToArray();
+   var raw=new{match_info=new{match_id=match,start_time=start,duration_s=duration,game_mode=1,match_mode=4,winning_team=0,players=roster}};
+   File.WriteAllText(Path.Combine(output,file),Json.Serializer().Serialize(raw));
+   sources.Add(new{Path=file,Patch="synthetic-1"});
+  };
+  for(int i=0;i<3;i++)save(8400+i,Epoch-72000,Enumerable.Range(10+i*12,12).Select(n=>(long)n).ToArray());
+  var historyAccounts=new[]{1L}.Concat(Enumerable.Range(500,11).Select(n=>(long)n)).ToArray();
+  for(int i=0;i<20;i++)save(8500+i,Epoch-(21-i)*3600,historyAccounts);
+  save(8600,Epoch+3600,historyAccounts);
+  var labels=new[]{new{Account=1L,PredictionBefore=Epoch,HoldoutEnd=Epoch+3600+duration,HoldoutMatch=8600L,ObservedClass="high",LabelSource="synthetic scripted ground truth"}};
+  File.WriteAllText(Path.Combine(output,"calibration-manifest.json"),Json.Serializer().Serialize(new{Matches=sources,Labels=labels}));
  }
  static object PublicPayload(MatchSummary initial,bool partial,bool old) {
   return Json.Obj("{\"match_info\":{\"match_id\":"+initial.MatchId+",\"winning_team\":0,\"duration_s\":1801,\"players\":["+
@@ -171,6 +212,10 @@ static class PlayerIntelligenceTests {
    Check(advice.GetHistoricalAntiHeal(7,15).Single().Id==191&&advice.GetHistoricalAntiHeal(7,15).Single().Affordable==null,"only catalogue-confirmed anti-heal is offered in pregame");
    var view=scout;
    using(var offscreen=new ScoutView{Service=service,Options=settings.Scout,Rows=scout.Rows,Parties=scout.Parties}){
+    offscreen.SetReviewDpi(192);
+    Render(offscreen,new Size(1280,720),Path.Combine(output,"scout-roster-1280-dpi192.png"));
+    offscreen.SetReviewDpi(144);
+    Render(offscreen,new Size(1920,1080),Path.Combine(output,"scout-roster-1920-dpi144.png"));
     foreach(var size in new[]{new Size(1280,720),new Size(1920,1080),new Size(2560,1440)})
      foreach(int dpi in new[]{96,120,144,192}){
       offscreen.SetReviewDpi(dpi);offscreen.OpenProfile(scout.Rows.Single(r=>r.Account==7));
@@ -198,9 +243,9 @@ static class PlayerIntelligenceTests {
    Check(final.Players.Length==12&&final.Rank().All(r=>r.Score.HasValue),"finalized match contains full measurable stats");
    using(var dash=new ReviewDashboard(final){Metric=5}){
     Render(dash,new Size(1160,760),null);
-    Step(dash,190);Step(dash,235);
-    Check(dash.Height==1110,"two selections open the signed comparison panel");
-    Render(dash,new Size(1160,1110),Path.Combine(output,"match-review-compare.png"));
+    Step(dash,202);Step(dash,247);
+    Check(dash.Height==1150,"two selections open the signed comparison panel");
+    Render(dash,new Size(1160,1150),Path.Combine(output,"match-review-compare.png"));
    }
    Review(final,fixture);
   }
@@ -210,6 +255,12 @@ static class PlayerIntelligenceTests {
   Application.EnableVisualStyles();UiReview.Active=true;L.Language="en";
   string output=Path.GetFullPath(args[0]);Directory.CreateDirectory(output);
   typeof(SettingsManager).GetField("Folder").SetValue(null,Path.Combine(output,"test-data"));
+  var original=Game(66);var partial=Game(66);partial.Kills=null;partial.Souls=null;partial.Assists=0;
+  var merged=ScoutService.MergeHistory(new[]{original,Game(65)},new[]{partial});
+  Check(merged.Length==2&&merged.Single(m=>m.Id==66).Kills==original.Kills&&merged.Single(m=>m.Id==66).Assists==0,"partial history keeps known fields and real zeros");
+  var winSample=Enumerable.Range(1,21).Select(i=>Game(i)).ToArray();
+  foreach(var match in winSample.Skip(16))match.Outcome=2;
+  Check(ScoutStatistics.Rate(winSample).StartsWith("76.2%")&&ScoutView.Rank(89)=="—","Scout rate includes scored denominator and rejects invalid rank divisions");
   Parties();Calibration(output);Integrated(output,args.Length>1?args[1]:null);
   Console.WriteLine("Player Intelligence checks passed: "+checks);
  }

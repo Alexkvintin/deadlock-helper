@@ -10,8 +10,8 @@ namespace DeadlockOverlay {
   public int? Kills, Deaths, Assists;
   public long? Damage, Objectives, AllyHealing, NetWorth;
 
-  internal bool Complete {
-   get { return Account>0&&Match>0&&End>0&&Hero>0&&RankTier>0&&(Mode==1||Mode==4)&&Seconds>=600&&
+  public bool Complete {
+   get { return Account>0&&Match>0&&End>0&&Hero>0&&RankTier>=1&&RankTier<=11&&(Mode==1||Mode==4)&&Seconds>=600&&Seconds<=7000&&
      !string.IsNullOrWhiteSpace(Patch)&&Kills>=0&&Deaths>=0&&Assists>=0&&Damage>=0&&Objectives>=0&&AllyHealing>=0&&NetWorth>=0; }
   }
   internal bool SameCohort(PerformanceSample other) {
@@ -31,8 +31,9 @@ namespace DeadlockOverlay {
    if(account<=0||before<=0||sampleSize<10)return null;
    var past=Eligible(history,before).Where(s=>s.Account==account).OrderByDescending(s=>s.End).ThenByDescending(s=>s.Match).Take(sampleSize).ToArray();
    if(past.Length<sampleSize||past.Any(s=>!past[0].SameCohort(s)))return null;
-   var reference=Eligible(baseline,before).Where(s=>s.Account!=account&&past[0].SameCohort(s)&&past.All(p=>p.Match!=s.Match))
-    .GroupBy(s=>s.Account).Select(g=>Mean(g.Select(row=>row.Rates()).ToArray())).ToArray();
+   var targetMatches=new HashSet<long>(past.Select(s=>s.Match));
+   var reference=Eligible(baseline,before).Where(s=>s.Account!=account&&past[0].SameCohort(s)&&!targetMatches.Contains(s.Match))
+    .GroupBy(s=>s.Account).Select(g=>Mean(g.OrderByDescending(s=>s.End).ThenByDescending(s=>s.Match).Take(sampleSize).Select(row=>row.Rates()).ToArray())).ToArray();
    if(reference.Length<30)return null;
    var target=Mean(past.Select(s=>s.Rates()).ToArray());
    double score=0;

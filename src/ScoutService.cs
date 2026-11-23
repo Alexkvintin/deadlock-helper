@@ -11,6 +11,8 @@ namespace DeadlockOverlay {
  public sealed class ScoutService:IDisposable {
   readonly object gate=new object();readonly Dictionary<long,ScoutProfile> profiles=new Dictionary<long,ScoutProfile>();
   readonly HashSet<long> queued=new HashSet<long>();readonly Queue<long> queue=new Queue<long>();readonly Dictionary<long,DateTime> retry=new Dictionary<long,DateTime>();
+  readonly LinkedList<long> profileOrder=new LinkedList<long>();
+  const int ProfileLimit=96;
   readonly string folder;bool running,disposed,enabled;int generation,executingGeneration;DateTime backoff;HttpWebRequest request;
   public int Revision{get;private set;}
   public int Requests{get;private set;}
@@ -35,27 +37,58 @@ namespace DeadlockOverlay {
    finally{lock(gate)if(request==req)request=null;}
   }
   public static DateTime RetryAt(string value,DateTime now){double seconds;DateTime date;if(double.TryParse(value,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out seconds)&&seconds>=0&&seconds<864000)return now.AddSeconds(Math.Max(30,seconds));if(DateTime.TryParse(value,System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.AdjustToUniversal,out date)&&date>now)return date;return now.AddMinutes(2);}
-  void Publish(ScoutProfile p,int gen){lock(gate){if(!disposed&&enabled&&generation==gen){profiles[p.Account]=p;Revision++;}}}
-  ScoutProfile ReadCache(long id){try{string path=Path.Combine(folder,id+".json");if(!File.Exists(path)||new FileInfo(path).Length>8*1024*1024)return null;string text=File.ReadAllText(path);if(Json.Number(Json.Obj(Serializer().DeserializeObject(text)),"Schema")!=2)return null;var p=Serializer().Deserialize<ScoutProfile>(text);if(p==null||p.Account!=id||p.History==null||p.Heroes==null||p.Fetched>DateTime.UtcNow||(DateTime.UtcNow-p.Fetched).TotalMinutes>=30)return null;return p;}catch(Exception e){Log.Write("Scout cache ignored",e);return null;}}
+  void Publish(ScoutProfile p,int gen){
+   lock(gate){
+    if(disposed||!enabled||generation!=gen)return;
+    profiles[p.Account]=p;profileOrder.Remove(p.Account);profileOrder.AddLast(p.Account);
+    while(profileOrder.Count>ProfileLimit){profiles.Remove(profileOrder.First.Value);profileOrder.RemoveFirst();}
+    Revision++;
+   }
+  }
+  ScoutProfile ReadCache(long id){try{string path=Path.Combine(folder,id+".json");if(!File.Exists(path)||new FileInfo(path).Length>8*1024*1024)return null;string text=File.ReadAllText(path);if(Json.Number(Json.Obj(Serializer().DeserializeObject(text)),"Schema")!=2)return null;var p=Serializer().Deserialize<ScoutProfile>(text);if(p==null||p.Account!=id||p.History==null||p.Heroes==null||p.Fetched>DateTime.UtcNow)return null;return p;}catch(Exception e){Log.Write("Scout cache ignored",e);return null;}}
+  public static ScoutMatch[] MergeHistory(ScoutMatch[] known,ScoutMatch[] received){
+   var history=new Dictionary<long,ScoutMatch>();
+   foreach(var row in (known??new ScoutMatch[0]).Where(m=>m!=null&&m.Completed))history[row.Id]=row;
+   foreach(var update in (received??new ScoutMatch[0]).Where(m=>m!=null&&m.Completed).GroupBy(m=>m.Id).Where(g=>g.Count()==1).Select(g=>g.First())){
+    ScoutMatch previous;
+    if(!history.TryGetValue(update.Id,out previous)){history[update.Id]=update;continue;}
+    if(update.Hero>0&&previous.Hero>0&&update.Hero!=previous.Hero||update.Mode>0&&previous.Mode>0&&update.Mode!=previous.Mode)continue;
+    history[update.Id]=new ScoutMatch{Id=update.Id,Start=update.Start>0?update.Start:previous.Start,
+     Hero=update.Hero>0?update.Hero:previous.Hero,Mode=update.Mode>0?update.Mode:previous.Mode,GameMode=update.GameMode>0?update.GameMode:previous.GameMode,
+     Outcome=update.Outcome??previous.Outcome,Duration=update.Duration??previous.Duration,Kills=update.Kills??previous.Kills,
+     Deaths=update.Deaths??previous.Deaths,Assists=update.Assists??previous.Assists,Souls=update.Souls??previous.Souls,
+     Badge=update.Badge??previous.Badge,Team=update.Team??previous.Team,Result=update.Result??previous.Result,
+     Abandoned=update.Abandoned??previous.Abandoned,Delta=update.Delta??previous.Delta};
+   }
+   return history.Values.OrderByDescending(m=>m.Start).ThenByDescending(m=>m.Id).Take(500).ToArray();
+  }
   void Work(){
    long[] initial;int initialGeneration;lock(gate){initial=queue.ToArray();initialGeneration=generation;executingGeneration=generation;}
-   foreach(long id in initial){var cached=ReadCache(id);if(cached!=null)Publish(cached,initialGeneration);}
+   foreach(long id in initial){var cached=ReadCache(id);if(cached!=null&&cached.Fetched>=Get(id).Fetched)Publish(cached,initialGeneration);}
    initial=initial.Where(id=>(DateTime.UtcNow-Get(id).RankFetched).TotalMinutes>=30).ToArray();
    try{if(initial.Length>1){var ranks=Serializer().DeserializeObject(Fetch("https://api.deadlock-api.com/v1/players/rank?account_ids="+string.Join(",",initial))) as object[];foreach(var raw in ranks??new object[0]){var rank=Json.Obj(raw);long id=Json.Number(rank,"account_id")??0;if(!initial.Contains(id))continue;var p=Get(id).Copy();p.Badge=(int)(Json.Number(rank,"badge")??0);p.RankFetched=DateTime.UtcNow;var last=Json.Obj(Json.Get(rank,"last_match"));p.RankMatch=Json.Number(last,"match_id")??0;p.RankTime=Json.Number(last,"start_time")??0;Publish(p,initialGeneration);}}}catch(Exception e){if(!(e is OperationCanceledException))Log.Write("Scout rank batch unavailable",e);}
    while(true){long id;int gen;lock(gate){if(disposed||!enabled||queue.Count==0){running=false;return;}id=queue.Dequeue();gen=generation;executingGeneration=gen;}
     var p=Get(id).Copy();string path=Path.Combine(folder,id+".json");
     try{
      ScoutProfile cached=ReadCache(id);
-     if(cached!=null){if(p.RankFetched>cached.RankFetched){cached=cached.Copy();cached.Badge=p.Badge;cached.RankFetched=p.RankFetched;cached.RankMatch=p.RankMatch;cached.RankTime=p.RankTime;}p=cached;Publish(p,gen);}
+     if(cached!=null&&(DateTime.UtcNow-cached.Fetched).TotalMinutes<30){if(p.RankFetched>cached.RankFetched){cached=cached.Copy();cached.Badge=p.Badge;cached.RankFetched=p.RankFetched;cached.RankMatch=p.RankMatch;cached.RankTime=p.RankTime;}p=cached;Publish(p,gen);}
      else {
       try{if((DateTime.UtcNow-p.RankFetched).TotalMinutes>=30){var rank=Json.Obj(Serializer().DeserializeObject(Fetch("https://api.deadlock-api.com/v1/players/"+id+"/rank")));p.Badge=(int)(Json.Number(rank,"badge")??0);p.RankFetched=DateTime.UtcNow;var last=Json.Obj(Json.Get(rank,"last_match"));p.RankMatch=Json.Number(last,"match_id")??0;p.RankTime=Json.Number(last,"start_time")??0;Publish(p,gen);}}catch(WebException){ /* History can remain available when the rank is protected. */ }
       var history=Serializer().DeserializeObject(Fetch("https://api.deadlock-api.com/v1/players/"+id+"/match-history")) as object[];if(history==null)throw new InvalidDataException("Invalid history response");
-      p=p.Copy();p.RawHistoryCount=history.Length;p.History=history.Select(ScoutMatch.Parse).Where(m=>m.Completed).OrderByDescending(m=>m.Start).GroupBy(m=>m.Id).Select(g=>g.First()).Take(500).ToArray();p.Loaded=true;p.Fetched=DateTime.UtcNow;Publish(p,gen);
+      var incoming=history.Select(ScoutMatch.Parse).Where(m=>m.Completed).ToArray();
+      if(incoming.Length==0&&p.History.Length>0)throw new InvalidDataException("Empty update retains saved history");
+      p=p.Copy();p.RawHistoryCount=Math.Max(p.RawHistoryCount,history.Length);p.History=MergeHistory(p.History,incoming);p.Loaded=true;p.Fetched=DateTime.UtcNow;Publish(p,gen);
       try{var stats=Serializer().DeserializeObject(Fetch("https://api.deadlock-api.com/v1/players/hero-stats?account_ids="+id+"&game_mode=normal&match_mode=ranked,unranked")) as object[];var heroStats=new Dictionary<string,Dictionary<string,object>>();foreach(var raw in stats??new object[0]){var d=Json.Obj(raw);heroStats[Json.Str(d,"hero_id")]=d;}p=p.Copy();p.Heroes=heroStats;Publish(p,gen);}catch(WebException){p=p.Copy();p.Error="Hero aggregates unavailable";}
       try{long from=(long)(DateTime.UtcNow.Date.AddDays(-14)-new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc)).TotalSeconds;var mates=Serializer().DeserializeObject(Fetch("https://api.deadlock-api.com/v1/players/"+id+"/mate-stats?game_mode=normal&same_party=true&min_matches_played=3&min_unix_timestamp="+from)) as object[];if(mates!=null){p=p.Copy();p.Mates=mates.Select(Json.Obj).Select(d=>new HistoricalMate{Account=Json.Number(d,"mate_id")??0,Matches=(int)(Json.Number(d,"matches_played")??0),Wins=(int)(Json.Number(d,"wins")??0),MatchIds=(Json.Get(d,"matches") as object[]??new object[0]).Select(x=>Convert.ToInt64(x)).ToArray()}).ToArray();p.MatesFetched=DateTime.UtcNow;Publish(p,gen);}}catch(WebException){/* No evidence means Unknown, never an invented party. */}
       lock(gate){if(enabled&&!disposed&&gen==generation){Directory.CreateDirectory(folder);File.WriteAllText(path,Serializer().Serialize(p));}}
      }
-    }catch(Exception e){if(!(e is OperationCanceledException)){p=p.Copy();p.Error=e is WebException?"API unavailable / rate limited":e.Message;Publish(p,gen);}lock(gate)retry[id]=backoff>DateTime.UtcNow?backoff:DateTime.UtcNow.AddMinutes(2);}
+    }catch(Exception e){
+     if(!(e is OperationCanceledException)){p=p.Copy();p.Error=e is WebException?"API unavailable / rate limited":e.Message;Publish(p,gen);}
+     lock(gate)if(gen==generation){
+      retry[id]=backoff>DateTime.UtcNow?backoff:DateTime.UtcNow.AddMinutes(2);
+      if(retry.Count>ProfileLimit)retry.Remove(retry.OrderBy(r=>r.Value).First().Key);
+     }
+    }
     finally{lock(gate){if(gen==generation)queued.Remove(id);}if(p.Loaded&&gen==generation)LoadRankImage(p.Badge);}
    }}
   public void Dispose(){lock(gate){disposed=true;enabled=false;generation++;queue.Clear();if(request!=null)request.Abort();}}

@@ -29,7 +29,7 @@ namespace DeadlockOverlay {
  public static class ScoutStatistics {
   public static ScoutMatch[] History(ScoutProfile p){return (p.History??new ScoutMatch[0]).Where(m=>m!=null&&m.Completed&&m.GameMode==1&&(m.Mode==1||m.Mode==4)).OrderByDescending(m=>m.Start).ThenByDescending(m=>m.Id).GroupBy(m=>m.Id).Select(g=>g.First()).ToArray();}
   public static string Value(object v){return v==null?"—":Convert.ToString(v,System.Globalization.CultureInfo.CurrentCulture);}
-  public static string Rate(IEnumerable<ScoutMatch> matches){var a=matches.Where(m=>m.Completed&&m.Won.HasValue).GroupBy(m=>m.Id).Select(g=>g.First()).ToArray();return a.Length==0?"—":(100.0*a.Count(m=>m.Won==true)/a.Length).ToString("0")+"% · n="+a.Length;}
+  public static string Rate(IEnumerable<ScoutMatch> matches){var a=matches.Where(m=>m.Completed&&m.Won.HasValue).GroupBy(m=>m.Id).Select(g=>g.First()).ToArray();return a.Length==0?"—":(100.0*a.Count(m=>m.Won==true)/a.Length).ToString("0.#",ScoutProfileData.Culture)+"% · n="+a.Length;}
   public static int MainHero(ScoutProfile p){var a=History(p).Take(20).Where(m=>m.Hero>0).GroupBy(m=>m.Hero).OrderByDescending(g=>g.Count()).ThenBy(g=>g.Key).FirstOrDefault();return a==null?0:a.Key;}
  }
  public static class PlayerInsightEngine {

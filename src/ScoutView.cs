@@ -6,7 +6,17 @@ using System.Collections.Generic;
 using System.Windows.Forms;
 namespace DeadlockOverlay {
  public sealed partial class ScoutView:Control {
-  public int? UserTeam;public ScoutRow[] Rows=new ScoutRow[0];public ScoutService Service;public ScoutOptions Options;public string Phase="";
+  public int? UserTeam;public ScoutService Service;public ScoutOptions Options;public string Phase="";
+  ScoutRow[] rows=new ScoutRow[0];
+  public ScoutRow[] Rows{
+   get{return rows;}
+   set{
+    if(ReferenceEquals(rows,value))return;
+    rows=value??new ScoutRow[0];
+    var active=new HashSet<long>(rows.Select(r=>r.Account));
+    foreach(long key in summaries.Keys.Where(k=>!active.Contains(k)).ToArray())summaries.Remove(key);
+   }
+  }
   public Dictionary<long,PartyInfo> Parties=new Dictionary<long,PartyInfo>();
   public Func<long,int,bool> CanOpenAntiHeal;
   public Action<long,int> OpenAntiHeal;
@@ -14,7 +24,13 @@ namespace DeadlockOverlay {
   readonly List<KeyValuePair<RectangleF,string>> tips=new List<KeyValuePair<RectangleF,string>>();readonly List<KeyValuePair<RectangleF,ScoutRow>> hits=new List<KeyValuePair<RectangleF,ScoutRow>>();
   readonly TextBox search=new TextBox{BorderStyle=BorderStyle.FixedSingle,BackColor=Theme.Card,ForeColor=Theme.Ink};
   readonly Dictionary<long,RowData> summaries=new Dictionary<long,RowData>();
-  sealed class RowData {public ScoutProfile Profile;public string Key;public ScoutMatch[] History;public PlayerInsight[] Tags;public int Main;}
+  sealed class RowData {
+   public ScoutProfile Profile;
+   public string Key,WinRate,HeroRate;
+   public ScoutMatch[] History,Recent;
+   public PlayerInsight[] Tags;
+   public int Main,OnHero;
+  }
   long selected;int offset,extent;string tip="";float dpiOverride;
   // Deterministic renderer seam for offscreen DPI regression tests. Production uses DeviceDpi.
   public void SetReviewDpi(float dpi){if(!UiReview.Active)throw new InvalidOperationException();dpiOverride=dpi;Invalidate();}
@@ -24,8 +40,20 @@ namespace DeadlockOverlay {
   protected override void OnResize(EventArgs e){base.OnResize(e);rail.Bounds=new Rectangle(Math.Max(0,Width-10),8,8,Math.Max(1,Height-16));search.SetBounds(Math.Max(180,Width-(int)(210*Zoom)),(int)(12*Zoom),(int)(190*Zoom),(int)(26*Zoom));}
   string T(string en,string ru){return L.Choose(en,ru);}
   void TextAt(Graphics g,string text,float px,Color color,RectangleF box){using(var font=new Font("Bahnschrift",px,FontStyle.Regular,GraphicsUnit.Pixel))using(var brush=new SolidBrush(color))using(var format=new StringFormat{Trimming=StringTrimming.EllipsisCharacter,FormatFlags=StringFormatFlags.LineLimit})g.DrawString(text,font,brush,box,format);}
-  public static string Rank(int badge){string[] names={"Unranked","Initiate","Seeker","Alchemist","Arcanist","Ritualist","Emissary","Archon","Oracle","Phantom","Ascendant","Eternus"};return badge>=10&&badge/10<names.Length?names[badge/10]+" "+badge%10:"—";}
-  RowData Data(ScoutRow row){var profile=Service.Get(row.Account);RowData data;var o=Options??new ScoutOptions();string key=row.Hero+":"+L.Language+":"+o.Sample+":"+o.SmurfPercent+":"+o.Leaves+":"+o.DisabledTags;if(!summaries.TryGetValue(row.Account,out data)||!ReferenceEquals(data.Profile,profile)||data.Key!=key){data=new RowData{Profile=profile,Key=key,History=ScoutStatistics.History(profile),Tags=PlayerInsightEngine.Analyze(profile,row.Hero,o),Main=ScoutStatistics.MainHero(profile)};summaries[row.Account]=data;}return data;}
+  public static string Rank(int badge){string[] names={"Unranked","Initiate","Seeker","Alchemist","Arcanist","Ritualist","Emissary","Archon","Oracle","Phantom","Ascendant","Eternus"};return ScoutProfileData.RankStep(badge).HasValue?names[badge/10]+" "+badge%10:"—";}
+  RowData Data(ScoutRow row){
+   var profile=Service.Get(row.Account);RowData data;var o=Options??new ScoutOptions();
+   string key=row.Hero+":"+L.Language+":"+o.Sample+":"+o.SmurfPercent+":"+o.Leaves+":"+o.DisabledTags;
+   if(summaries.TryGetValue(row.Account,out data)&&ReferenceEquals(data.Profile,profile)&&data.Key==key)return data;
+   var history=ScoutStatistics.History(profile);
+   var recent=history.Take(20).ToArray();
+   var onHero=recent.Where(m=>row.Hero>0&&m.Hero==row.Hero).ToArray();
+   data=new RowData{Profile=profile,Key=key,History=history,Recent=recent,WinRate=ScoutStatistics.Rate(recent),
+    Tags=PlayerInsightEngine.Ordered(PlayerInsightEngine.Analyze(profile,row.Hero,o)),Main=ScoutStatistics.MainHero(profile),OnHero=onHero.Length,
+    HeroRate=onHero.Count(m=>m.Won.HasValue)>=5?ScoutStatistics.Rate(onHero):""};
+   summaries[row.Account]=data;
+   return data;
+  }
   void ScrollRange(int content,int viewport){extent=Math.Max(0,content-viewport);offset=Math.Min(offset,extent);rail.SetRange(extent,viewport,offset);}
   protected override void OnPaint(PaintEventArgs e){base.OnPaint(e);tips.Clear();hits.Clear();if(Service==null)return;Options=Options??new ScoutOptions();var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;g.ScaleTransform(Zoom,Zoom);
    var focused=Rows.FirstOrDefault(r=>r.Account==selected);int top=110;profileActions.Clear();search.Visible=focused==null;if(focused!=null){DrawDetail(g,focused,0);return;}
@@ -47,15 +75,22 @@ namespace DeadlockOverlay {
    var portrait=portraits.Get(row.Hero);if(portrait!=null)g.DrawImage(portrait,x+12,y+11,40,40);
    var rank=ranks.Get(Service.RankImage(p.Badge));if(rank!=null)g.DrawImage(rank,x+w-40,y+9,28,28);
    TextAt(g,string.IsNullOrEmpty(row.Name)?"Account "+row.Account:row.Name,15,Theme.Ink,new RectangleF(x+62,y+9,Math.Max(10,w-116),22));
-   TextAt(g,LocalSnapshot.HeroName(row.Hero)+"  ·  "+Rank(p.Badge),12,accent,new RectangleF(x+62,y+32,w-76,19));
+   float rankWidth=rank==null?103:88;
+   TextAt(g,LocalSnapshot.HeroName(row.Hero),13,Theme.Muted,new RectangleF(x+62,y+32,Math.Max(1,w-72-rankWidth),19));
+   TextAt(g,Rank(p.Badge),13,accent,new RectangleF(x+w-rankWidth-10,y+37,rankWidth,19));
+   if(!string.IsNullOrEmpty(row.Name))tips.Add(new KeyValuePair<RectangleF,string>(new RectangleF(x+62,y+9+110-offset,Math.Max(10,w-116),22),row.Name));
    if(!p.Loaded){TextAt(g,!Options.Network?T("Network analysis off","Сетевой анализ выключен"):p.Error.Length>0?T("Source unavailable — retry scheduled","Источник недоступен — повтор запланирован"):T("Loading public statistics…","Загрузка публичной статистики…"),13,Theme.Muted,new RectangleF(x+12,y+62,w-24,42));return;}
-   var recent=data.History.Take(20).ToArray();TextAt(g,"WR "+ScoutStatistics.Rate(recent),13,Theme.Ink,new RectangleF(x+12,y+57,w*.48f-12,20));
-   int at=x+12;foreach(var match in data.History.Take(5)){var img=portraits.Get(match.Hero);if(img!=null)g.DrawImage(img,at,y+82,21,21);using(var ink=new SolidBrush(match.Won==true?Theme.Green:match.Won==false?Color.FromArgb(236,116,112):Theme.Muted))g.FillRectangle(ink,at,y+105,21,2);at+=27;}
-   int tagX=x+12;var ordered=PlayerInsightEngine.Ordered(data.Tags);foreach(var tag in ordered.Take(4)){var rect=new RectangleF(tagX,y+114,19,19);ScoutGlyphs.Draw(g,tag.Key,rect,Theme.Green);tips.Add(new KeyValuePair<RectangleF,string>(new RectangleF(rect.X,rect.Y+110-offset,rect.Width,rect.Height),ScoutProfileData.Tip(tag.Key)));tagX+=25;}
+   var recent=data.Recent;TextAt(g,"WR "+data.WinRate,13,Theme.Ink,new RectangleF(x+12,y+57,w*.48f-12,20));
+   int at=x+12;foreach(var match in recent.Take(5)){var img=portraits.Get(match.Hero);if(img!=null)g.DrawImage(img,at,y+82,21,21);using(var ink=new SolidBrush(match.Won==true?Theme.Green:match.Won==false?Color.FromArgb(236,116,112):Theme.Muted))g.FillRectangle(ink,at,y+105,21,2);at+=27;}
+   int tagX=x+12;var ordered=data.Tags;foreach(var tag in ordered.Take(4)){var rect=new RectangleF(tagX,y+114,19,19);ScoutGlyphs.Draw(g,tag.Key,rect,Theme.Green);tips.Add(new KeyValuePair<RectangleF,string>(new RectangleF(rect.X,rect.Y+110-offset,rect.Width,rect.Height),ScoutProfileData.Tip(tag.Key)));tagX+=25;}
    if(ordered.Length>4){var more=new RectangleF(tagX,y+114,38,20);TextAt(g,"+"+(ordered.Length-4),13,Theme.Green,more);tips.Add(new KeyValuePair<RectangleF,string>(new RectangleF(more.X,more.Y+110-offset,more.Width,more.Height),string.Join("\n",ordered.Skip(4).Select(t=>ScoutProfileData.Tip(t.Key)))));}
    string main=data.Main==0?"—":LocalSnapshot.HeroName(data.Main);bool stale=(DateTime.UtcNow-p.Fetched).TotalMinutes>=30;
    TextAt(g,T("Main ","Мейн ")+main,12,stale?Theme.Gold:Theme.Muted,new RectangleF(x+w*.48f,y+57,w*.52f-12,20));
-   if(w>=230)TextAt(g,T("Hero ","Герой ")+recent.Count(m=>row.Hero>0&&m.Hero==row.Hero)+"/"+recent.Length,11,Theme.Muted,new RectangleF(x+w-105,y+114,93,20));
+   if(w>=230){
+    var experience=new RectangleF(x+w-105,y+114,93,20);
+    TextAt(g,T("Hero ","Герой ")+data.OnHero+"/"+recent.Length,11,Theme.Muted,experience);
+    if(data.HeroRate.Length>0){experience.Y+=110-offset;tips.Add(new KeyValuePair<RectangleF,string>(experience,T("Current hero WR ","Винрейт на герое ")+data.HeroRate));}
+   }
   }
   static string Number(Dictionary<string,object>d,string key){var value=LocalSnapshot.Number(d,key);return value.HasValue?value.Value.ToString("0.0"):"—";}
   bool MatchesSearch(ScoutRow row){string q=search.Text.Trim();return q.Length==0||(row.Name??"").IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0||LocalSnapshot.HeroName(row.Hero).IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0||row.Account.ToString().Contains(q);}

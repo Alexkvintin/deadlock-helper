@@ -50,12 +50,18 @@ namespace DeadlockOverlay {
  public static class PartyDetectionService {
   // Compatibility identity only; display allocation uses the full identity, never this hash.
   static readonly Dictionary<string,PartySessionRegistry> sessions=new Dictionary<string,PartySessionRegistry>(StringComparer.Ordinal);
+  static readonly LinkedList<string> recentSessions=new LinkedList<string>();
   // The legacy API cannot distinguish successive unknown-ID matches with identical rosters.
   // Use the registry overload for explicit lifecycle and Export/restore for restart persistence.
   public static uint Identity(int team,IEnumerable<long> members){unchecked{uint hash=2166136261;foreach(char c in team+":"+string.Join(",",members.Distinct().OrderBy(x=>x)))hash=(hash^c)*16777619;return hash;}}
   public static Dictionary<long,PartyInfo> Analyze(ScoutRow[] rows,Func<long,ScoutProfile> profile,IEnumerable<CurrentPartyEvidence> current,long match,DateTime now){
    string key=match>0?"match:"+match.ToString(System.Globalization.CultureInfo.InvariantCulture):"roster:"+string.Join(";",rows.GroupBy(r=>r.Team).OrderBy(g=>g.Key).Select(g=>PartySessionRegistry.Key(g.Key,g.Select(r=>r.Account))));
-   PartySessionRegistry session;lock(sessions){if(!sessions.TryGetValue(key,out session)){session=new PartySessionRegistry();sessions.Add(key,session);}}
+   PartySessionRegistry session;
+   lock(sessions){
+    if(!sessions.TryGetValue(key,out session)){session=new PartySessionRegistry();sessions.Add(key,session);}
+    recentSessions.Remove(key);recentSessions.AddLast(key);
+    if(recentSessions.Count>32){sessions.Remove(recentSessions.First.Value);recentSessions.RemoveFirst();}
+   }
    return Analyze(rows,profile,current,match,now,session);
   }
   public static Dictionary<long,PartyInfo> Analyze(ScoutRow[] rows,Func<long,ScoutProfile> profile,IEnumerable<CurrentPartyEvidence> current,long match,DateTime now,PartySessionRegistry session){
@@ -71,11 +77,13 @@ namespace DeadlockOverlay {
     assign(group.Select(e=>e.Account).Distinct().OrderBy(x=>x).ToArray(),PartyConfidence.Confirmed,L.Choose("Direct current-roster evidence: ","Прямые сведения текущего состава: ")+group.Key.Source);
    foreach(var team in rows.GroupBy(r=>r.Team).OrderBy(g=>g.Key)){
     var candidates=team.Where(r=>result[r.Account].Confidence==PartyConfidence.Unknown&&!conflicting.Contains(r.Account)).OrderBy(r=>r.Account).Take(6).Select(r=>profile(r.Account)).ToArray();
-    foreach(var group in RepeatedGroups(candidates,now)){
+    var likely=RepeatedGroups(candidates,now);
+    foreach(var group in likely){
+     if(likely.Any(other=>Ambiguous(group,other)))continue;
      if(group.Members.Any(id=>result[id].Confidence!=PartyConfidence.Unknown))continue;
      assign(group.Members,PartyConfidence.Likely,L.Choose("Shared lineup: ","Общий состав: ")+group.Count+L.Choose(" matches across "," матчей за ")+group.Days+
        L.Choose(" UTC dates in the last 14 days. Smallest share of recent games: "," дат UTC за последние 14 дней. Наименьшая доля недавних игр: ")+
-       group.Share.ToString("P0")+L.Choose(". Public historical friendship corroborates these games.",". Игры подтверждаются публичными сведениями об исторической дружбе."));
+       group.Share.ToString("P0")+" ("+group.Count+"/"+group.LargestHistory+")"+L.Choose(". Public historical friendship corroborates these games.",". Игры подтверждаются публичными сведениями об исторической дружбе."));
     }
    }
    // Allocate after detection in canonical order, independent of confidence/source order.
@@ -84,11 +92,15 @@ namespace DeadlockOverlay {
   }
   sealed class RepeatedGroup {
    public long[] Members;
-   public int Count,Days;
+   public int Count,Days,LargestHistory;
    public long Last;
    public double Share;
   }
   static readonly DateTime Epoch=new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc);
+  static bool Ambiguous(RepeatedGroup group,RepeatedGroup other){
+   return !ReferenceEquals(group,other)&&group.Members.Length==other.Members.Length&&group.Count==other.Count&&
+    group.Days==other.Days&&group.LargestHistory==other.LargestHistory&&group.Members.Any(other.Members.Contains);
+  }
   static bool Fresh(DateTime fetched,DateTime now){return fetched<=now&&now-fetched<=TimeSpan.FromMinutes(30);}
   static IEnumerable<long> MateMatches(ScoutProfile profile,long account,DateTime now){
    if(!Fresh(profile.MatesFetched,now))return Enumerable.Empty<long>();
@@ -110,11 +122,13 @@ namespace DeadlockOverlay {
     var shared=new HashSet<long>(edges[indices[0]*6+indices[1]]);
     for(int a=0;a<indices.Length&&shared.Count>=3;a++)for(int b=a+1;b<indices.Length;b++)shared.IntersectWith(edges[indices[a]*6+indices[b]]);
     if(shared.Count<3)continue;
-    double share=shared.Count/(double)indices.Max(i=>histories[i].Count);
+    int largestHistory=indices.Max(i=>histories[i].Count);
+    int smallestHistory=indices.Min(i=>histories[i].Count);
+    double share=shared.Count/(double)largestHistory;
     var starts=shared.Select(id=>histories[indices[0]][id].Start).ToArray();
     int days=starts.Select(t=>t/86400).Distinct().Count();
-    if(share<.15||days<2)continue;
-    groups.Add(new RepeatedGroup{Members=indices.Select(i=>profiles[i].Account).ToArray(),Count=shared.Count,Days=days,Last=starts.Max(),Share=share});
+    if(share<.15||days<2||smallestHistory<8&&shared.Count<4)continue;
+    groups.Add(new RepeatedGroup{Members=indices.Select(i=>profiles[i].Account).ToArray(),Count=shared.Count,Days=days,Last=starts.Max(),Share=share,LargestHistory=largestHistory});
    }
    return groups.OrderByDescending(g=>g.Members.Length).ThenByDescending(g=>g.Count).ThenByDescending(g=>g.Share).ThenByDescending(g=>g.Days).ThenByDescending(g=>g.Last).ToArray();
   }

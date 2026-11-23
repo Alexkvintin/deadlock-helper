@@ -26,7 +26,8 @@ namespace DeadlockOverlay {
     result.Observations=new[]{L.Choose("Too few games in a single mode to compare.","Мало игр в одном режиме для сравнения.")};
     return result;
    }
-   var samples=matches.Select(m=>detail(m.Id)).Where(d=>d!=null&&d.Available&&d.Hero==hero&&d.Seconds>=600).ToArray();
+   var samples=matches.Select(m=>new{Match=m,Detail=detail(m.Id)}).Where(x=>x.Detail!=null&&x.Detail.Available&&x.Detail.Hero==hero&&
+    (x.Detail.Match==0||x.Detail.Match==x.Match.Id)&&x.Detail.Seconds>=600&&Math.Abs(x.Detail.Seconds-x.Match.Duration.Value)<=30).Select(x=>x.Detail).ToArray();
    var lines=new List<string>();
    var facts=new List<string>();
    string mode=matches[0].Mode==4?L.Choose("ranked","рейтинговых"):L.Choose("unranked","обычных");
@@ -48,10 +49,15 @@ namespace DeadlockOverlay {
    }
    var combat=matches.Where(m=>m.Duration>=600&&m.Deaths.HasValue).ToArray();
    if(combat.Length>=5){
-    add(L.Choose("Deaths per 10 min","Смертей за 10 мин"),combat.Sum(m=>m.Deaths.Value)*600.0/combat.Sum(m=>m.Duration.Value),combat.Length,"");
+    add(L.Choose("Deaths per 10 min","Смертей за 10 мин"),combat.Sum(m=>m.Deaths.Value)*600.0/combat.Sum(m=>m.Duration.Value),combat.Length,
+     ally==false?L.Choose("Look for openings after a pick.","Используйте окно после убийства."):L.Choose("Coordinate before committing.","Согласуйте вход в бой."));
    }
+   var contribution=matches.Where(m=>m.Duration>=600&&m.Kills.HasValue&&m.Assists.HasValue).ToArray();
+   if(contribution.Length>=5)add(L.Choose("Kills + assists per 10 min","Убийства + помощь за 10 мин"),
+    contribution.Sum(m=>m.Kills.Value+(long)m.Assists.Value)*600.0/contribution.Sum(m=>m.Duration.Value),contribution.Length,"");
    var damage=samples.Where(d=>d.Damage.HasValue).ToArray();
-   if(damage.Length>=5)add(L.Choose("Hero damage/min","Урон героям/мин"),damage.Sum(d=>d.Damage.Value)*60.0/damage.Sum(d=>d.Seconds),damage.Length,"");
+   if(damage.Length>=5)add(L.Choose("Hero damage/min","Урон героям/мин"),damage.Sum(d=>d.Damage.Value)*60.0/damage.Sum(d=>d.Seconds),damage.Length,
+    ally==true?L.Choose("Time your engage with their damage window.","Согласуйте атаку с моментом их урона."):L.Choose("Respect their damage during trades.","Учитывайте их урон при разменах."));
    var economy=matches.Where(m=>m.Duration>=600&&m.Souls.HasValue).ToArray();
    if(economy.Length>=5)add(L.Choose("Net worth/min","Ценность героя/мин"),economy.Sum(m=>m.Souls.Value)*60.0/economy.Sum(m=>m.Duration.Value),economy.Length,
     L.Choose("Check their current items before a fight.","Проверьте текущие предметы перед боем."));
@@ -64,6 +70,11 @@ namespace DeadlockOverlay {
     L.Choose("Familiar pick. Coordinate around their hero abilities.","Привычный герой. Согласуйте действия вокруг его способностей."):
     L.Choose("Familiar pick. Account for their experience on this hero.","Привычный герой. Учитывайте их опыт на нём."));
    if(lines.Count==0)lines.Add(L.Choose("The available history shows hero experience. Detailed performance is unavailable.","История показывает опыт на герое. Подробная статистика недоступна."));
+   // Let an ally's economy and form surface when support/objective evidence is sparse.
+   if(ally==true&&objectives.Length<5&&support.Length<5&&lines.Count>3){
+    string economyNote=lines.FirstOrDefault(s=>s.StartsWith(L.Choose("Net worth/min","Ценность героя/мин"),StringComparison.Ordinal));
+    if(economyNote!=null){lines.Remove(economyNote);lines.Insert(1,economyNote);}
+   }
    result.Observations=lines.Take(3).ToArray();
    result.Evidence=facts.ToArray();
    return result;
