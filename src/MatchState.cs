@@ -32,6 +32,7 @@ namespace DeadlockOverlay {
         public string BridgeBuff="?";
         public bool? Rejuvenator, Rebirth;
         public long? Damage, ObjectDamage, Healing, Kills, Deaths, Assists, Souls, UnspentSouls;
+        public int? RankBadge,HistoricalWinStreak;
         public DateTime Updated;
     }
     // One UI-thread-owned state. A full bridge snapshot atomically replaces its roster.

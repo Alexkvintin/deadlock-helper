@@ -72,7 +72,23 @@ namespace DeadlockOverlay {
    while(profileOrder.Count>ProfileLimit){profiles.Remove(profileOrder.First.Value);profileOrder.RemoveFirst();}
    Revision++;
   }
-  ScoutProfile ReadCache(long id){try{string path=Path.Combine(folder,id+".json");if(!File.Exists(path)||new FileInfo(path).Length>8*1024*1024)return null;string text=File.ReadAllText(path);if(Json.Number(Json.Obj(Serializer().DeserializeObject(text)),"Schema")!=2)return null;var p=Serializer().Deserialize<ScoutProfile>(text);if(p==null||p.Account!=id||p.History==null||p.Heroes==null||p.Fetched>DateTime.UtcNow)return null;return p;}catch(Exception e){Log.Write("Scout cache ignored",e);return null;}}
+  ScoutProfile ReadCache(long id){return ReadCachedProfile(folder,id);}
+  public static ScoutProfile ReadCachedProfile(string folder,long id){try{string path=Path.Combine(folder,id+".json");if(!File.Exists(path)||new FileInfo(path).Length>8*1024*1024)return null;string text=File.ReadAllText(path);if(Json.Number(Json.Obj(Serializer().DeserializeObject(text)),"Schema")!=2)return null;var p=Serializer().Deserialize<ScoutProfile>(text);if(p==null||p.Account!=id||p.History==null||p.Heroes==null||p.Fetched>DateTime.UtcNow)return null;return p;}catch(Exception e){Log.Write("Scout cache ignored",e);return null;}}
+  public void ReuseHistory(MatchArchive.HistoryCache history){
+   if(history==null||history.Account<=0||history.Rows.Length==0)return;
+   lock(gate){
+    if(disposed)return;
+    var previous=Get(history.Account);
+    if(previous.Loaded&&previous.Fetched>=history.Updated)return;
+    var profile=previous.Copy();profile.Loaded=true;profile.Fetched=history.Updated;
+    profile.History=MergeHistory(previous.History,history.Rows);profile.RawHistoryCount=Math.Max(profile.RawHistoryCount,profile.History.Length);
+    if(!ScoutProfileData.RankStep(profile.Badge).HasValue){
+     var source=profile.History.FirstOrDefault(m=>ScoutProfileData.RankStep(m.Badge).HasValue);
+     if(source!=null){profile.Badge=source.Badge.Value;profile.RankMatch=source.Id;profile.RankTime=source.Start;profile.RankFetched=history.Updated;}
+    }
+    Keep(profile);
+   }
+  }
   public static ScoutMatch[] MergeHistory(ScoutMatch[] known,ScoutMatch[] received){
    var history=new Dictionary<long,ScoutMatch>();
    foreach(var row in (known??new ScoutMatch[0]).Where(m=>m!=null&&m.Completed))history[row.Id]=row;

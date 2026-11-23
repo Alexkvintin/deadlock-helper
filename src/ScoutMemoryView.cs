@@ -6,25 +6,32 @@ namespace DeadlockOverlay {
  public sealed partial class ScoutView {
   public PlayerMemory Memory;
   public Action<long> OpenSavedMatch;
+  public Action<string> SearchPlayers;
+  public Action OpenLastMatch;
   public long CurrentMatch;
   ScoutRow historical;
   Action historicalBack;
+  string historicalLabel;
+  int profileHistoryLimit=20;
   long quickAccount;
   int rosterTop=110;
   public long HistoricalAccount{get{return Visible&&historical!=null?historical.Account:0;}}
   ScoutRow ActiveProfile{get{return historical??Rows.FirstOrDefault(r=>r.Account==selected);}}
-  public void OpenHistorical(long account,string name,int hero,Action back=null){
+  public void OpenHistorical(long account,string name,int hero,Action back=null,string backLabel=null,int historyLimit=20){
    if(account<=0||account>uint.MaxValue)return;
    var previous=ActiveProfile;
    var previousHistorical=historical;var previousBack=historicalBack;
+   var previousLabel=historicalLabel;int previousLimit=profileHistoryLimit;
    var priorFilter=advancedFilter;
    int oldOffset=offset,oldTeams=teamOffset,tab=profileTab,filter=historyFilter,oldMatchesOffset=matchesOffset;
    long chosenMatch=matchSelected;
    bool oldCurrentHero=currentHeroOnly,oldSources=showSources;
    historical=new ScoutRow{Account=account,Name=string.IsNullOrWhiteSpace(name)?"Account "+account:name,Hero=hero};
+   historicalLabel=backLabel;profileHistoryLimit=historyLimit;
    historicalBack=back==null?null:(Action)(()=>{
     if(previous!=null&&(previousHistorical!=null||Rows.Any(r=>r.Account==previous.Account))){
      historical=previousHistorical;historicalBack=previousBack;OpenProfile(previous);
+     historicalLabel=previousLabel;profileHistoryLimit=previousLimit;
      offset=oldOffset;teamOffset=oldTeams;profileTab=tab;historyFilter=filter;advancedFilter=priorFilter;
      matchSelected=chosenMatch;matchesOffset=oldMatchesOffset;currentHeroOnly=oldCurrentHero;showSources=oldSources;
     }

@@ -1,0 +1,158 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace DeadlockOverlay {
+ sealed partial class OverlayApplication {
+  SteamAccountClient steamAccount;
+  ConfirmedSteam confirmedSteam;
+  SteamPerson accountPerson;
+  CancellationTokenSource steamAction;
+  bool steamBusy,accountInitialized;
+  string accountNotice="";
+  static string AccountText(string en,string ru){return L.Choose(en,ru);}
+  void SetupAccount(){
+   steamAccount=new SteamAccountClient(Environment.GetEnvironmentVariable("DEADLOCK_STEAM_AUTH_ORIGIN"),SettingsManager.Folder);
+   if(steamAccount.Ready)playerSearch.ResolveVanity=steamAccount.ResolveVanity;
+   window.SteamMenu+=ShowAccountMenu;
+   archiveWorkspace.AccountMenu+=ShowAccountMenu;
+   archiveWorkspace.LinkRequested+=LinkProfile;
+   UpdateAccount();
+   window.Shown+=(s,e)=>{if(!accountInitialized){accountInitialized=true;RestoreAccount();}};
+  }
+  void UpdateAccount(){
+   var old=accountPerson;
+   long id=confirmedSteam==null?settings.LinkedSteamAccount:confirmedSteam.Account;
+   if(old==null||id!=old.Account){
+    string name=id==settings.LinkedSteamAccount&&settings.LinkedSteamName.Length>0?settings.LinkedSteamName:"Account "+id;
+    accountPerson=id>0?new SteamPerson{Account=id,Name=name}:null;
+   }
+   var status=confirmedSteam!=null?AccountText("Steam Verified","Подтверждено Steam"):accountPerson!=null?AccountText("Local Linked Profile","Локально выбранный профиль"):AccountText("Guest","Гость");
+   window.SetSteamCaption(accountPerson==null?"Steam ▾":SteamPerson.ShortName(accountPerson.Name)+" ▾",SteamAccountImages.Icon());
+   archiveWorkspace.SetAccount(accountPerson,status);
+  }
+  void ShowAccountMenu(){
+   var menu=new ContextMenuStrip{BackColor=Theme.Card,ForeColor=Theme.Ink};
+   Action<string,Action> item=(label,action)=>menu.Items.Add(label,null,(s,e)=>action());
+   if(!string.IsNullOrEmpty(accountNotice))menu.Items.Add(accountNotice).Enabled=false;
+   if(steamBusy)item(AccountText("Cancel Steam sign-in","Отменить вход через Steam"),CancelSteam);
+   else if(confirmedSteam==null){
+    if(steamAccount.Ready)item(AccountText("Sign in through Steam","Войти через Steam"),SignIn);
+    else menu.Items.Add(AccountText("Steam sign-in requires a configured HTTPS service","Для входа Steam нужен настроенный HTTPS-сервис")).Enabled=false;
+   }
+   if(accountPerson!=null){
+    item(AccountText("My Profile","Мой профиль"),()=>window.SelectPage(10));
+    item(AccountText("Match History","История матчей"),()=>window.SelectPage(8));
+    item(AccountText("Open Steam","Открыть Steam"),()=>Process.Start(accountPerson.ProfileUrl));
+    item(AccountText("Refresh profile and history","Обновить профиль и историю"),()=>{RefreshAccountPerson();archiveWorkspace.RefreshAccount();});
+   }
+   item(AccountText("Choose profile by Steam ID","Выбрать профиль по Steam ID"),ChooseSteamId);
+   item(AccountText("Find a Steam profile","Найти профиль Steam"),()=>window.SelectPage(9));
+   long detected=PlayerInsightEngine.AccountId(localSteamId);
+   if(detected>0&&(accountPerson==null||accountPerson.Account!=detected))item(AccountText("Use locally detected profile","Выбрать локально найденный профиль"),()=>LinkProfile(new SteamPerson{Account=detected,Name="Account "+detected}));
+   if(accountPerson!=null)item(AccountText("Sign out","Выйти"),SignOut);
+   window.ShowSteamMenu(menu);
+  }
+  void ChooseSteamId(){
+   using(var form=new Form{Text=AccountText("Choose Steam profile","Выбрать профиль Steam"),Size=new Size(540,170),
+    BackColor=Theme.Background,ForeColor=Theme.Ink,StartPosition=FormStartPosition.CenterParent,ShowInTaskbar=false,AutoScaleMode=AutoScaleMode.Dpi}){
+    var hint=new Label{Text=AccountText("Steam Account ID, SteamID64 or /profiles/ link","Steam Account ID, SteamID64 или ссылка /profiles/"),Dock=DockStyle.Top,Height=33};
+    var input=new TextBox{Dock=DockStyle.Top,MaxLength=240,BackColor=Theme.Card,ForeColor=Theme.Ink};
+    var button=new Button{Text=AccountText("Link locally","Привязать локально"),Dock=DockStyle.Bottom,Height=38};Theme.Skin(button);
+    SteamQuery choice=null;
+    button.Click+=(s,e)=>{choice=SteamQuery.Parse(input.Text);if(choice==null||choice.Account==0){hint.Text=AccountText("Enter a numeric account or choose a candidate in Player Search.","Введите числовой ID или выберите профиль в поиске.");return;}form.DialogResult=DialogResult.OK;};
+    form.Controls.Add(input);form.Controls.Add(hint);form.Controls.Add(button);form.AcceptButton=button;
+    if(form.ShowDialog(window)==DialogResult.OK)LinkProfile(new SteamPerson{Account=choice.Account,Name="Account "+choice.Account});
+   }
+  }
+  void LinkProfile(SteamPerson person){
+   if(person==null||person.Account<=0||person.Account>uint.MaxValue)return;
+   if(confirmedSteam!=null)SignOut();else CancelSteam();
+   settings.LinkedSteamAccount=person.Account;settings.LinkedSteamName=person.Name??"";
+   SettingsManager.Save(settings);
+   accountPerson=person;accountNotice="";
+   UpdateAccount();window.SelectPage(10);RefreshAccountPerson();
+  }
+  void CancelSteam(){
+   var cancel=steamAction;steamAction=null;steamBusy=false;
+   if(cancel!=null)Task.Run(()=>{try{cancel.Cancel();}finally{cancel.Dispose();}});
+  }
+  async void RestoreAccount(){
+   if(!steamAccount.Ready){RefreshAccountPerson();return;}
+   var job=new CancellationTokenSource();steamAction=job;var token=job.Token;
+   try{
+    var restored=await Task.Run(()=>steamAccount.Restore(token),token);
+    if(closing||steamAction!=job)return;
+    confirmedSteam=restored;UpdateAccount();RefreshAccountPerson();
+   }catch(Exception){if(!closing&&steamAction==job)accountNotice=AccountText("Steam confirmation service unavailable","Сервис подтверждения Steam недоступен");}
+   finally{if(steamAction==job){steamAction=null;job.Dispose();}}
+  }
+  async void SignIn(){
+   if(steamBusy||!steamAccount.Ready)return;
+   CancelSteam();steamBusy=true;accountNotice="";
+   var job=new CancellationTokenSource();steamAction=job;var token=job.Token;
+   try{
+    var verified=await steamAccount.SignIn(url=>Process.Start(url),token);
+    if(closing||steamAction!=job)return;
+    if(verified==null){accountNotice=AccountText("Sign-in cancelled or expired","Вход отменён или время истекло");return;}
+    confirmedSteam=verified;
+    try{steamAccount.Remember(verified);}catch(Exception){accountNotice=AccountText("Confirmed for this run. Session could not be saved.","Вход подтверждён до закрытия программы. Сохранить сеанс не удалось.");}
+    UpdateAccount();RefreshAccountPerson();
+   }catch(OperationCanceledException){}catch(Exception){
+    if(!closing&&steamAction==job)accountNotice=AccountText("Steam confirmation failed · retry from this menu","Подтверждение Steam не удалось · повторите из этого меню");
+   }finally{if(steamAction==job){steamAction=null;steamBusy=false;job.Dispose();}}
+  }
+  async void SignOut(){
+   CancelSteam();
+   var old=confirmedSteam;confirmedSteam=null;accountPerson=null;accountNotice="";
+   settings.LinkedSteamAccount=0;settings.LinkedSteamName="";
+   try{steamAccount.Forget();SettingsManager.Save(settings);}
+   catch(Exception){accountNotice=AccountText("Could not clear the saved session","Не удалось очистить сохранённый сеанс");}
+   UpdateAccount();
+   try{await Task.Run(()=>steamAccount.Revoke(old,CancellationToken.None));}catch(Exception){
+    if(!closing&&accountPerson==null)accountNotice=AccountText("Signed out locally. Service unavailable for revocation.","Локальный выход выполнен. Сервис отзыва недоступен.");
+   }
+  }
+  async void RefreshAccountPerson(){
+   var active=accountPerson;
+   if(active==null||!settings.Scout.Network)return;
+   try{
+    var fresh=await Task.Run(()=>playerSearch.Search(SteamQuery.Numeric(active.Account,false),true,CancellationToken.None).FirstOrDefault());
+    if(closing||fresh==null||accountPerson==null||accountPerson.Account!=active.Account)return;
+    accountPerson=fresh;UpdateAccount();
+    using(var avatar=await archiveWorkspace.ReadAccountAvatar(fresh)){
+     if(avatar!=null&&!closing&&accountPerson==fresh)window.SetSteamCaption(SteamPerson.ShortName(fresh.Name)+" ▾",SteamAccountImages.Round(avatar));
+    }
+   }catch(Exception){/* Identity remains available from the saved link or confirmed session. */}
+  }
+  void ExpireAccount(){
+   if(confirmedSteam!=null&&confirmedSteam.Expires<=DateTimeOffset.UtcNow.ToUnixTimeSeconds()){
+    confirmedSteam=null;accountPerson=null;try{steamAccount.Forget();}catch(System.IO.IOException){}
+    UpdateAccount();accountNotice=AccountText("Steam session expired · sign in again","Сеанс Steam истёк · войдите снова");
+   }
+  }
+ }
+
+ static class SteamAccountImages {
+  public static Bitmap Round(Image source){
+   var bmp=new Bitmap(29,29);
+   using(var g=Graphics.FromImage(bmp))using(var path=new GraphicsPath()){
+    g.SmoothingMode=SmoothingMode.AntiAlias;path.AddEllipse(0,0,29,29);g.SetClip(path);g.DrawImage(source,0,0,29,29);
+   }
+   return bmp;
+  }
+  public static Bitmap Icon(){
+   var bmp=new Bitmap(29,29);
+   using(var g=Graphics.FromImage(bmp))using(var fill=new SolidBrush(Color.FromArgb(38,73,92)))using(var line=new Pen(Theme.Ink,2)){
+    g.SmoothingMode=SmoothingMode.AntiAlias;g.FillEllipse(fill,0,0,29,29);g.DrawEllipse(line,16,5,9,9);
+    g.DrawEllipse(line,8,16,8,7);g.DrawLine(line,15,17,18,13);g.DrawLine(line,6,16,11,19);
+   }
+   return bmp;
+  }
+ }
+}

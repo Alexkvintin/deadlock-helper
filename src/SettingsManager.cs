@@ -22,6 +22,8 @@ namespace DeadlockOverlay {
         public bool ShowRift=true,ShowCrystals=true,ShowMidBoss=true;
         public bool ShowHudPart(int part){return part==0?ShowHiddenKing:part==1?ShowArchmother:part==2?ShowItems:part==3?ShowCrystals:part==4?ShowMidBoss:part==5?ShowRift:true;}
         public long LiveMatchId=0;
+        public long LinkedSteamAccount;
+        public string LinkedSteamName="";
         public bool AutoMatch=true, ShowHealing=false, ShowSummary=true;
         public string Token="";
         [System.Web.Script.Serialization.ScriptIgnore] public bool EditLayout;
@@ -31,6 +33,8 @@ namespace DeadlockOverlay {
             if(CounterMode<0||CounterMode>3)CounterMode=0;
             if(Scout==null)Scout=new ScoutOptions();Scout.Validate();
             if(Language!="ru")Language="en";
+            if(LinkedSteamAccount<0||LinkedSteamAccount>uint.MaxValue)LinkedSteamAccount=0;
+            LinkedSteamName=(LinkedSteamName??"").Substring(0,Math.Min((LinkedSteamName??"").Length,96));
             Scale=Clamp(Scale,0.6,1.8,1); Opacity=Clamp(Opacity,0.25,1,0.88);
             LeftX=Clamp(LeftX,0,1,0.015); LeftY=Clamp(LeftY,0,1,0.3);
             RightX=Clamp(RightX,0,1,0.985); RightY=Clamp(RightY,0,1,0.3);

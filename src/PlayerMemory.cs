@@ -19,9 +19,17 @@ namespace DeadlockOverlay {
  }
  public sealed class PlayerEncounter {
   public long Account,Match;
+  public string Name;
   public DateTime Date;
   public int Hero,Team,OwnHero,OwnTeam;
   public int? Winner;
+ }
+ public sealed class PlayerContact {
+  public long Account;
+  public string Name;
+  public int Hero,Count;
+  public DateTime Date;
+  public bool Ally,Noted;
  }
  public sealed class PlayerMemory {
   public const int MaxNotes=500, MaxEncounters=6000, MaxBytes=4*1024*1024;
@@ -84,7 +92,7 @@ namespace DeadlockOverlay {
       .GroupBy(t=>t.Name,StringComparer.OrdinalIgnoreCase).Select(g=>g.First()).Take(6).ToArray()};
   }
   static PlayerEncounter Copy(PlayerEncounter e){
-   return new PlayerEncounter{Account=e.Account,Match=e.Match,Date=e.Date,Hero=e.Hero,Team=e.Team,OwnHero=e.OwnHero,OwnTeam=e.OwnTeam,Winner=e.Winner};
+   return new PlayerEncounter{Account=e.Account,Match=e.Match,Name=Clean(e.Name,64),Date=e.Date,Hero=e.Hero,Team=e.Team,OwnHero=e.OwnHero,OwnTeam=e.OwnTeam,Winner=e.Winner};
   }
   static Index Build(Document seed){
    var notes=seed.Notes.Where(n=>n!=null&&AccountId(n.Account)).Select(Copy)
@@ -117,6 +125,15 @@ namespace DeadlockOverlay {
   public int Count(long account,long excludingMatch=0){PlayerEncounter[] values;return index.Encounters.TryGetValue(account,out values)?values.Count(e=>e.Match!=excludingMatch):0;}
   public PlayerEncounter[] Encounters(long account){
    PlayerEncounter[] values;return index.Encounters.TryGetValue(account,out values)?values.Select(Copy).ToArray():new PlayerEncounter[0];
+  }
+  public PlayerContact[] RecentContacts(long owner,HashSet<long> ownedMatches){
+   if(owner<=0||ownedMatches==null||ownedMatches.Count==0)return new PlayerContact[0];
+   var snapshot=index;
+   return snapshot.Data.Encounters.Where(e=>ownedMatches.Contains(e.Match)).GroupBy(e=>e.Account).Select(g=>{
+    var last=g.OrderByDescending(e=>e.Date).First();PersonalNote note;snapshot.Notes.TryGetValue(g.Key,out note);
+    return new PlayerContact{Account=g.Key,Name=note!=null&&note.Name.Length>0?note.Name:string.IsNullOrEmpty(last.Name)?"Account "+g.Key:last.Name,
+     Hero=last.Hero,Date=last.Date,Ally=last.Team==last.OwnTeam,Count=g.Count(),Noted=note!=null};
+   }).OrderByDescending(e=>e.Date).Take(18).ToArray();
   }
   public void SaveNote(PersonalNote value){
    if(value==null||!AccountId(value.Account))throw new ArgumentException("Steam Account ID is required.");
@@ -179,7 +196,7 @@ namespace DeadlockOverlay {
    if(identity==lastObservation)return;
    lastObservation=identity;
    var roster=players.Where(p=>p.AccountId!=owner[0].AccountId).Select(p=>new PlayerEncounter{
-    Account=p.AccountId,Match=match,Date=now,Hero=p.Hero,Team=p.Team,OwnHero=owner[0].Hero,OwnTeam=owner[0].Team,Winner=winner}).ToArray();
+    Account=p.AccountId,Match=match,Name=p.Name,Date=now,Hero=p.Hero,Team=p.Team,OwnHero=owner[0].Hero,OwnTeam=owner[0].Team,Winner=winner}).ToArray();
    lock(queue){
     pending=roster;
     if(worker==null)worker=Task.Run((Action)Drain);

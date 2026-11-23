@@ -1,0 +1,254 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace DeadlockOverlay {
+ public sealed partial class ArchiveWorkspace {
+  int rosterPage;
+  Dictionary<long,SteamPerson> rosterNames=new Dictionary<long,SteamPerson>();
+  readonly Dictionary<string,DateTime> imageAttempts=new Dictionary<string,DateTime>();
+  static string Count(long? value){return ReviewComparison.Format(value,false);}
+  static string Outcome(bool? value){return value==true?T("Victory","Победа"):value==false?T("Defeat","Поражение"):ScoutProfileData.Missing;}
+  public void LocalChanged(){ready=false;if(Visible&&page!=9)RefreshHistory(false);}
+  public async void OpenLast(){
+   int origin=page;
+   try{
+    var matches=await Task.Run(()=>archive.LoadLocal(CancellationToken.None));
+    if(IsDisposed||page!=origin)return;
+    var match=matches.FirstOrDefault(m=>m.Owner>0)??matches.FirstOrDefault(m=>m.Owner==0);
+    if(match==null){historyStatus.Text=T("No completed local match is available.","Сохранённого завершённого матча пока нет.");return;}
+    ShowMatch(match.Id,match,true);
+   }catch(IOException){historyStatus.Text=T("Local archive unavailable.","Локальный архив недоступен.");}
+  }
+  void ScheduleSearch(){Cancel(ref searchCancel);debounce.Stop();peopleList.Items.Clear();if(query.Text.Trim().Length>0){peopleStatus.Text=T("Enter a nickname, link or ID","Введите ник, ссылку или ID");debounce.Start();}}
+  async void SearchNow(){
+   debounce.Stop();Cancel(ref searchCancel);peopleList.Items.Clear();
+   var spec=SteamQuery.Parse(query.Text);
+   if(spec==null){peopleStatus.Text=T("Enter a valid Steam nickname, profile URL or ID.","Введите корректный ник, ссылку Steam или ID.");return;}
+   if(!online()){peopleStatus.Text=T("Public network analysis is off. You can link a known ID from the account menu.","Сетевой анализ выключен. Известный ID можно указать в меню аккаунта.");return;}
+   var job=new CancellationTokenSource();searchCancel=job;var token=job.Token;bool all=inactive.Checked;
+   peopleStatus.Text=T("Searching public profiles…","Поиск публичных профилей…");
+   try{
+    var result=await Task.Run(()=>search.Search(spec,all,token),token);
+    if(IsDisposed||searchCancel!=job)return;
+    foreach(var person in result){
+     var row=new ListViewItem(person.Name){Tag=person};row.SubItems.Add(person.Account.ToString());row.SubItems.Add(ScoutView.Rank(person.TeamBadge??0));row.SubItems.Add(Count(person.RecentGames));
+     row.ImageKey="steam-"+person.Account;peopleList.Items.Add(row);
+    }
+    peopleStatus.Text=result.Length==0?T("No matching public profile.","Подходящего публичного профиля нет."):result.Length+T(" profiles · select an account"," профилей · выберите аккаунт");
+    foreach(var person in result){
+     if(searchCancel!=job||token.IsCancellationRequested)return;
+     if(pictures.Images.ContainsKey("steam-"+person.Account))continue;
+     var image=await FetchAvatar(person,token);
+     if(image==null)continue;
+     using(image)if(!IsDisposed&&searchCancel==job)StoreAvatar(person,image);
+    }
+   }catch(OperationCanceledException){}catch(Exception){
+    if(!IsDisposed&&searchCancel==job)peopleStatus.Text=T("Public search is temporarily unavailable.","Публичный поиск временно недоступен.");
+   }
+  }
+  async Task<Bitmap> FetchAvatar(SteamPerson person,CancellationToken token){
+   Uri url;
+   if(!Uri.TryCreate(person.Avatar,UriKind.Absolute,out url)||url.Scheme!="https"||!url.IsDefaultPort||url.UserInfo.Length>0||
+    url.Host!="avatars.steamstatic.com"&&url.Host!="avatars.akamai.steamstatic.com")return null;
+   try{return await Task.Run(()=>{
+    byte[] bytes=ArchiveTransport.Download(url,token,256*1024);using(var data=new MemoryStream(bytes))using(var img=Image.FromStream(data)){
+     if(img.Width>512||img.Height>512)return null;return new Bitmap(img,36,36);
+    }
+   },token);}catch(IOException){return null;}catch(System.Net.WebException){return null;}catch(ArgumentException){return null;}
+  }
+  public async Task<Bitmap> ReadAccountAvatar(SteamPerson person){
+   var key="steam-"+person.Account;
+   if(pictures.Images.ContainsKey(key))return new Bitmap(pictures.Images[key]);
+   var result=await FetchAvatar(person,CancellationToken.None);
+   if(result!=null&&!IsDisposed&&selectedAccount!=null&&selectedAccount.Account==person.Account){StoreAvatar(person,result);ownHeader.SetAvatar(result);}
+   return result;
+  }
+  void StoreAvatar(SteamPerson person,Image image){
+   string key="steam-"+person.Account;
+   if(pictures.Images.ContainsKey(key))return;
+   if(imageAttempts.Count>=48){string oldest=imageAttempts.OrderBy(k=>k.Value).First().Key;imageAttempts.Remove(oldest);pictures.Images.RemoveByKey(oldest);}
+   using(var copy=new Bitmap(image)){pictures.Images.Add(key,new Bitmap(copy));}
+   imageAttempts[key]=DateTime.UtcNow;
+  }
+  void HeroImage(ListViewItem item,int hero){
+   if(hero<=0)return;
+   var image=heroes.Get(hero);
+   if(image==null)return;
+   string key="hero-"+hero;
+   if(!pictures.Images.ContainsKey(key))pictures.Images.Add(key,new Bitmap(image,36,36));
+   item.ImageKey=key;
+  }
+  void OpenPerson(){
+   var person=Chosen<SteamPerson>(peopleList);
+   if(person!=null)ShowProfile(person.Account,person.Name,0,9);
+  }
+  async void RefreshHistory(bool refresh){
+   Cancel(ref historyCancel);var job=new CancellationTokenSource();historyCancel=job;var token=job.Token;
+   long account=selectedAccount==null?0:selectedAccount.Account;
+   bool connected=online()&&account>0;
+   historyStatus.Text=T("Reading saved matches…","Чтение сохранённых матчей…");
+   try{
+    var data=await Task.Run(()=>new{Local=archive.LoadLocal(token),Public=account>0?archive.CachedHistory(account):null},token);
+    if(historyCancel!=job||IsDisposed)return;
+    local=data.Local;ready=true;
+    SetHistory(data.Public,connected?T("Checking public history…","Проверка публичной истории…"):null);
+    if(!connected)return;
+    var updated=await Task.Run(()=>archive.History(account,refresh,token),token);
+    if(historyCancel!=job||IsDisposed)return;
+    SetHistory(updated,null);
+   }catch(OperationCanceledException){}catch(Exception){
+    if(historyCancel==job&&!IsDisposed){historyStatus.Text=T("Public history is temporarily unavailable · saved data remains visible.","Публичная история временно недоступна · сохранённые данные доступны.");ownStatus.Text=historyStatus.Text;}
+   }
+  }
+  void SetHistory(MatchArchive.HistoryCache cache,string message){
+   long account=selectedAccount==null?0:selectedAccount.Account;
+   rows=MatchArchive.Merge(account,local,cache==null?new ScoutMatch[0]:cache.Rows);
+   if(cache!=null&&ReuseHistory!=null)ReuseHistory(cache);
+   UpdateHeroes();RenderHistory();
+   if(message!=null)historyStatus.Text=message;
+   if(cache!=null&&cache.Updated!=default(DateTime))ownStatus.Text+="  ·  "+T("Updated ","Обновлено ")+cache.Updated.ToLocalTime().ToString("g",ScoutProfileData.Culture);
+  }
+  void UpdateHeroes(){
+   int old;filterHeroes.TryGetValue(heroFilter.SelectedIndex,out old);
+   var ids=rows.Select(r=>r.Hero).Where(h=>h>0).Distinct().OrderBy(LocalSnapshot.HeroName).ToArray();
+   filterHeroes.Clear();
+   for(int i=0;i<ids.Length;i++)filterHeroes[i+1]=ids[i];
+   bool previous=selecting;selecting=true;
+   FillCombo(heroFilter,Array.IndexOf(ids,old)+1,new[]{T("All heroes","Все герои")}.Concat(ids.Select(LocalSnapshot.HeroName)).ToArray());selecting=previous;
+  }
+  public void RenderHistory(){
+   int hero;filterHeroes.TryGetValue(heroFilter.SelectedIndex,out hero);
+   int mode=modeFilter.SelectedIndex==1?4:modeFilter.SelectedIndex==2?1:0;
+   int outcome=resultFilter.SelectedIndex,period=periodFilter.SelectedIndex;
+   long since=period>0?DateTimeOffset.UtcNow.AddDays(-new[]{0,7,30,90}[period]).ToUnixTimeSeconds():0;
+   long target;bool hasId=long.TryParse(matchId.Text.Trim(),out target)&&target>0;
+   var filtered=rows.Where(m=>(hero==0||m.Hero==hero)&&(mode==0||m.Mode==mode)&&(outcome<=0||m.Won==(outcome==1))&&
+    (since==0||m.Start>=since)&&(string.IsNullOrWhiteSpace(matchId.Text)||hasId&&m.Id==target)).ToArray();
+   RenderMatches(historyList,filtered.Take(limit));
+   RenderMatches(ownList,rows.Take(30));
+   if(more!=null)more.Enabled=filtered.Length>limit;
+   historyStatus.Text=selectedAccount==null?T("Choose a Steam profile to see your history.","Выберите профиль Steam для просмотра истории."):
+    Math.Min(filtered.Length,limit)+"/"+filtered.Length+T(" matches · select a row to open the roster"," матчей · выберите строку для просмотра состава");
+   ownStatus.Text=selectedAccount==null?T("Sign in through Steam or choose your profile to browse match history.","Войдите через Steam или укажите свой профиль для просмотра истории."):
+    T("Latest available matches ","Последние доступные матчи ")+Math.Min(30,rows.Length)+"/"+rows.Length;
+   ownStats.Enabled=selectedAccount!=null;
+   if(selectedAccount!=null){
+    var sample=rows.Where(r=>r.Won.HasValue).Take(30).ToArray();
+    var ranked=sample.Where(r=>r.Mode==4).ToArray();
+    var badge=rows.Select(r=>r.Value(4)).FirstOrDefault(b=>b.HasValue);
+    int main=rows.Take(30).Where(r=>r.Hero>0).GroupBy(r=>r.Hero).OrderByDescending(g=>g.Count()).Select(g=>g.Key).FirstOrDefault();
+    ownIdentity.Text=selectedAccount.Name+"  ·  "+accountStatus+"  ·  "+ScoutView.Rank((int)(badge??0))+
+     (main>0?"  ·  "+LocalSnapshot.HeroName(main):"")+"  ·  WR "+Rate(sample)+"  ·  Ranked "+Rate(ranked);
+    ownHeader.UpdateIdentity(selectedAccount,main,ownIdentity.Text);
+   }
+   RenderContacts();
+  }
+  string accountStatus;
+  static string Rate(ArchiveEntry[] sample){return sample.Length==0?ScoutProfileData.Missing:(100d*sample.Count(r=>r.Won==true)/sample.Length).ToString("0.#",ScoutProfileData.Culture)+"% ("+sample.Length+")";}
+  void RenderMatches(ListView list,IEnumerable<ArchiveEntry> source){
+   var selection=Chosen<ArchiveEntry>(list);
+   int top=list.IsHandleCreated&&list.Items.Count>0&&list.TopItem!=null?list.TopItem.Index:0;
+   list.BeginUpdate();
+   try{
+    list.Items.Clear();
+    foreach(var game in source){
+     var row=new ListViewItem(game.Hero>0?LocalSnapshot.HeroName(game.Hero):ScoutProfileData.Missing){Tag=game};
+     HeroImage(row,game.Hero);row.SubItems.Add(game.Id.ToString());row.SubItems.Add(ScoutProfileData.Date(game.Start));row.SubItems.Add(Outcome(game.Won));
+     row.SubItems.Add(ScoutProfileData.Duration(game.Duration.HasValue?(int?)game.Duration:null));row.SubItems.Add(game.Mode==4?"Ranked":game.Mode==1?"Unranked":ScoutProfileData.Missing);
+     row.SubItems.Add(Count(game.Value(0))+" / "+Count(game.Value(1))+" / "+Count(game.Value(2)));row.SubItems.Add(Count(game.Value(3)));
+     int? delta=game.Online==null?null:game.Online.Delta;
+     row.SubItems.Add(ScoutView.Rank((int)(game.Value(4)??0))+(delta.HasValue?" / "+delta.Value.ToString("+0;-0;0"):""));row.SubItems.Add(game.Sources);
+     row.SubItems.Add(game.Local==null?T("History only","Только история"):game.Local.Summary.Players.Length+"/12");
+     row.ToolTipText=T("Kills","Убийства")+" · "+game.ValueSource(0)+"\n"+T("Deaths","Смерти")+" · "+game.ValueSource(1)+"\n"+
+      T("Assists","Помощь")+" · "+game.ValueSource(2)+"\n"+T("Souls","Души")+" · "+game.ValueSource(3)+"\n"+T("Rank","Ранг")+" · "+game.ValueSource(4);
+     list.Items.Add(row);if(selection!=null&&selection.Id==game.Id)row.Selected=true;
+    }
+    if(list.IsHandleCreated&&list.Items.Count>0)list.TopItem=list.Items[Math.Min(top,list.Items.Count-1)];
+   }finally{list.EndUpdate();}
+  }
+  void RenderContacts(){
+   if(memory==null||selectedAccount==null){encounterList.Items.Clear();return;}
+   var previous=Chosen<PlayerContact>(encounterList);encounterList.BeginUpdate();
+   try{
+    encounterList.Items.Clear();
+    foreach(var contact in memory.RecentContacts(selectedAccount.Account,new HashSet<long>(local.Where(m=>m.Owner==selectedAccount.Account).Select(m=>m.Id)))){
+     var row=new ListViewItem(contact.Name){Tag=contact};HeroImage(row,contact.Hero);
+     row.SubItems.Add(LocalSnapshot.HeroName(contact.Hero));row.SubItems.Add(contact.Date.ToLocalTime().ToString("d",ScoutProfileData.Culture));
+     row.SubItems.Add(contact.Ally?T("Ally","Союзник"):T("Opponent","Противник"));row.SubItems.Add(contact.Count.ToString());
+     row.SubItems.Add(contact.Noted?T("Yes","Есть"):"");encounterList.Items.Add(row);if(previous!=null&&previous.Account==contact.Account)row.Selected=true;
+    }
+   }finally{encounterList.EndUpdate();}
+  }
+  void OpenChosen(ListView list){var match=Chosen<ArchiveEntry>(list);if(match!=null)ShowMatch(match.Id,match.Local);}
+  public void OpenHistorical(long id,ArchiveMatch existing=null,Action back=null){
+   returnFromArchive=back;ShowMatch(id,existing);
+  }
+  Action returnFromArchive;
+  bool lastMatch;
+  async void ShowMatch(long id,ArchiveMatch saved,bool last=false){
+   if(id<=0)return;
+   Cancel(ref rosterCancel);var job=new CancellationTokenSource();rosterCancel=job;var token=job.Token;
+   selectedId=id;lastMatch=last;rosterPage=page;selectedRoster=null;rosterNames.Clear();rosterList.Items.Clear();LayoutPage();
+   rosterStatus.Text=RosterTitle(id)+"  ·  "+T("Loading…","Загрузка…");
+   try{
+    var fallback=saved??await Task.Run(()=>archive.CachedDetails(id),token);
+    if(rosterCancel!=job||IsDisposed)return;
+    if(fallback!=null)RenderRoster(fallback);
+    if(online()){
+     var requested=await Task.Run(()=>archive.Details(id,token),token);
+     if(rosterCancel!=job||IsDisposed)return;
+     var chosen=MatchArchive.BestRoster(fallback,requested);
+     if(chosen!=null)RenderRoster(chosen);
+     if(chosen!=null){
+      var missing=chosen.Summary.Players.Where(p=>p.AccountId>0&&string.IsNullOrWhiteSpace(p.Name)).Select(p=>p.AccountId).ToArray();
+      if(missing.Length>0){
+       var names=await Task.Run(()=>search.Resolve(missing,token),token);
+       if(rosterCancel!=job||IsDisposed)return;
+       rosterNames=names.ToDictionary(p=>p.Account);RenderRoster(chosen);
+      }
+     }
+    }
+    if(selectedRoster==null)rosterStatus.Text=RosterTitle(id)+"  ·  "+T("Roster unavailable","Состав недоступен");
+   }catch(OperationCanceledException){}catch(Exception){
+    if(rosterCancel==job&&!IsDisposed&&selectedRoster==null)rosterStatus.Text=RosterTitle(id)+"  ·  "+T("Public metadata is unavailable.","Публичные метаданные недоступны.");
+   }
+  }
+  string RosterTitle(long id){return (lastMatch?T("Last match","Последний матч"):T("Historical match","Исторический матч"))+" #"+id;}
+  string RosterName(Player player){
+   SteamPerson info;
+   return !string.IsNullOrWhiteSpace(player.Name)?player.Name:rosterNames.TryGetValue(player.AccountId,out info)?
+    info.Name+T(" · current Steam name"," · текущий ник Steam"):player.AccountId>0?"Account "+player.AccountId:T("Unknown account","Аккаунт неизвестен");
+  }
+  void RenderRoster(ArchiveMatch match){
+   selectedRoster=match;
+   var selected=Chosen<Player>(rosterList);
+   var summary=match.Summary;
+   rosterStatus.Text=RosterTitle(match.Id)+"  ·  "+summary.Players.Length+"/12  ·  "+
+    (summary.Source=="local-capture"?T("Local roster","Локальный состав"):summary.Source=="archive-merged"?T("Local + public metadata","Локальные + публичные данные"):T("Public metadata","Публичные метаданные"))+
+    "  ·  "+match.KnownTotals+T(" complete stat lines"," строк с полной статистикой");
+   rosterList.BeginUpdate();
+   try{
+    rosterList.Items.Clear();rosterList.Groups.Clear();
+    foreach(int team in new[]{2,3}){
+     var group=new ListViewGroup(Patrons.Name(team)+(summary.WinningTeam.HasValue?"  ·  "+Outcome(summary.WinningTeam==team):""));rosterList.Groups.Add(group);
+     foreach(var p in summary.Players.Where(p=>p.Team==team)){
+      var row=new ListViewItem(RosterName(p),group){Tag=p};HeroImage(row,p.Hero);
+      row.SubItems.Add(p.HeroName);row.SubItems.Add(ScoutView.Rank(p.RankBadge??0));row.SubItems.Add(Count(p.Kills)+" / "+Count(p.Deaths)+" / "+Count(p.Assists));
+      row.SubItems.Add(Count(p.Souls));row.SubItems.Add(Count(p.Damage));row.SubItems.Add(Count(p.ObjectDamage));row.SubItems.Add(Count(p.Healing));
+      row.SubItems.Add(memory!=null&&memory.HasNote(p.AccountId)?T("Yes","Есть"):"");
+      row.SubItems.Add(p.HistoricalWinStreak>=6?T("Win streak ×","Серия побед ×")+p.HistoricalWinStreak.Value:"");rosterList.Items.Add(row);
+      if(selected!=null&&(p.AccountId>0?p.AccountId==selected.AccountId:p.Slot==selected.Slot))row.Selected=true;
+     }
+    }
+   }finally{rosterList.EndUpdate();}
+  }
+  void OpenRosterPlayer(){var player=Chosen<Player>(rosterList);if(player!=null&&player.AccountId>0)ShowProfile(player.AccountId,RosterName(player),player.Hero,rosterPage);}
+  void EditRosterNote(){var player=Chosen<Player>(rosterList);if(player!=null&&player.AccountId>0&&memory!=null){PlayerMemoryWindow.Edit(FindForm(),memory,player.AccountId,RosterName(player));RenderRoster(selectedRoster);}}
+ }
+}

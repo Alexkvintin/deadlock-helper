@@ -58,8 +58,11 @@ namespace DeadlockOverlay {
   protected override void OnPaint(PaintEventArgs e){base.OnPaint(e);tips.Clear();hits.Clear();if(Service==null)return;Options=Options??new ScoutOptions();var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;g.ScaleTransform(Zoom,Zoom);
    var focused=ActiveProfile;profileActions.Clear();search.Visible=focused==null;if(focused!=null){DrawDetail(g,focused,0);return;}
    TextAt(g,focused==null?"SCOUT":T("PLAYER PROFILE","ПРОФИЛЬ ИГРОКА"),23,Theme.Gold,new RectangleF(16,10,W-32,32));int loaded=Rows.Count(r=>Service.Get(r.Account).Loaded);
-   TextAt(g,Phase,13,Theme.Ink,new RectangleF(16,46,Math.Max(80,W-50),21));if(Memory!=null)HeaderButton(g,T("Personal notes","Личные заметки"),new RectangleF(W-160,69,142,27),OpenNotes);
-   TextAt(g,T("Players ","Игроки ")+Rows.Length+"/12   ·   "+T("History ","История ")+loaded+"/"+Rows.Length,12,Theme.Muted,new RectangleF(16,72,W-(Memory==null?32:178),26));
+   TextAt(g,Phase,13,Theme.Ink,new RectangleF(16,46,Math.Max(80,W-228),21));
+   if(SearchPlayers!=null)HeaderButton(g,T("Search Steam","Поиск в Steam"),new RectangleF(W-162,42,144,25),()=>SearchPlayers(search.Text));
+   if(Memory!=null)HeaderButton(g,T("Personal notes","Личные заметки"),new RectangleF(W-160,69,142,27),OpenNotes);
+   if(OpenLastMatch!=null)HeaderButton(g,T("Last match","Последний матч"),new RectangleF(W-294,69,125,27),OpenLastMatch);
+   TextAt(g,T("Players ","Игроки ")+Rows.Length+"/12   ·   "+T("History ","История ")+loaded+"/"+Rows.Length,12,Theme.Muted,new RectangleF(16,72,Math.Max(1,W-(OpenLastMatch!=null?310:178)),26));
 
    int top=rosterTop=Rows.Length==0?110:DrawMatchOverview(g);
    if(Rows.Length==0){ScrollRange(0,H);TextAt(g,T("Waiting for roster…\nValid player IDs are needed. No rank or party is guessed.","Ожидание состава…\nНужны ID участников. Ранги и пати не подставляются."),15,Theme.Muted,new RectangleF(16,top,W-32,110));return;}

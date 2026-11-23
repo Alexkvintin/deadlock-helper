@@ -27,14 +27,14 @@ namespace DeadlockOverlay {
    details.Open(row.Account,data.Main,h,Options.Network);
   }
   ScoutMatchDetail Detail(long match){int hero;if(details==null||!detailHeroes.TryGetValue(match,out hero))return null;var detail=details.Get(selected,match);return detail!=null&&detail.Account==selected&&detail.Match==match&&detail.Hero==hero?detail:null;}
-  void BackToTeams(){HideTip();profileActions.Clear();hits.Clear();selected=0;offset=teamOffset;if(details!=null)details.Stop();detailSignature="";detailHeroes.Clear();historical=null;var back=historicalBack;historicalBack=null;Invalidate();if(back!=null)back();}
+  void BackToTeams(){HideTip();profileActions.Clear();hits.Clear();selected=0;offset=teamOffset;if(details!=null)details.Stop();detailSignature="";detailHeroes.Clear();historical=null;historicalLabel=null;profileHistoryLimit=20;var back=historicalBack;historicalBack=null;Invalidate();if(back!=null)back();}
   void ActionBox(RectangleF box,Action action,bool content=true){if(content){box.Y+=contentTop-offset;var visible=RectangleF.Intersect(box,new RectangleF(0,contentTop,W,Math.Max(1,H-contentTop)));if(visible.Height<=0)return;box=visible;}profileActions.Add(new KeyValuePair<RectangleF,Action>(box,action));}
   void TipBox(RectangleF box,string text){box.Y+=contentTop-offset;box=RectangleF.Intersect(box,new RectangleF(0,contentTop,W,Math.Max(1,H-contentTop)));if(box.Height>0)tips.Add(new KeyValuePair<RectangleF,string>(box,text));}
   void Button(Graphics g,string label,RectangleF box,Action action,bool active=false){Theme.Fill(g,active?Color.FromArgb(28,66,60):Theme.Card,box,7);TextAt(g,label,14,active?Theme.Green:Theme.Ink,new RectangleF(box.X+12,box.Y+10,box.Width-24,26));ActionBox(box,()=>{HideTip();action();Invalidate();});}
   bool? IsAlly(ScoutRow row){return historical==null&&UserTeam.HasValue?(bool?)(row.Team==UserTeam.Value):null;}
   string TacticalTitle(ScoutRow row){return !IsAlly(row).HasValue?T("TACTICAL NOTES","ТАКТИЧЕСКИЕ ЗАМЕТКИ"):IsAlly(row)==true?T("WHAT TO EXPECT FROM YOUR ALLY","ЧЕГО ОЖИДАТЬ ОТ СОЮЗНИКА"):T("HOW TO PLAY AGAINST THEM","КАК ИГРАТЬ ПРОТИВ НЕГО");}
   void DrawDetail(Graphics g,ScoutRow row,int unused){
-   var data=Data(row);var p=data.Profile;var h=data.Recent;TextAt(g,historicalBack==null?T("← Teams","← Команды"):T("← Match Review","← Разбор матча"),15,Theme.Green,new RectangleF(16,14,170,30));ActionBox(new RectangleF(12,8,170,40),BackToTeams,false);
+   var data=Data(row);var p=data.Profile;var h=historical==null?data.Recent:data.History.Take(profileHistoryLimit).ToArray();TextAt(g,historicalBack==null?T("← Teams","← Команды"):historicalLabel??T("← Match Review","← Разбор матча"),15,Theme.Green,new RectangleF(16,14,170,30));ActionBox(new RectangleF(12,8,170,40),BackToTeams,false);
    bool loading=details!=null&&details.IsLoading(row.Account);int ready=h.Count(m=>{var d=Detail(m.Id);return d!=null&&d.Available;});
    TextAt(g,T("PLAYER PROFILE","ПРОФИЛЬ ИГРОКА"),13,Theme.Gold,new RectangleF(190,17,W>=620?W-440:W-210,25));if(W>=620){string status=details!=null&&details.StatusFor(row.Account)=="cooldown"?T("Source busy · reopen later","Источник занят · откройте позже"):loading?T("Loading details ","Загрузка данных ")+ready+"/"+h.Length:T("Match details ","Данные матчей ")+ready+"/"+h.Length;TextAt(g,status,12,Theme.Muted,new RectangleF(W-232,17,220,25));}else if(loading)TextAt(g,T("Loading…","Загрузка…"),11,Theme.Muted,new RectangleF(190,38,W-200,18));
    float width=W-32;bool wide=width>=760;Image art=profileArt.Get("hero-"+row.Hero);if(art==null&&details!=null&&data.Main==row.Hero)art=profileImages.Get(details.Art(row.Hero));bool hasArt=art!=null&&art.Width>=256&&art.Height>=256;int headerHeight=246;int y=headerHeight+16;
@@ -68,7 +68,7 @@ namespace DeadlockOverlay {
     for(int j=0;j<4;j++){int f=j;Button(g,filters[j],new RectangleF(16+j%cols*(fw+8),y+j/cols*48,fw,40),()=>{historyFilter=f;matchSelected=0;offset=0;},historyFilter==j);}y+=((4+cols-1)/cols)*48+4;
     y=DrawHistoryFilter(g,row,data,y,width);
     var filtered=advancedFilter.Apply(ScoutAssessment.Filter(data.History,historyFilter,row.Hero),Detail,DateTime.UtcNow);
-    y=DrawMatches(g,filtered.Take(50).ToArray(),y,width);
+    y=DrawMatches(g,filtered.Take(historical==null?50:profileHistoryLimit).ToArray(),y,width);
    }
    else if(profileTab==3)y=DrawHeroHistory(g,data,y,width);
    else {y=DrawAssessment(g,row,data,y,width);y=DrawSources(g,p,data,y,width);}
@@ -126,7 +126,7 @@ namespace DeadlockOverlay {
    if(chosen!=null)return DrawHistoryMatch(g,chosen,y,width);
    string[] names=MetricNames();int btnCols=Math.Max(2,Math.Min(names.Length,(int)(width/130))),btnRows=(names.Length+btnCols-1)/btnCols;float bw=(width-(btnCols-1)*8)/btnCols;
    for(int i=0;i<names.Length;i++){int index=i;Button(g,names[i],new RectangleF(16+i%btnCols*(bw+8),y+i/btnCols*48,bw,40),()=>chartMetric=index,chartMetric==i);}y+=btnRows*48+8;
-   DrawChart(g,h.Take(20).Reverse().ToArray(),new RectangleF(16,y,width,220));y+=235;
+   DrawChart(g,h.Take(historical==null?20:profileHistoryLimit).Reverse().ToArray(),new RectangleF(16,y,width,220));y+=235;
    var comparisons=new List<string>();
    foreach(int metric in new[]{2,0,4,5,7,1}){
     var windows=ScoutAssessment.CompareWindows(h,metric,Detail);

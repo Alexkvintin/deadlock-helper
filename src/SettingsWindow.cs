@@ -11,6 +11,10 @@ namespace DeadlockOverlay {
         public event Action EndSessionRequested;
         public event Action CounterDetailsRequested;
         public readonly ScoutView Scout=new ScoutView();
+        readonly Button steamButton=new Button{AutoSize=false,Width=204,Height=38,TextAlign=ContentAlignment.MiddleCenter};
+        public ArchiveWorkspace Archive{get;private set;}
+        public int SelectedPage{get{return selectedPage;}}
+        public event Action SteamMenu;
         readonly System.Collections.Generic.List<Action> scoutTranslations=new System.Collections.Generic.List<Action>();
         readonly Settings settings;
         readonly Action changed;
@@ -22,19 +26,22 @@ namespace DeadlockOverlay {
 #endif
         protected override bool ShowWithoutActivation{get{return true;}}
         readonly Panel pageHost=new Panel();
-        readonly SettingsPage[] pages=new SettingsPage[8];
+        readonly SettingsPage[] pages=new SettingsPage[11];
         bool starting=true; int page=0,selectedPage=0;
         readonly FlowLayoutPanel navigation=new FlowLayoutPanel();
         readonly Label pageTitle=new Label();
         readonly Panel header=new Panel();
         OverlayPreview preview;readonly System.Collections.Generic.Dictionary<int,CheckBox> partChecks=new System.Collections.Generic.Dictionary<int,CheckBox>();
         readonly ArtCache art=new ArtCache();Bitmap background;int backgroundRevision;
-        string[] PageNames{get{return new[]{L.Choose("General","Общие"),L.Choose("Overlay","Оверлей"),L.Choose("Statistics","Статистика"),L.Choose("Appearance","Внешний вид"),L.Choose("Hotkeys","Горячие клавиши"),L.Choose("About","О программе"),"Scout",L.Choose("Scout Settings","Настройки Scout")};}}
+        string[] PageNames{get{return new[]{L.Choose("General","Общие"),L.Choose("Overlay","Оверлей"),L.Choose("Statistics","Статистика"),L.Choose("Appearance","Внешний вид"),L.Choose("Hotkeys","Горячие клавиши"),L.Choose("About","О программе"),"Scout",L.Choose("Scout Settings","Настройки Scout"),L.Choose("Match History","История матчей"),L.Choose("Player Search","Поиск игроков"),L.Choose("My Profile","Мой профиль")};}}
         void Add(Control c){pages[page].AddSetting(c);}
-        public void SelectPage(int index){if(index==3)index=1;if(index<0||index>=pages.Length)return;SuspendLayout();selectedPage=index;header.Visible=index!=6;pageTitle.Visible=index!=6;pageHost.SuspendLayout();for(int i=0;i<pages.Length;i++)pages[i].Visible=i==index;pages[index].BringToFront();pages[index].PerformLayout();pageHost.ResumeLayout(true);pageHost.Invalidate(true);pageTitle.Text=PageNames[index];int n=0;foreach(Control c in navigation.Controls){c.Text=PageNames[n];c.BackColor=n++==index?Color.FromArgb(27,64,61):Theme.Background;}if(preview!=null){preview.Visible=index==1;preview.Width=Math.Max(360,Math.Min(700,ClientSize.Width/2));preview.Invalidate();}ResumeLayout(true);FitNavigation();}
+        public void SelectPage(int index){if(index==3)index=1;if(index<0||index>=pages.Length)return;SuspendLayout();selectedPage=index;pageTitle.Visible=index!=6;pageHost.SuspendLayout();int host=index>=8?8:index;for(int i=0;i<pages.Length;i++)pages[i].Visible=i==host;pages[host].BringToFront();pages[host].PerformLayout();if(index>=8&&Archive!=null)Archive.Select(index);pageHost.ResumeLayout(true);pageHost.Invalidate(true);pageTitle.Text=PageNames[index];foreach(Control c in navigation.Controls){int target=(int)c.Tag;c.Text=PageNames[target];c.BackColor=target==index?Color.FromArgb(27,64,61):Theme.Background;}if(preview!=null){preview.Visible=index==1;preview.Width=Math.Max(360,Math.Min(700,ClientSize.Width/2));preview.Invalidate();}ResumeLayout(true);FitNavigation();}
+        public void AttachArchive(ArchiveWorkspace archive){Archive=archive;pages[8].Controls.Add(archive);archive.BringToFront();}
+        public void SetSteamCaption(string caption,Image image){var old=steamButton.Image;steamButton.Image=image;steamButton.Text=caption;steamButton.ImageAlign=ContentAlignment.MiddleLeft;if(old!=null)old.Dispose();}
+        public void ShowSteamMenu(ContextMenuStrip menu){menu.Closed+=(s,e)=>menu.Dispose();menu.Show(steamButton,0,steamButton.Height);}
         void FitNavigation(){if(navigation==null)return;float dpi=DeviceDpi/96f;var buttons=navigation.Controls.Cast<Control>().Where(c=>c.Visible).ToArray();if(buttons.Length==0)return;int available=Math.Max(1,navigation.ClientSize.Height-navigation.Padding.Vertical);int height=Math.Min((int)(46*dpi),Math.Max((int)(29*dpi),available/buttons.Length-(int)(4*dpi)));foreach(var button in buttons){button.Height=height;button.Margin=new Padding(0,0,0,(int)(4*dpi));}}
         protected override void OnShown(EventArgs e){base.OnShown(e);Design.Fit(this);FitNavigation();}
-        protected override void Dispose(bool disposing){if(disposing){art.Dispose();if(background!=null)background.Dispose();}base.Dispose(disposing);}
+        protected override void Dispose(bool disposing){if(disposing){art.Dispose();if(background!=null)background.Dispose();if(steamButton.Image!=null)steamButton.Image.Dispose();}base.Dispose(disposing);}
         protected override void OnPaintBackground(PaintEventArgs e){
             if(ClientSize.Width<1||ClientSize.Height<1)return;
             if(background==null||background.Size!=ClientSize||backgroundRevision!=AssetLibrary.Revision){if(background!=null)background.Dispose();background=new Bitmap(ClientSize.Width,ClientSize.Height);backgroundRevision=AssetLibrary.Revision;using(var g=Graphics.FromImage(background)){g.Clear(Theme.Background);Design.Cover(g,art.Get("background"),ClientRectangle);using(var b=new SolidBrush(Color.FromArgb(165,Theme.Background)))g.FillRectangle(b,ClientRectangle);}}
@@ -52,15 +59,16 @@ namespace DeadlockOverlay {
             header.Dock=DockStyle.Top;header.Height=86;header.BackColor=Color.Transparent;
             var title=new Label{Text="DEADLOCK HELPER",Font=new Font("Palatino Linotype",23,FontStyle.Regular),ForeColor=Theme.Gold,AutoSize=true,Location=new Point(26,18),BackColor=Color.Transparent};header.Controls.Add(title);
             header.Controls.Add(new Label{Text="by kvintin",Font=new Font("Bahnschrift",10),ForeColor=Theme.Green,AutoSize=true,Location=new Point(29,54),BackColor=Color.Transparent});
-            navigation.Dock=DockStyle.Left;navigation.Width=185;navigation.FlowDirection=FlowDirection.TopDown;navigation.WrapContents=false;navigation.Padding=new Padding(12,18,10,0);navigation.BackColor=Theme.Background;
-            for(int i=0;i<PageNames.Length;i++){int target=i;var b=new Button{Text=PageNames[i],Width=158,Height=46,TextAlign=ContentAlignment.MiddleLeft,Margin=new Padding(0,0,0,8)};b.Click+=(a,e)=>SelectPage(target);if(i==3)b.Visible=false;navigation.Controls.Add(b);}
+            steamButton.Anchor=AnchorStyles.Right|AnchorStyles.Top;steamButton.Location=new Point(Math.Max(0,header.Width-224),22);steamButton.Text="Steam ▾";steamButton.Click+=(s,e)=>{if(SteamMenu!=null)SteamMenu();};header.Controls.Add(steamButton);header.Resize+=(s,e)=>steamButton.Left=Math.Max(0,header.ClientSize.Width-steamButton.Width-20);Theme.Skin(steamButton);
+            navigation.Dock=DockStyle.Left;navigation.Width=185;navigation.FlowDirection=FlowDirection.TopDown;navigation.WrapContents=false;navigation.AutoScroll=true;navigation.Padding=new Padding(12,18,10,0);navigation.BackColor=Theme.Background;
+            foreach(int target in new[]{0,1,2,4,6,8,9,10,7,5}){var b=new Button{Text=PageNames[target],Tag=target,Width=155,Height=46,TextAlign=ContentAlignment.MiddleLeft,Margin=new Padding(0,0,0,8)};b.Click+=(a,e)=>SelectPage(target);navigation.Controls.Add(b);}
             preview=new OverlayPreview(settings){Dock=DockStyle.Right,Width=530};
             pageTitle.BackColor=Color.FromArgb(16,24,29);pageTitle.Dock=DockStyle.Top;pageTitle.Height=62;pageTitle.Font=new Font("Bahnschrift",21,FontStyle.Regular);pageTitle.Padding=new Padding(24,18,0,0);pageTitle.ForeColor=Theme.Ink;
             var content=new Panel{Dock=DockStyle.Fill,BackColor=Color.FromArgb(16,24,29)};content.Controls.Add(pageHost);content.Controls.Add(pageTitle);Controls.Add(content);Controls.Add(preview);Controls.Add(navigation);Controls.Add(header);
             Resize+=(a,e)=>{FitNavigation();preview.Visible=selectedPage==1;preview.Width=Math.Max(340,Math.Min(700,ClientSize.Width/2));};
             status.AutoSize=false; status.Size=new Size(405,58); status.ForeColor=Color.FromArgb(100,220,192); Add(status);
             var language=new ScrollSafeComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=400};language.Items.AddRange(new object[]{"English (EN)",L.T("Русский (RU)")});language.SelectedIndex=settings.Language=="ru"?1:0;
-            language.SelectedIndexChanged+=(a,b)=>{settings.Language=language.SelectedIndex==1?"ru":"en";L.Language=settings.Language;L.Apply(this);foreach(var translate in scoutTranslations)translate();SelectPage(selectedPage);Save();};Add(language);
+            language.SelectedIndexChanged+=(a,b)=>{settings.Language=language.SelectedIndex==1?"ru":"en";L.Language=settings.Language;L.Apply(this);foreach(var translate in scoutTranslations)translate();if(Archive!=null)Archive.Translate();SelectPage(selectedPage);Save();};Add(language);
             var automatic=Check(L.T("Автоматически определять активный матч"),settings.AutoMatch,v=>settings.AutoMatch=v);
             Check(L.Choose("Screen recognition (match, hero, clock)","Распознавание экрана (матч, герой, время)"),settings.ScreenRecognition,v=>settings.ScreenRecognition=v);
             Check(L.T("Показывать сводку после выхода из матча"),settings.ShowSummary,v=>settings.ShowSummary=v);
