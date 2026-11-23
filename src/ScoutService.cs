@@ -12,6 +12,8 @@ namespace DeadlockOverlay {
   readonly object gate=new object();readonly Dictionary<long,ScoutProfile> profiles=new Dictionary<long,ScoutProfile>();
   readonly HashSet<long> queued=new HashSet<long>();readonly Queue<long> queue=new Queue<long>();readonly Dictionary<long,DateTime> retry=new Dictionary<long,DateTime>();
   readonly LinkedList<long> profileOrder=new LinkedList<long>();
+  readonly Dictionary<long,DateTime> localRequests=new Dictionary<long,DateTime>();
+  long[] localPending=new long[0];bool localLoading;
   const int ProfileLimit=96;
   readonly string folder;bool running,disposed,enabled;int generation,executingGeneration;DateTime backoff;HttpWebRequest request;
   public int Revision{get;private set;}
@@ -25,6 +27,28 @@ namespace DeadlockOverlay {
    catch(Exception e){Log.Write("Scout rank icon",e);}finally{lock(gate)if(request==req)request=null;}
   }
   public ScoutProfile Get(long id){lock(gate){ScoutProfile p;return profiles.TryGetValue(id,out p)?p:new ScoutProfile{Account=id};}}
+  public void WarmLocal(IEnumerable<long> accounts){
+   lock(gate){
+    if(disposed||enabled)return;
+    var now=DateTime.UtcNow;
+    localPending=accounts.Where(id=>id>0&&!profiles.ContainsKey(id)&&(!localRequests.ContainsKey(id)||localRequests[id]<=now)).Distinct().Take(13).ToArray();
+    if(!localLoading&&localPending.Length>0){localLoading=true;Task.Run((Action)LoadLocal);}
+   }
+  }
+  void LoadLocal(){
+   while(true){
+    long account;
+    lock(gate){
+     if(disposed||enabled||localPending.Length==0){localLoading=false;localPending=new long[0];return;}
+     account=localPending[0];localPending=localPending.Skip(1).ToArray();
+     localRequests[account]=DateTime.UtcNow.AddMinutes(1);
+     if(localRequests.Count>ProfileLimit)localRequests.Remove(localRequests.OrderBy(p=>p.Value).First().Key);
+    }
+    var cached=ReadCache(account);
+    if(cached==null)continue;
+    lock(gate){if(!disposed&&!enabled&&!profiles.ContainsKey(account))Keep(cached);}
+   }
+  }
   public void SetEnabled(bool value){lock(gate){if(enabled==value)return;enabled=value;if(!value){generation++;queue.Clear();queued.Clear();if(request!=null)request.Abort();}}}
   public void Enqueue(IEnumerable<long> ids){lock(gate){if(!enabled||disposed)return;foreach(long id in ids.Where(x=>x>0).Distinct()){ScoutProfile p;DateTime next;if(retry.TryGetValue(id,out next)&&DateTime.UtcNow<next)continue;if(profiles.TryGetValue(id,out p)&&p.Loaded&&(DateTime.UtcNow-p.Fetched).TotalMinutes<30)continue;if(queued.Add(id))queue.Enqueue(id);}if(!running&&queue.Count>0){running=true;Task.Run((Action)Work);}}}
   static JavaScriptSerializer Serializer(){return new JavaScriptSerializer{MaxJsonLength=8*1024*1024,RecursionLimit=64};}
@@ -40,10 +64,13 @@ namespace DeadlockOverlay {
   void Publish(ScoutProfile p,int gen){
    lock(gate){
     if(disposed||!enabled||generation!=gen)return;
-    profiles[p.Account]=p;profileOrder.Remove(p.Account);profileOrder.AddLast(p.Account);
-    while(profileOrder.Count>ProfileLimit){profiles.Remove(profileOrder.First.Value);profileOrder.RemoveFirst();}
-    Revision++;
+    Keep(p);
    }
+  }
+  void Keep(ScoutProfile p){
+   profiles[p.Account]=p;profileOrder.Remove(p.Account);profileOrder.AddLast(p.Account);
+   while(profileOrder.Count>ProfileLimit){profiles.Remove(profileOrder.First.Value);profileOrder.RemoveFirst();}
+   Revision++;
   }
   ScoutProfile ReadCache(long id){try{string path=Path.Combine(folder,id+".json");if(!File.Exists(path)||new FileInfo(path).Length>8*1024*1024)return null;string text=File.ReadAllText(path);if(Json.Number(Json.Obj(Serializer().DeserializeObject(text)),"Schema")!=2)return null;var p=Serializer().Deserialize<ScoutProfile>(text);if(p==null||p.Account!=id||p.History==null||p.Heroes==null||p.Fetched>DateTime.UtcNow)return null;return p;}catch(Exception e){Log.Write("Scout cache ignored",e);return null;}}
   public static ScoutMatch[] MergeHistory(ScoutMatch[] known,ScoutMatch[] received){
@@ -80,7 +107,7 @@ namespace DeadlockOverlay {
       p=p.Copy();p.RawHistoryCount=Math.Max(p.RawHistoryCount,history.Length);p.History=MergeHistory(p.History,incoming);p.Loaded=true;p.Fetched=DateTime.UtcNow;Publish(p,gen);
       try{var stats=Serializer().DeserializeObject(Fetch("https://api.deadlock-api.com/v1/players/hero-stats?account_ids="+id+"&game_mode=normal&match_mode=ranked,unranked")) as object[];var heroStats=new Dictionary<string,Dictionary<string,object>>();foreach(var raw in stats??new object[0]){var d=Json.Obj(raw);heroStats[Json.Str(d,"hero_id")]=d;}p=p.Copy();p.Heroes=heroStats;Publish(p,gen);}catch(WebException){p=p.Copy();p.Error="Hero aggregates unavailable";}
       try{long from=(long)(DateTime.UtcNow.Date.AddDays(-14)-new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc)).TotalSeconds;var mates=Serializer().DeserializeObject(Fetch("https://api.deadlock-api.com/v1/players/"+id+"/mate-stats?game_mode=normal&same_party=true&min_matches_played=3&min_unix_timestamp="+from)) as object[];if(mates!=null){p=p.Copy();p.Mates=mates.Select(Json.Obj).Select(d=>new HistoricalMate{Account=Json.Number(d,"mate_id")??0,Matches=(int)(Json.Number(d,"matches_played")??0),Wins=(int)(Json.Number(d,"wins")??0),MatchIds=(Json.Get(d,"matches") as object[]??new object[0]).Select(x=>Convert.ToInt64(x)).ToArray()}).ToArray();p.MatesFetched=DateTime.UtcNow;Publish(p,gen);}}catch(WebException){/* No evidence means Unknown, never an invented party. */}
-      lock(gate){if(enabled&&!disposed&&gen==generation){Directory.CreateDirectory(folder);File.WriteAllText(path,Serializer().Serialize(p));}}
+      SaveCache(path,p,gen);
      }
     }catch(Exception e){
      if(!(e is OperationCanceledException)){p=p.Copy();p.Error=e is WebException?"API unavailable / rate limited":e.Message;Publish(p,gen);}
@@ -91,6 +118,17 @@ namespace DeadlockOverlay {
     }
     finally{lock(gate){if(gen==generation)queued.Remove(id);}if(p.Loaded&&gen==generation)LoadRankImage(p.Badge);}
    }}
-  public void Dispose(){lock(gate){disposed=true;enabled=false;generation++;queue.Clear();if(request!=null)request.Abort();}}
+  void SaveCache(string path,ScoutProfile profile,int expectedGeneration){
+   Directory.CreateDirectory(folder);
+   string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+   try{
+    File.WriteAllText(temp,Serializer().Serialize(profile));
+    lock(gate){
+     if(!enabled||disposed||expectedGeneration!=generation)return;
+     if(File.Exists(path))File.Replace(temp,path,null);else File.Move(temp,path);
+    }
+   }finally{if(File.Exists(temp))File.Delete(temp);}
+  }
+  public void Dispose(){lock(gate){disposed=true;enabled=false;generation++;queue.Clear();localPending=new long[0];if(request!=null)request.Abort();}}
  }
 }

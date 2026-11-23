@@ -137,6 +137,11 @@ namespace DeadlockOverlay {
             ScoutCheck("Include likely groups (dashed)","Вероятные пати (пунктир)",settings.Scout.ShowLikelyParty,v=>settings.Scout.ShowLikelyParty=v);
             ScoutCheck("Party marks in overlay","Метки пати в оверлее",settings.Scout.OverlayParty,v=>settings.Scout.OverlayParty=v);
             ScoutNumber("Party highlight intensity (%)","Интенсивность выделения пати (%)",15,100,settings.Scout.PartyIntensity,v=>settings.Scout.PartyIntensity=v);
+            ScoutCheck("Highlight personal notes and encounters","Выделять личные заметки и встречи",settings.Scout.HighlightNotes,v=>settings.Scout.HighlightNotes=v);
+            ScoutCheck("Highlight MAIN","Выделять MAIN",settings.Scout.HighlightMain,v=>settings.Scout.HighlightMain=v);
+            ScoutCheck("Highlight other statistical tags","Выделять прочие статистические метки",settings.Scout.HighlightTags,v=>settings.Scout.HighlightTags=v);
+            ScoutCheck("Highlight parties in Scout","Выделять пати в Scout",settings.Scout.HighlightParty,v=>settings.Scout.HighlightParty=v);
+            ScoutCheck("Highlight limited hero experience","Выделять малый опыт на герое",settings.Scout.HighlightNew,v=>settings.Scout.HighlightNew=v);
             string[] keys={"smurf","leaver","main","new","streak"};string[] en={"SMURF","LEAVER","MAIN","NEW TO HERO","WIN STREAK"};string[] ru={"СМУРФ","РУИНЕР","МЕЙНЕР","НОВИЧОК","ВИНСТРИК"};
             for(int i=0;i<keys.Length;i++){string key=keys[i];ScoutCheck(en[i],ru[i],!(settings.Scout.DisabledTags??"").Split(',').Contains(key),v=>{var list=(settings.Scout.DisabledTags??"").Split(',').Where(x=>x.Length>0&&x!=key).ToList();if(!v)list.Add(key);settings.Scout.DisabledTags=string.Join(",",list);});}
         }

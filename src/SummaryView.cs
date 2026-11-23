@@ -65,20 +65,57 @@ namespace DeadlockOverlay {
     }
     public sealed class SummaryWindow : Form {
         protected override bool ShowWithoutActivation{get{return true;}}
-        public SummaryWindow(MatchSummary summary){
+        readonly PlayerMemory memory;
+        readonly Action<SummaryWindow,Player> openProfile;
+        Panel scroll,detailPane;
+        FlowLayoutPanel tabs;
+        Button footer;
+        ReviewDashboard canvas;
+        MatchSummary current;
+        Player detailPlayer;
+        public SummaryWindow(MatchSummary summary,PlayerMemory memory=null,Action<SummaryWindow,Player> openProfile=null){
+            this.memory=memory;this.openProfile=openProfile;
             Icon=Design.AppIcon;AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;Shown+=(a,e)=>Design.Fit(this);
             UpdateSummary(summary);
         }
         public void UpdateSummary(MatchSummary summary){
+            bool same=current!=null&&current.MatchId==summary.MatchId;
+            var previous=same?canvas:null;
+            var player=same&&detailPlayer!=null?summary.Players.FirstOrDefault(p=>p.Slot==detailPlayer.Slot&&p.Team==detailPlayer.Team&&p.AccountId==detailPlayer.AccountId&&p.Hero==detailPlayer.Hero):null;
+            var priorScroll=same?new Point(-scroll.AutoScrollPosition.X,-scroll.AutoScrollPosition.Y):Point.Empty;
+            var next=new ReviewDashboard(summary){Location=new Point(0,0)};
+            if(previous!=null)next.KeepSelection(previous);
             SuspendLayout();while(Controls.Count>0){var old=Controls[0];Controls.Remove(old);old.Dispose();}
-            Text=L.T("Deadlock · Разбор матча ")+summary.MatchId;TopMost=true;if(!Visible)Size=new Size(1200,930);MinimumSize=new Size(800,560);StartPosition=FormStartPosition.CenterScreen;BackColor=Theme.Background;
-            var scroll=new Panel{Dock=DockStyle.Fill,AutoScroll=true};Controls.Add(scroll);
-            var canvas=new ReviewDashboard(summary){Location=new Point(0,0)};scroll.Controls.Add(canvas);scroll.Resize+=(s,e)=>{canvas.Width=Math.Max(760,scroll.ClientSize.Width-22);};canvas.Width=1160;
-            canvas.PlayerSelected+=p=>new PlayerDetailWindow(summary,p).Show(this);
-            var tabs=new FlowLayoutPanel{Dock=DockStyle.Top,Height=50,Padding=new Padding(18,5,0,0),BackColor=Theme.Card};
-            for(int i=0;i<ReviewDashboard.Tabs.Length;i++){int metric=i;var tab=new Button{Text=ReviewDashboard.Tabs[i],Width=118,Height=36};tab.Click+=(a,e)=>{canvas.Metric=metric;foreach(Control c in tabs.Controls)c.BackColor=Theme.Card;tab.BackColor=Color.FromArgb(28,66,60);};tabs.Controls.Add(tab);}Theme.Skin(tabs);Controls.Add(tabs);
-            var footer=new Button{Text=L.T("Открыть полный отчёт · сравнение команд и методика"),Dock=DockStyle.Bottom,Height=48};footer.Click+=(s,e)=>{if(string.IsNullOrEmpty(summary.SavedPath))summary.Save();System.Diagnostics.Process.Start(summary.SavedPath);};Controls.Add(footer);Theme.Skin(footer);
-            ResumeLayout();Invalidate(true);
+            detailPane=null;detailPlayer=null;current=summary;canvas=next;
+            Text=L.T("Deadlock · Разбор матча ")+summary.MatchId;TopMost=true;if(!same&&!Visible)Size=new Size(1200,930);MinimumSize=new Size(800,560);StartPosition=FormStartPosition.CenterScreen;BackColor=Theme.Background;
+            scroll=new Panel{Dock=DockStyle.Fill,AutoScroll=true};Controls.Add(scroll);
+            scroll.Controls.Add(canvas);scroll.Resize+=(s,e)=>{canvas.Width=Math.Max(760,scroll.ClientSize.Width-22);};canvas.Width=1160;
+            canvas.PlayerSelected+=OpenPlayer;
+            tabs=new FlowLayoutPanel{Dock=DockStyle.Top,Height=50,Padding=new Padding(12,5,0,0),BackColor=Theme.Card,AutoScroll=true,WrapContents=false};
+            for(int i=0;i<ReviewDashboard.Tabs.Length;i++){int metric=i;var tab=new Button{Text=ReviewDashboard.Tabs[i],Width=100,Height=36};tab.Click+=(a,e)=>{canvas.Metric=metric;SelectTab();};tabs.Controls.Add(tab);}Theme.Skin(tabs);Controls.Add(tabs);SelectTab();
+            footer=new Button{Text=L.T("Открыть полный отчёт · сравнение команд и методика"),Dock=DockStyle.Bottom,Height=48};footer.Click+=(s,e)=>{if(string.IsNullOrEmpty(summary.SavedPath)||!System.IO.File.Exists(summary.SavedPath))summary.Save();System.Diagnostics.Process.Start(summary.SavedPath);};Controls.Add(footer);Theme.Skin(footer);
+            ResumeLayout();scroll.AutoScrollPosition=priorScroll;
+            if(player!=null)OpenPlayer(player);
+            Invalidate(true);
+        }
+        void SelectTab(){for(int i=0;i<tabs.Controls.Count;i++)tabs.Controls[i].BackColor=i==canvas.Metric?Color.FromArgb(28,66,60):Theme.Card;}
+        public void OpenPlayer(Player player){
+            if(player==null||!current.Players.Contains(player))return;
+            if(detailPane!=null)ReturnToMatch();
+            detailPlayer=player;scroll.Hide();tabs.Hide();footer.Hide();
+            detailPane=new Panel{Dock=DockStyle.Fill,BackColor=Theme.Background};
+            var bar=new FlowLayoutPanel{Dock=DockStyle.Top,Height=48,AutoScroll=true,WrapContents=false,BackColor=Theme.Card};
+            var detail=new PlayerDetailCanvas(current,player){Dock=DockStyle.Fill};
+            detailPane.Controls.Add(detail);detailPane.Controls.Add(bar);
+            Action<string,Action> button=(label,click)=>{var item=new Button{Text=label,AutoSize=true,Height=38};item.Click+=(s,e)=>click();bar.Controls.Add(item);};
+            button(L.Choose("← Match Review","← Разбор матча"),ReturnToMatch);
+            if(player.AccountId>0&&openProfile!=null)button(L.Choose("Player profile","Профиль игрока"),()=>openProfile(this,player));
+            if(player.AccountId>0&&memory!=null)button(L.Choose("Personal note","Личная заметка"),()=>PlayerMemoryWindow.Edit(this,memory,player.AccountId,player.Name));
+            Theme.Skin(bar);Controls.Add(detailPane);detailPane.BringToFront();
+        }
+        public void ReturnToMatch(){
+            if(detailPane==null)return;
+            Controls.Remove(detailPane);detailPane.Dispose();detailPane=null;detailPlayer=null;scroll.Show();tabs.Show();footer.Show();
         }
     }
     sealed class SummaryCanvas : Control {

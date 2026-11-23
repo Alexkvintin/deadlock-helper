@@ -4,6 +4,7 @@ using System.Linq;
 namespace DeadlockOverlay {
  public sealed class ScoutOptions {
   public bool Enabled=true,Network=true,AutoOpen=true,ShowParty=true,ShowLikelyParty=true,OverlayParty=true;
+  public bool HighlightNotes=true,HighlightMain=true,HighlightTags=true,HighlightParty=true,HighlightNew=true;
   public int PartyIntensity=65;
   public string Monitor="";
   public int Sample=20,SmurfPercent=70,Leaves=3,LowPercentile=25,LowGames=12;

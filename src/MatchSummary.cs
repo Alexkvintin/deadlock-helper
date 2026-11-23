@@ -36,6 +36,28 @@ namespace DeadlockOverlay {
                 Players=state.Players.Values.Select(p=>new Player{SteamId=p.SteamId,Slot=p.Slot,Team=p.Team,Hero=p.Hero,Name=p.Name,HeroName=p.HeroName,Damage=p.Damage,ObjectDamage=p.ObjectDamage,Healing=p.Healing,Kills=p.Kills,Deaths=p.Deaths,Assists=p.Assists,Souls=p.Souls,UnspentSouls=p.UnspentSouls,Updated=p.Updated}).ToArray()};
         }
         public ImpactRow[] Rank(){return ImpactProcessor.Rank(Players);}
+        public static MatchSummary LoadSaved(long match){
+            if(match<=0)return null;
+            try{
+                string folder=Path.Combine(SettingsManager.Folder,"summaries");
+                if(!Directory.Exists(folder))return null;
+                var candidates=Directory.EnumerateFiles(folder,match+"-*.json").OrderByDescending(p=>p.EndsWith("-public.json",StringComparison.OrdinalIgnoreCase))
+                    .ThenByDescending(p=>p,StringComparer.Ordinal).Take(8);
+                foreach(var file in candidates){
+                    try{
+                        if(new FileInfo(file).Length>131072)continue;
+                        var value=Json.Serializer().Deserialize<MatchSummary>(File.ReadAllText(file));
+                        if(value!=null&&value.MatchId==match.ToString()&&value.Players!=null&&value.Players.Length>0&&
+                           value.Players.Length<=12&&value.Players.All(p=>p!=null&&(p.Team==2||p.Team==3))&&
+                           value.Players.Select(p=>p.Slot).Distinct().Count()==value.Players.Length){
+                            var html=Path.ChangeExtension(file,".html");value.SavedPath=File.Exists(html)?html:null;
+                            return value;
+                        }
+                    }catch(ArgumentException){}catch(InvalidOperationException){}
+                }
+            }catch(IOException){}catch(UnauthorizedAccessException){}
+            return null;
+        }
         public void Save(){
             string folder=Path.Combine(SettingsManager.Folder,"summaries");Directory.CreateDirectory(folder);
             string stem=MatchId+"-"+Captured.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture)+(Source=="public-final"?"-public":"");

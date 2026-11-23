@@ -5,6 +5,7 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace DeadlockOverlay {
@@ -63,6 +64,8 @@ namespace DeadlockOverlay {
         long clockMatch;int clockSeconds;DateTime clockRead=DateTime.MinValue;
         readonly DisplayClock displayClock=new DisplayClock();
         MatchSummary lastSummary;SummaryWindow summaryWindow;
+        readonly PlayerMemory memory=new PlayerMemory(System.IO.Path.Combine(SettingsManager.Folder,"player-memory.json"));
+        long memorySequence=-1;string memorySession="";int? memoryWinner;
         bool summaryIssued,matchCompleted,finalApplied;readonly FinalMatchMonitor finalMonitor=new FinalMatchMonitor();
         readonly LateReportLookup lateReport=new LateReportLookup();
 #if TEST_FIXTURES
@@ -98,6 +101,8 @@ namespace DeadlockOverlay {
             window=new SettingsWindow(settings,Changed,_=>{});
 #endif
             window.CounterDetailsRequested+=OpenCounterDetails;
+            window.Scout.Memory=memory;
+            window.Scout.OpenSavedMatch=OpenSavedMatch;
             window.Scout.CanOpenAntiHeal=(account,hero)=>hudAdvice.GetHistoricalAntiHeal(account,hero).Length>0;
             window.Scout.OpenAntiHeal=(account,hero)=>{if(hudAdvice.GetHistoricalAntiHeal(account,hero).Length>0)OpenCounterDetails(account,hero);};
             scout=new ScoutController(settings,window,PlayerInsightEngine.AccountId(localSteamId));
@@ -111,7 +116,7 @@ namespace DeadlockOverlay {
             left=new OverlayRenderer(true,images);right=new OverlayRenderer(false,images);widgets.Add(left);widgets.Add(right);
             hud=new HudOverlay(hudAdvice);widgets.Add(hud);for(int i=0;i<3;i++){mapWidgets[i]=new HudOverlay(hudAdvice,i+3);widgets.Add(mapWidgets[i]);}for(int i=0;i<6;i++)handles[i]=new LayoutHandle(i);
             tray=new NotifyIcon { Text="Deadlock Helper by kvintin · v"+Application.ProductVersion,Icon=Design.AppIcon,Visible=true };
-            var menu=new ContextMenuStrip(); menu.Items.Add(L.T("Настройки"),null,(s,e)=>Open());menu.Items.Add(L.Choose("Counter Items","Контрпредметы"),null,(s,e)=>OpenCounterDetails());menu.Items.Add(L.T("Последняя сводка"),null,(s,e)=>{if(lastSummary!=null)new SummaryWindow(lastSummary).Show();else Process.Start("explorer.exe",SettingsManager.Folder);}); menu.Items.Add(L.T("Скрыть / показать"),null,(s,e)=>{hidden=!hidden;Refresh();});menu.Items.Add(L.T("Выход"),null,(s,e)=>Application.Exit());tray.ContextMenuStrip=menu;tray.DoubleClick+=(s,e)=>Open();
+            var menu=new ContextMenuStrip(); menu.Items.Add(L.T("Настройки"),null,(s,e)=>Open());menu.Items.Add(L.Choose("Counter Items","Контрпредметы"),null,(s,e)=>OpenCounterDetails());menu.Items.Add(L.T("Последняя сводка"),null,(s,e)=>{if(lastSummary!=null)ShowSavedSummary(lastSummary);else Process.Start("explorer.exe",SettingsManager.Folder);}); menu.Items.Add(L.T("Скрыть / показать"),null,(s,e)=>{hidden=!hidden;Refresh();});menu.Items.Add(L.T("Выход"),null,(s,e)=>Application.Exit());tray.ContextMenuStrip=menu;tray.DoubleClick+=(s,e)=>Open();
             hotkey.Toggle+=()=>{hidden=!hidden;Refresh();};hotkey.TogglePart+=part=>{settings.TogglePart(part);SettingsManager.Save(settings);window.SyncVisibility();Refresh();};Changed();
             menu.Items.Insert(1,new ToolStripMenuItem(L.Choose("Match viewer","Просмотр матча"),null,(s,e)=>ShowViewer(selectedMatch)));
             menu.Items.Insert(2,new ToolStripMenuItem(L.Choose("End session and show report","Завершить сеанс и показать сводку"),null,(s,e)=>EndSession()));
@@ -126,6 +131,28 @@ namespace DeadlockOverlay {
             Application.ApplicationExit+=(s,e)=>Cleanup();
         }
         void Open() { window.Show();window.WindowState=FormWindowState.Normal;window.Activate(); }
+        SummaryWindow CreateSummary(MatchSummary summary){
+            return new SummaryWindow(summary,memory,(report,player)=>{
+                report.Hide();window.SelectPage(6);Open();
+                window.Scout.OpenHistorical(player.AccountId,player.Name,player.Hero,()=>{if(!report.IsDisposed){report.Show();report.Activate();}});
+            });
+        }
+        SummaryWindow savedSummaryWindow;
+        int savedMatchRequest;
+        void ShowSavedSummary(MatchSummary summary){
+            if(summaryWindow!=null&&!summaryWindow.IsDisposed&&lastSummary==summary){summaryWindow.Show();summaryWindow.Activate();return;}
+            if(savedSummaryWindow!=null&&!savedSummaryWindow.IsDisposed)savedSummaryWindow.UpdateSummary(summary);
+            else savedSummaryWindow=CreateSummary(summary);
+            savedSummaryWindow.Show();savedSummaryWindow.Activate();
+        }
+        async void OpenSavedMatch(long match){
+            int request=++savedMatchRequest;
+            if(lastSummary!=null&&lastSummary.MatchId==match.ToString()){ShowSavedSummary(lastSummary);return;}
+            var summary=await Task.Run(()=>MatchSummary.LoadSaved(match));
+            if(request!=savedMatchRequest||closing||window.IsDisposed)return;
+            if(summary!=null)ShowSavedSummary(summary);
+            else MessageBox.Show(window,L.Choose("A full saved report is unavailable for this match.","Полная сохранённая сводка для этого матча недоступна."));
+        }
         void OpenCounterDetails(){OpenCounterDetails(0,0);}
         void OpenCounterDetails(long account,int hero){if(counterWindow==null||counterWindow.IsDisposed)counterWindow=new CounterAdviceWindow(hudAdvice,settings,()=>SettingsManager.Save(settings));counterWindow.ShowCategory(account,hero);if(!counterWindow.Visible){if(window.Visible)counterWindow.Show(window);else counterWindow.Show();}counterWindow.Activate();}
         void ShowViewer(long id){viewer.SelectMatch(id);viewer.Show();viewer.WindowState=FormWindowState.Normal;Refresh();}
@@ -176,6 +203,9 @@ namespace DeadlockOverlay {
             if(detector!=null){detector.Suspended=localMode||settings.EditLayout||!settings.ScreenRecognition||(!settings.AutoMatch&&viewer.Visible);detector.ReadViewEnabled=own==null&&settings.ShowItems;}
             lock(gate){if(own==null&&viewedMatch==selectedMatch){var viewed=ViewedHero.Match(state,viewedName);if(viewed!=null)state.ViewedHeroId=viewed.Hero;}}
             if(localMode&&latestLocal!=null&&state.Spectator)state.ViewedHeroId=(int)(Json.Number(latestLocal,"viewed_hero")??0);
+            if(localMode&&(memorySequence!=state.Sequence||memorySession!=state.Session||memoryWinner!=state.WinningTeam)){
+                memorySequence=state.Sequence;memorySession=state.Session;memoryWinner=state.WinningTeam;memory.Observe(state,DateTime.UtcNow);
+            }
             scout.ObserveState(state);
             map.Ended|=matchCompleted;
             if(!localMode&&!finalApplied&&finalMonitor.Update(state,map)){
@@ -230,7 +260,7 @@ namespace DeadlockOverlay {
             if(state.Demo||summaryIssued||state.Players.Count==0)return;
             summaryIssued=true;lastSummary=MatchSummary.Capture(state,reason);lastSummary.Source=localMode?"local-capture":"public-broadcast";
             try{lastSummary.Save();}catch(Exception e){Log.Write("Summary save",e);}
-            if(settings.ShowSummary){summaryWindow=new SummaryWindow(lastSummary);summaryWindow.Show();}
+            if(settings.ShowSummary){summaryWindow=CreateSummary(lastSummary);summaryWindow.Show();}
         }
         void StopCompletedMatch(bool verifyLocal=false){if(verifyLocal&&settings.Scout.Network&&lastSummary!=null&&lastSummary.MatchId==state.MatchId)lateReport.Queue(lastSummary,DateTime.UtcNow);if(LiveDiagnostics.Enabled)LiveDiagnostics.Event("lifecycle","completed match="+LiveDiagnostics.Match(state.MatchId));matchCompleted=true;state.Phase="PostGame";if(real!=null){real.Dispose();real=null;}if(mapEvents!=null){mapEvents.Dispose();mapEvents=null;}lock(gate)pendingReal=null;}
         void EndSession(){
@@ -259,10 +289,11 @@ namespace DeadlockOverlay {
             window.SetStatus(text);
         }
         void Cleanup() {
+            if(!closing)memory.Flush();
 #if TEST_FIXTURES
             if(demo!=null){demo.Dispose();demo=null;}
 #endif
-            if(closing)return;closing=true;scout.Dispose();localSource.Dispose();ownDetector.Dispose();foreach(var handle in handles)handle.Dispose();if(counterWindow!=null)counterWindow.Dispose();hudAdvice.Dispose();if(mapEvents!=null)mapEvents.Dispose();advisor.Dispose();pulse.Stop();pulse.Dispose();if(detector!=null)detector.Dispose();if(real!=null)real.Dispose();hotkey.Dispose();tray.Visible=false;var menu=tray.ContextMenuStrip;tray.Dispose();menu.Dispose();widgets.Dispose();images.Dispose();viewer.Dispose();window.Dispose();
+            if(closing)return;closing=true;scout.Dispose();localSource.Dispose();ownDetector.Dispose();foreach(var handle in handles)handle.Dispose();if(counterWindow!=null)counterWindow.Dispose();if(savedSummaryWindow!=null)savedSummaryWindow.Dispose();if(summaryWindow!=null)summaryWindow.Dispose();hudAdvice.Dispose();if(mapEvents!=null)mapEvents.Dispose();advisor.Dispose();pulse.Stop();pulse.Dispose();if(detector!=null)detector.Dispose();if(real!=null)real.Dispose();hotkey.Dispose();tray.Visible=false;var menu=tray.ContextMenuStrip;tray.Dispose();menu.Dispose();widgets.Dispose();images.Dispose();viewer.Dispose();window.Dispose();
         }
         protected override void Dispose(bool disposing) { if(disposing)Cleanup();base.Dispose(disposing); }
     }

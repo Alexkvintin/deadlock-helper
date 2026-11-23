@@ -72,7 +72,7 @@ namespace DeadlockOverlay {
     try{return PublicFinalReport.Create(initial,fetch("https://api.deadlock-api.com/v1/matches/"+initial.MatchId+"/metadata"));}
     catch(WebException e){
      using(var response=e.Response as HttpWebResponse){
-      if(response!=null&&((int)response.StatusCode==429||(int)response.StatusCode==503))
+      if(response!=null&&((int)response.StatusCode==429||(int)response.StatusCode==503||(int)response.StatusCode==504))
        Interlocked.Exchange(ref retryAfterTicks,ScoutService.RetryAt(response.Headers["Retry-After"],DateTime.UtcNow).Ticks);
      }
      return null;

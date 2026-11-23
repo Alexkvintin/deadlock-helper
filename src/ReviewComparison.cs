@@ -38,6 +38,19 @@ namespace DeadlockOverlay {
    var results=roster.Where(p=>p.Team==team).Select(field).ToArray();
    return results.Length==6&&results.All(v=>v.HasValue)?results.Sum(v=>v.Value):(long?)null;
   }
+  public static double? TeamShare(long? value,long? total){
+   return value.HasValue&&value>=0&&total>0&&value<=total?(double?)(100d*value.Value/total.Value):null;
+  }
+  public static ReviewLeader TeamDamageLeader(IEnumerable<Player> roster){
+   var players=roster.ToArray();
+   var totals=new[]{TeamTotal(players,2,p=>p.Damage),TeamTotal(players,3,p=>p.Damage)};
+   if(totals.Any(v=>!(v>0)))return null;
+   var scored=players.Where(p=>p.Team==2||p.Team==3).Select(p=>new{Player=p,Share=TeamShare(p.Damage,totals[p.Team-2])}).Where(v=>v.Share.HasValue).ToArray();
+   if(scored.Length!=12)return null;
+   double best=scored.Max(v=>v.Share.Value);
+   return new ReviewLeader{Label=L.Choose("Team damage share","Доля урона команды"),Unit="%",Value=best,
+    Players=scored.Where(v=>v.Share==best).Select(v=>v.Player).ToArray(),Available=scored.Length};
+  }
   public static float BarWidth(double? value,double max,float width){
    if(!value.HasValue||value.Value<=0||max<=0||width<=0)return 0;
    return Math.Min(width,Math.Max(1,(float)(value.Value/max*width)));

@@ -90,7 +90,7 @@ namespace DeadlockOverlay {
    var assessment=ScoutAssessment.Create(recent,hero,detail,ally);
    return assessment.Coverage+"\n"+string.Join("\n",assessment.Observations.Select(line=>"• "+line));
   }
-  public static double? Metric(ScoutMatch m,ScoutMatchDetail detail,int metric){switch(metric){case 0:return Ratio(m);case 1:return m.Souls;case 2:return m.Won.HasValue?(double?)(m.Won.Value?1:0):null;case 3:return RankStep(m.Badge);case 4:return detail!=null&&detail.Available?detail.Damage:null;case 5:return detail!=null&&detail.Available?detail.Objectives:null;case 6:return detail!=null&&detail.Available?detail.Healing:null;default:return null;}}
+  public static double? Metric(ScoutMatch m,ScoutMatchDetail detail,int metric){switch(metric){case 0:return Ratio(m);case 1:return m.Souls;case 2:return m.Won.HasValue?(double?)(m.Won.Value?1:0):null;case 3:return RankStep(m.Badge);case 4:return detail!=null&&detail.Available?detail.Damage:null;case 5:return detail!=null&&detail.Available?detail.Objectives:null;case 6:return detail!=null&&detail.Available?detail.Healing:null;case 7:return detail!=null&&detail.Available?detail.TeamHealing:null;default:return null;}}
   public static string PlayStyle(ScoutMatch[] h,Func<long,ScoutMatchDetail> detail){
    if(h.Length<5)return L.Choose("At least five completed matches are needed to describe this sample.","Для описания выборки нужны хотя бы пять завершённых матчей.");
    var main=h.Where(m=>m.Hero>0).GroupBy(m=>m.Hero).OrderByDescending(g=>g.Count()).ThenBy(g=>g.Key).FirstOrDefault();var text=new List<string>();

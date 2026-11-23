@@ -108,11 +108,11 @@ static class PerformanceValidation {
  }
  static int Validate(string path,bool strict){
   var input=Serializer.Deserialize<Dataset>(File.ReadAllText(path));
-  if(input==null||input.Baseline==null||input.Holdout==null){Console.Error.WriteLine("Missing baseline or holdout cases.");return 2;}
+  if(input==null||input.Baseline==null||input.Holdout==null){Console.Error.WriteLine("Baseline and Holdout are both required. Use prepare with a manifest and independently labeled cases.");return 2;}
   var cases=input.Holdout.Where(c=>ValidLabel(c)&&c.History!=null&&(!strict||c.HoldoutMatch>0&&!string.IsNullOrWhiteSpace(c.LabelSource)&&
    c.Hero>0&&c.RankTier>=1&&c.RankTier<=11&&(c.Mode==1||c.Mode==4)&&!string.IsNullOrWhiteSpace(c.Patch)&&c.DurationBand>0))
    .GroupBy(c=>c.Account).Where(g=>g.Count()==1).Select(g=>g.First()).ToArray();
-  if(cases.Length==0){Console.Error.WriteLine("No independently labeled holdout cases.");return 2;}
+  if(cases.Length==0){Console.Error.WriteLine("No usable independent holdout cases. Check unique accounts, label provenance, hero, patch, mode, rank tier, duration band and pre-match history.");return 2;}
   var heldAccounts=new HashSet<long>(cases.Select(c=>c.Account));
   var heldMatches=new HashSet<long>(cases.Where(c=>c.HoldoutMatch>0).Select(c=>c.HoldoutMatch));
   var baseline=input.Baseline.Where(r=>r!=null&&!heldAccounts.Contains(r.Account)&&!heldMatches.Contains(r.Match)).ToArray();
@@ -123,6 +123,7 @@ static class PerformanceValidation {
    var labels=scores.Select(PerformanceCalibration.Classify).ToArray();
    predictions[size]=labels;
    Console.WriteLine("Sample "+size+": coverage="+labels.Count(l=>l!="unavailable")+"/"+labels.Length);
+   if(labels.All(l=>l=="unavailable"))Console.WriteLine("  Check complete pre-holdout records and independent baseline coverage for the same patch, hero, mode, rank tier and duration band.");
    foreach(var actual in new[]{"low","middle","high"})
     Console.WriteLine("  observed "+actual+" -> "+string.Join(", ",new[]{"low","middle","high","unavailable"}.Select(predicted=>predicted+"="+labels.Where((l,i)=>l==predicted&&cases[i].ObservedClass==actual).Count())));
    var falseHigh=Enumerable.Range(0,cases.Length).Where(i=>labels[i]=="high"&&cases[i].ObservedClass!="high").ToArray();
