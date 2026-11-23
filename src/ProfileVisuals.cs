@@ -32,9 +32,16 @@ namespace DeadlockOverlay {
     var save=g.Save();
     using(var outline=Theme.Round(box,9))g.SetClip(outline,CombineMode.Intersect);
     var panel=Rectangle.Round(new RectangleF(box.X+split,box.Y,box.Width-split,box.Height));
-    if(art!=null&&art.Width>=256&&art.Height>=256)Design.Cover(g,art,panel);
-    else{
-     using(var background=new LinearGradientBrush(panel,Color.FromArgb(31,46,49),Color.FromArgb(64,53,40),20f))g.FillRectangle(background,panel);
+    using(var background=new LinearGradientBrush(panel,Color.FromArgb(31,46,49),Color.FromArgb(64,53,40),20f))g.FillRectangle(background,panel);
+    bool usable=art!=null&&art.Width>=160&&art.Height>=190;
+    if(usable){
+     if(art.Width>=art.Height*1.35f)Design.Cover(g,art,panel);
+     else{
+      float scale=Math.Min(panel.Height/(float)art.Height,panel.Width*.7f/art.Width);
+      float artWidth=art.Width*scale;
+      g.DrawImage(art,panel.Right-artWidth-9,panel.Y+2,artWidth,art.Height*scale);
+     }
+    }else{
      using(var ornament=new Pen(Color.FromArgb(82,Theme.Gold)))for(int i=24;i<=85;i+=13){
       float x=panel.Right-76,y=panel.Top+58;
       g.DrawPolygon(ornament,new[]{new PointF(x-i,y),new PointF(x,y-i),new PointF(x+i,y),new PointF(x,y+i)});

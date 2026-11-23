@@ -31,6 +31,7 @@ namespace DeadlockOverlay {
     var stats=snapshots[0].Data;
     if(snapshots.Skip(1).TakeWhile(s=>s.Time==snapshots[0].Time).Any(s=>Different(s.Data,stats)))return null;
     var player=new Player{SteamId=original.SteamId,Slot=original.Slot,Team=original.Team,Hero=original.Hero,HeroName=original.HeroName,Name=original.Name,
+     HeroSource="public-final",HeroObserved=captured,RankBadge=original.RankBadge,
      Damage=Json.Number(stats,"player_damage"),ObjectDamage=Json.Number(stats,"boss_damage"),Healing=Json.Number(stats,"player_healing"),
      Kills=Json.Number(row,"kills"),Deaths=Json.Number(row,"deaths"),Assists=Json.Number(row,"assists"),Souls=Json.Number(row,"net_worth"),Updated=captured};
     if(!player.Damage.HasValue||!player.ObjectDamage.HasValue||!player.Healing.HasValue||!player.Kills.HasValue||!player.Deaths.HasValue||!player.Assists.HasValue||!player.Souls.HasValue)return null;

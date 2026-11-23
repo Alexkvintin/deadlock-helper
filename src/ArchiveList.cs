@@ -12,7 +12,7 @@ namespace DeadlockOverlay {
   public readonly List<ListViewGroup> Groups=new List<ListViewGroup>();
   public ImageList SmallImageList;
   public string EmptyText="";
-  public string[] Columns=new string[0];
+  public bool Loading;
   public Action<ListViewItem> Primary,Secondary;
   readonly ScrollRail rail=new ScrollRail();
   readonly ToolTip info=new ToolTip();
@@ -53,7 +53,16 @@ namespace DeadlockOverlay {
    var g=e.Graphics;float scale=Unit;g.ScaleTransform(scale,scale);g.SmoothingMode=SmoothingMode.AntiAlias;
    float w=(Width-20)/scale;
    if(w<130)return;
-   if(Items.Count==0){ProfileVisuals.Empty(g,new RectangleF(12,16,w-16,100),EmptyText);return;}
+   if(Items.Count==0){
+    ProfileVisuals.Empty(g,new RectangleF(12,16,w-16,64),EmptyText);
+    if(Loading)for(int y=90;y<Math.Min(260,Height/scale);y+=53){
+     Theme.Fill(g,Theme.Card,new RectangleF(12,y,w-16,45),7);
+     Theme.Fill(g,Theme.SurfaceRaised,new RectangleF(23,y+9,26,26),5);
+     Theme.Fill(g,Theme.SurfaceRaised,new RectangleF(60,y+13,Math.Min(150,w/3),6),3);
+     Theme.Fill(g,Theme.SurfaceRaised,new RectangleF(60,y+26,Math.Min(95,w/4),5),2);
+    }
+    return;
+   }
    for(int i=IndexAt(Math.Max(0,offset-(int)(30*scale)));i<positions.Length&&positions[i]<offset+Height+(int)(30*scale);i++){
     var item=Items[i];float y=(positions[i]-offset)/scale;
     if(item.Group!=null&&(i==0||Items[i-1].Group!=item.Group))
@@ -77,7 +86,7 @@ namespace DeadlockOverlay {
    float x=portrait.Right+11, free=box.Width-(x-box.X)-51;
    bool room=free>460;
    float first=room?Math.Min(285,free*.51f):free;
-   Design.Text(g,row.Text,compact?15:18,Theme.Ink,new RectangleF(x,box.Y+(compact?5:8),first,25),true);
+   Design.Text(g,row.Text,compact?14:18,Theme.Ink,new RectangleF(x,box.Y+(compact?3:8),first,compact?19:25),true);
    string subtitle;
    string detail;
    if(game!=null){
@@ -98,9 +107,9 @@ namespace DeadlockOverlay {
     subtitle=Part(row,1)+"   ·   "+Part(row,2)+"   ·   "+Part(row,3);
     detail=Part(row,4)+L.Choose(" encounters"," встреч")+(Part(row,5).Length>0?"   ·   "+L.Choose("Note","Заметка"):"");
    }
-   Design.Text(g,subtitle,11,accent,new RectangleF(x,box.Y+(compact?27:32),first,20));
+   Design.Text(g,subtitle,11,accent,new RectangleF(x,box.Y+(compact?20:32),first,18));
    if(room)Design.Text(g,detail,13,Theme.Ink,new RectangleF(x+first+9,box.Y+(compact?16:21),free-first-13,22),true);
-   else if(!compact)Design.Text(g,detail,11,Theme.Muted,new RectangleF(x,box.Y+52,free,19));
+   else Design.Text(g,detail,compact?10:11,Theme.Muted,new RectangleF(x,box.Y+(compact?35:52),free,17));
    if(room&&game!=null&&!compact)Design.Text(g,"#"+game.Id+"   ·   "+Part(row,9)+"   ·   "+Part(row,10),11,Theme.Muted,new RectangleF(x+first+9,box.Y+46,free-first-13,19));
    if(Primary!=null)Design.Text(g,game!=null?"↗":"›",21,Theme.Gold,ActionRect(box));
    if(room&&person!=null&&Secondary!=null)Design.Text(g,"Steam ↗",11,Theme.SoulsBlue,new RectangleF(box.Right-111,box.Y+48,60,18));

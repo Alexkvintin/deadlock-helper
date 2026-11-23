@@ -61,6 +61,8 @@ namespace DeadlockOverlay {
    Action<long,string,int,Action> profile,Action<MatchSummary> review){
    this.archive=archive;this.search=search;this.memory=memory;this.online=online;this.profile=profile;this.review=review;
    BackColor=Theme.Background;ForeColor=Theme.Ink;DoubleBuffered=true;Dock=DockStyle.Fill;
+   peopleStatus.TextChanged+=(s,e)=>peopleStatus.Visible=peopleStatus.Text.Length>0;
+   peopleStatus.Visible=false;
    foreach(var panel in new[]{history,people,own,roster,guest}){panel.Dock=DockStyle.Fill;Controls.Add(panel);}
    foreach(var list in new[]{historyList,peopleList,ownList,rosterList,encounterList})list.SmallImageList=pictures;
    var filters=Bar();
@@ -142,10 +144,6 @@ namespace DeadlockOverlay {
   public void Translate(){
    selecting=true;
    foreach(var translate in localization)translate();
-   Columns(historyList,MatchColumns());Columns(ownList,MatchColumns());
-   Columns(peopleList,new[]{T("Player","Игрок"),"Steam Account ID",T("Last team rank","Ранг последней команды"),T("Games · 30 days","Матчи · 30 дней")});
-   Columns(rosterList,new[]{T("Player","Игрок"),T("Hero","Герой"),T("Rank","Ранг"),"K / D / A",T("Souls","Души"),T("Damage","Урон"),T("Objectives","Строения"),T("Healing","Лечение"),T("Note","Заметка"),T("At match start","На начало матча")});
-   Columns(encounterList,new[]{T("Player","Игрок"),T("Hero","Герой"),T("Last seen","Последняя встреча"),T("Team","Команда"),T("Encounters","Встречи"),T("Note","Заметка")});
    FillCombo(sortPeople,sortPeople.SelectedIndex,T("Closest match","Точность"),T("Most active","Активность"),T("Team rank","Ранг команды"));
    FillCombo(searchOptions,searchOptions.SelectedIndex,T("Active profiles","Активные профили"),T("All profiles","Все профили"));
    query.AccessibleName=T("Nickname, Steam URL or ID","Ник, ссылка Steam или ID");
@@ -155,11 +153,8 @@ namespace DeadlockOverlay {
    FillCombo(modeFilter,modeFilter.SelectedIndex,T("All modes","Все режимы"),"Ranked","Unranked");
    FillCombo(resultFilter,resultFilter.SelectedIndex,T("All results","Все результаты"),T("Wins","Победы"),T("Losses","Поражения"));
    FillCombo(periodFilter,periodFilter.SelectedIndex,T("All dates","За всё время"),T("Last 7 days","Последние 7 дней"),T("Last 30 days","Последние 30 дней"),T("Last 90 days","Последние 90 дней"));
-   UpdateHeroes();selecting=false;RenderHistory();if(selectedRoster!=null)RenderRoster(selectedRoster);
+   UpdateHeroes();selecting=false;RenderHistory();RenderPeople();if(selectedRoster!=null)RenderRoster(selectedRoster);
   }
-  string[] MatchColumns(){return new[]{T("Hero","Герой"),"Match ID",T("Date","Дата"),T("Result","Результат"),T("Duration","Длительность"),
-   T("Mode","Режим"),"K / D / A",T("Souls","Души"),T("Rank / change","Ранг / изменение"),T("Sources","Источники"),T("Coverage","Полнота")};}
-  static void Columns(ArchiveList list,string[] titles){list.Columns=titles;}
   [System.Runtime.InteropServices.DllImport("user32",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
   static extern IntPtr SendMessage(IntPtr h,int message,IntPtr flags,string text);
   static void SetCue(TextBox input,string text){SendMessage(input.Handle,0x1501,IntPtr.Zero,text);}

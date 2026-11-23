@@ -34,6 +34,7 @@ namespace DeadlockOverlay {
   static Dictionary<int,HeroIdentity> Load(string path){
    try{return Parse(Json.Serializer().DeserializeObject(File.ReadAllText(path)));}
    catch(IOException){return new Dictionary<int,HeroIdentity>();}
+   catch(UnauthorizedAccessException){return new Dictionary<int,HeroIdentity>();}
    catch(ArgumentException){return new Dictionary<int,HeroIdentity>();}
    catch(InvalidOperationException){return new Dictionary<int,HeroIdentity>();}
   }

@@ -13,6 +13,7 @@ namespace DeadlockOverlay {
   RowData assessmentRow;
   ScoutAssessment cachedAssessment;
   bool? assessmentAlly;
+  int assessmentMode;
   public void OpenProfile(ScoutRow row){if(row==null||row.Account<=0)return;HideTip();if(selected==0)teamOffset=offset;profileActions.Clear();hits.Clear();selected=row.Account;offset=0;profileTab=0;historyFilter=0;advancedFilter=new ScoutHistoryFilter();currentHeroOnly=false;showSources=false;styleMode=0;styleAll=false;style=null;matchSelected=0;matchesOffset=0;detailHeroes.Clear();detailSignature="";cachedAssessment=null;RefreshProfile();Invalidate();}
   void DetailChanged(){
    if(IsDisposed||!IsHandleCreated||System.Threading.Interlocked.Exchange(ref detailRepaintQueued,1)!=0)return;
@@ -90,7 +91,7 @@ namespace DeadlockOverlay {
     y=DrawMatches(g,filtered.Take(historical==null?50:profileHistoryLimit).ToArray(),y,width);
    }
    else if(profileTab==3)y=DrawHeroHistory(g,data,y,width);
-   else {y=DrawPlaystyle(g,row,data,y,width);y=DrawAssessment(g,row,data,y,width);y=DrawSources(g,p,data,y,width);}
+   else {y=DrawPlaystyle(g,row,data,y,width);y=DrawAssessment(g,row,data,y,width,styleMode);y=DrawSources(g,p,data,y,width);}
    g.Restore(saved);ScrollRange(y+20,H-(int)contentTop);
   }
   int DrawOverview(Graphics g,ScoutRow row,RowData data,ScoutMatch[] h,int y,float width){
@@ -121,11 +122,11 @@ namespace DeadlockOverlay {
    }
    return y+38;
   }
-  int DrawAssessment(Graphics g,ScoutRow row,RowData data,int y,float width){
+  int DrawAssessment(Graphics g,ScoutRow row,RowData data,int y,float width,int mode=0){
    bool? ally=IsAlly(row);
-   if(cachedAssessment==null||assessmentRow!=data||assessmentAlly!=ally){
-    cachedAssessment=ScoutAssessment.Create(data.Recent,row.Hero,Detail,ally);
-    assessmentRow=data;assessmentAlly=ally;
+   if(cachedAssessment==null||assessmentRow!=data||assessmentAlly!=ally||assessmentMode!=mode){
+    cachedAssessment=ScoutAssessment.Create(mode==0?data.Recent:data.History.Where(m=>m.Mode==mode).Take(20),row.Hero,Detail,ally);
+    assessmentRow=data;assessmentAlly=ally;assessmentMode=mode;
    }
    var assessment=cachedAssessment;
    string tags=string.Join("\n",data.Tags.Select(t=>t.Label+" · "+t.Reason.Split(new[]{". "},StringSplitOptions.None)[0]));

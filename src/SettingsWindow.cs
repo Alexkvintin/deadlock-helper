@@ -80,7 +80,7 @@ namespace DeadlockOverlay {
             steamButton.Anchor=AnchorStyles.Right|AnchorStyles.Top;steamButton.Location=new Point(Math.Max(0,header.Width-224),22);steamButton.Text="Steam ▾";steamButton.Click+=(s,e)=>{if(SteamMenu!=null)SteamMenu();};header.Controls.Add(steamButton);header.Resize+=(s,e)=>steamButton.Left=Math.Max(0,header.ClientSize.Width-steamButton.Width-20);Theme.Skin(steamButton);
             navigation.Dock=DockStyle.Left;navigation.Width=168;navigation.FlowDirection=FlowDirection.TopDown;navigation.WrapContents=false;navigation.Padding=new Padding(12,13,10,0);navigation.BackColor=Theme.Background;
             foreach(int target in new[]{6,8,9,10,0,1,2,4,7,5}){var b=new Button{Text=PageNames[target],Tag=target,Width=146,Height=43,AutoEllipsis=true,TextAlign=ContentAlignment.MiddleLeft,Margin=new Padding(0,0,0,6)};b.Click+=(a,e)=>SelectPage(target==7?settingCategory:target);navigation.Controls.Add(b);}
-            foreach(int target in new[]{7,11,12,13,14}){var b=new Button{Tag=target,AutoSize=true,Height=35};b.Click+=(s,e)=>SelectPage(target);Theme.Skin(b);categories.Controls.Add(b);}
+            foreach(int target in new[]{7,11,12,13,14}){var b=new Button{Tag=target,AutoSize=true,Height=35,UseMnemonic=false};b.Click+=(s,e)=>SelectPage(target);Theme.Skin(b);categories.Controls.Add(b);}
             preview=new OverlayPreview(settings){Dock=DockStyle.Right,Width=530};
             pageTitle.BackColor=Color.FromArgb(16,24,29);pageTitle.Dock=DockStyle.Top;pageTitle.Height=62;pageTitle.Font=new Font("Bahnschrift",21,FontStyle.Regular);pageTitle.Padding=new Padding(24,18,0,0);pageTitle.ForeColor=Theme.Ink;
             var content=new Panel{Dock=DockStyle.Fill,BackColor=Theme.Background};content.Controls.Add(pageHost);content.Controls.Add(categories);content.Controls.Add(pageTitle);Controls.Add(content);Controls.Add(preview);Controls.Add(navigation);Controls.Add(header);
@@ -194,7 +194,7 @@ namespace DeadlockOverlay {
             ScoutNumber("Low efficiency matches (reserved)","Матчей с низкой эффективностью (резерв)",10,20,settings.Scout.LowGames,v=>settings.Scout.LowGames=v);
         }
         void SettingHint(string en,string ru){var label=new Label{AutoSize=true,Text=L.Choose(en,ru)};Add(label);label.ForeColor=Theme.Muted;scoutTranslations.Add(()=>label.Text=L.Choose(en,ru));}
-        void SettingIntro(string en,string ru,string detailEn,string detailRu){var title=new Label{AutoSize=true,Font=new Font("Georgia",19),Text=L.Choose(en,ru)};Add(title);scoutTranslations.Add(()=>title.Text=L.Choose(en,ru));SettingHint(detailEn,detailRu);}
+        void SettingIntro(string en,string ru,string detailEn,string detailRu){var title=new Label{AutoSize=true,Font=new Font("Georgia",19),ForeColor=Theme.Gold,Text=L.Choose(en,ru)};Add(title);scoutTranslations.Add(()=>title.Text=L.Choose(en,ru));SettingHint(detailEn,detailRu);}
         void ScoutNumber(string en,string ru,int min,int max,int value,Action<int> set){
             var slider=new RangeSlider{Minimum=min,Maximum=max,Value=value};
             var label=new Label{Text=L.Choose(en,ru)+"  ·  "+slider.Value,AutoSize=true};

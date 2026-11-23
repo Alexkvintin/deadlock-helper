@@ -110,7 +110,19 @@ namespace DeadlockOverlay {
   }
   static string Number(Dictionary<string,object>d,string key){var value=LocalSnapshot.Number(d,key);return value.HasValue?value.Value.ToString("0.0"):"—";}
   bool MatchesSearch(ScoutRow row){string q=search.Text.Trim();return q.Length==0||(row.Name??"").IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0||LocalSnapshot.HeroName(row.Hero).IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0||row.Account.ToString().Contains(q);}
-  protected override void OnKeyDown(KeyEventArgs e){base.OnKeyDown(e);if(e.KeyCode==Keys.Escape&&selected!=0){BackToTeams();e.Handled=true;}if(e.Control&&e.KeyCode==Keys.F&&selected==0){search.Focus();e.Handled=true;}}
+  protected override bool IsInputKey(Keys key){return key==Keys.PageDown||key==Keys.PageUp||base.IsInputKey(key);}
+  protected override void OnKeyDown(KeyEventArgs e){
+   base.OnKeyDown(e);
+   if(e.KeyCode==Keys.Escape&&selected!=0){BackToTeams();e.Handled=true;}
+   if(e.Control&&e.KeyCode==Keys.F&&selected==0){search.Focus();e.Handled=true;}
+   if(selected!=0&&e.Control&&e.KeyCode>=Keys.D1&&e.KeyCode<=Keys.D4){
+    profileTab=new[]{0,1,3,2}[e.KeyCode-Keys.D1];matchSelected=0;offset=0;Invalidate();e.Handled=true;
+   }
+   if(e.KeyCode==Keys.PageUp||e.KeyCode==Keys.PageDown){
+    offset=Math.Max(0,Math.Min(extent,offset+(e.KeyCode==Keys.PageDown?1:-1)*Math.Max(80,H-150)));
+    HideTip();Invalidate();e.Handled=true;
+   }
+  }
   protected override void OnMouseDown(MouseEventArgs e){base.OnMouseDown(e);if(e.Button!=MouseButtons.Left)return;var point=new PointF(e.X/Zoom,e.Y/Zoom);HideTip();foreach(var action in profileActions.ToArray())if(action.Key.Contains(point)){action.Value();return;}if(selected!=0)return;foreach(var hit in hits)if(point.Y>=rosterTop&&hit.Key.Contains(point)){quickAccount=hit.Value.Account;Invalidate();return;}}
   protected override void OnMouseWheel(MouseEventArgs e){HideTip();offset=Math.Max(0,Math.Min(extent,offset-e.Delta/120*80));Invalidate();base.OnMouseWheel(e);}
   void HideTip(){tip="";tooltip.Active=false;tooltip.Hide(this);tooltip.RemoveAll();}

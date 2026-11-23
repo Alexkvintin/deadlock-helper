@@ -12,9 +12,9 @@ namespace DeadlockOverlay {
   public PlaystyleMetric[] Metrics;
   public string[] Contributions;
   static string T(string en,string ru){return L.Choose(en,ru);}
-  public static PlayerPlaystyle Measure(PlaystyleScope scope,Func<long,ScoutMatchDetail> lookup){
-   var rows=scope.Rows.Where(m=>m!=null&&m.Completed&&m.GameMode==1&&(m.Mode==1||m.Mode==4)&&
-    (scope.Hero<=0||m.Hero==scope.Hero)&&(scope.Mode==0||m.Mode==scope.Mode)&&m.Duration>=600)
+  public static PlayerPlaystyle Measure(ScoutMatch[] history,int hero,int mode,Func<long,ScoutMatchDetail> lookup){
+   var rows=history.Where(m=>m!=null&&m.Completed&&m.GameMode==1&&(m.Mode==1||m.Mode==4)&&
+    (hero<=0||m.Hero==hero)&&(mode==0||m.Mode==mode)&&m.Duration>=600)
     .OrderByDescending(m=>m.Start).ThenByDescending(m=>m.Id).GroupBy(m=>m.Id).Select(g=>g.First()).Take(30).ToArray();
    var details=rows.Select(m=>{
     var d=lookup(m.Id);
@@ -35,7 +35,7 @@ namespace DeadlockOverlay {
     Frequent(details.Select(d=>d!=null&&d.Available?d.TeamHealing:null).ToArray(),T("Healed teammates in {0}/{1} recorded games.","Лечил союзников в {0}/{1} матчей с данными.")),
     Frequent(rows.Select(m=>m.Assists.HasValue?(long?)m.Assists.Value:null).ToArray(),T("Recorded assists in {0}/{1} games.","Записаны ассисты в {0}/{1} матчей."))
    }.Where(s=>s!=null).ToArray();
-   return new PlayerPlaystyle{Matches=rows.Length,Hero=scope.Hero,Mode=scope.Mode,Metrics=metrics,Contributions=positive};
+   return new PlayerPlaystyle{Matches=rows.Length,Hero=hero,Mode=mode,Metrics=metrics,Contributions=positive};
   }
   static string Frequent(long?[] values,string caption){
    int total=values.Count(v=>v.HasValue),count=values.Count(v=>v>0);
@@ -56,9 +56,5 @@ namespace DeadlockOverlay {
     T("Detailed match totals are unavailable.","Подробные итоги матчей недоступны.");
    return first+(Matches<10?T(" Preliminary sample."," Предварительная выборка."):"");
   }
- }
- public sealed class PlaystyleScope {
-  public ScoutMatch[] Rows;
-  public int Hero,Mode;
  }
 }

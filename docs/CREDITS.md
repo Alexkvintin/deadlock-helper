@@ -19,3 +19,6 @@ The personal-use, distribution and monetization restrictions apply only to origi
 Scout player profiles use static hero-card artwork supplied by the public Deadlock API asset catalog, with existing local high-resolution art as a fallback. Newly retrieved artwork stays in the runtime cache and is not added to the distributable. Steam avatars remain the property of their respective owners. Public availability is not treated as a redistribution license; no new permission to redistribute Valve/community art or avatars is asserted by this feature. Profile glyphs and layout are drawn by the application.
 
 The portable package includes original application branding, demonstration screenshots and assets cleared in the resource register. Hero portraits and team emblems are retrieved into the local art cache when an online match requires them. The v1.2.0 Beta 1 package uses the same Companion Reader binary and notices as v1.1.0 Beta 1, matching the unchanged pinned reader source.
+## Steam sign-in button
+
+`assets/brand/steam-signin.png` is the unmodified Steam sign-in artwork supplied by Valve for Steam OpenID relying parties. The artwork is used on the actual sign-in action when HTTPS authentication is configured. Steam and the Steam logo belong to Valve. [Steam Web API and brand guidance](https://steamcommunity.com/dev)

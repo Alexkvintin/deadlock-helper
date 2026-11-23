@@ -17,10 +17,10 @@ namespace DeadlockOverlay {
    y+=46;
    int key=hero*10+styleMode;
    if(style==null||styleRow!=data||styleKey!=key){
-    style=PlayerPlaystyle.Measure(new PlaystyleScope{Rows=data.History,Hero=hero,Mode=styleMode},Detail);
+    style=PlayerPlaystyle.Measure(data.History,hero,styleMode,Detail);
     styleRow=data;styleKey=key;
    }
-   y=Paragraph(g,name+"  ·  "+style.Matches+T(" matches"," матчей"),style.Description(),y,width);
+   y=Paragraph(g,name+"  ·  "+T("sample ","выборка ")+"n="+style.Matches,style.Description(),y,width);
    int cols=width>=720?3:width>=370?2:1;
    float cw=(width-(cols-1)*8)/cols;
    var colors=new[]{Theme.HeroDamage,Theme.SoulsBlue,Theme.StructureDamage,Theme.Healing,Theme.Loss,Theme.Gold};

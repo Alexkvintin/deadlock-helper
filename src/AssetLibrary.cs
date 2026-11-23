@@ -25,7 +25,7 @@ namespace DeadlockOverlay {
       if(File.Exists(Resolve(relative)))return;
       byte[] raw=ArchiveTransport.Download(new Uri(HeroCatalog.Art(hero)),System.Threading.CancellationToken.None,8*1024*1024);
       using(var bytes=new MemoryStream(raw))using(var image=Image.FromStream(bytes)){
-       if(image.Width<256||image.Height<256||image.Width>4096||image.Height>4096)return;
+       if(image.Width<160||image.Height<190||image.Width>4096||image.Height>4096)return;
        float scale=Math.Min(1,780f/Math.Max(image.Width,image.Height));
        Directory.CreateDirectory(Path.GetDirectoryName(path));
        using(var bitmap=new Bitmap(image,(int)(image.Width*scale),(int)(image.Height*scale)))bitmap.Save(temporary,System.Drawing.Imaging.ImageFormat.Png);

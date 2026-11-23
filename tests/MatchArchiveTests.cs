@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Collections;
 using System.Reflection;
 using System.Threading;
 using System.Windows.Forms;
@@ -13,6 +14,8 @@ static class MatchArchiveTests {
  static int checks;
  static readonly BindingFlags Hidden=BindingFlags.NonPublic|BindingFlags.Instance;
  static void Check(bool value,string label){if(!value)throw new InvalidOperationException(label);checks++;}
+ static Control CardList(ArchiveWorkspace view,string name){return (Control)typeof(ArchiveWorkspace).GetField(name,Hidden).GetValue(view);}
+ static IList CardRows(Control view,string name){return (IList)view.GetType().GetField(name).GetValue(view);}
  static Dictionary<string,object> D(params object[] pairs){
   var result=new Dictionary<string,object>();for(int i=0;i<pairs.Length;i+=2)result[(string)pairs[i]]=pairs[i+1];return result;
  }
@@ -143,14 +146,14 @@ static class MatchArchiveTests {
    browser.SetAccount(new SteamPerson{Account=1,Name=new string('A',45)},"Local Linked Profile");
    typeof(ArchiveWorkspace).GetField("ready",Hidden).SetValue(browser,true);
    typeof(ArchiveWorkspace).GetMethod("SetHistory",Hidden).Invoke(browser,new object[]{cache,null});
-   var list=(ListView)typeof(ArchiveWorkspace).GetField("historyList",Hidden).GetValue(browser);
-   var self=(ListView)typeof(ArchiveWorkspace).GetField("ownList",Hidden).GetValue(browser);
-   Check(list.Items.Count==30&&self.Items.Count==30,"headless personal/archived history page sizes");
+   var list=CardList(browser,"historyList");
+   var self=CardList(browser,"ownList");
+   Check(CardRows(list,"Items").Count==30&&CardRows(self,"Items").Count==30,"headless personal/archived history page sizes");
    var raw=ArchiveTransport.Serializer().DeserializeObject(File.ReadAllText(fixture));
    long id=Json.Number(Json.Obj(Json.Get(Json.Obj(raw),"match_info")),"match_id").Value;
    typeof(ArchiveWorkspace).GetMethod("RenderRoster",Hidden).Invoke(browser,new object[]{ArchiveMatch.FromPublic(id,raw)});
-   var rosterList=(ListView)typeof(ArchiveWorkspace).GetField("rosterList",Hidden).GetValue(browser);
-   Check(rosterList.Items.Count==12&&rosterList.Groups.Count==2,"headless view shows both historical teams");
+   var rosterList=CardList(browser,"rosterList");
+   Check(CardRows(rosterList,"Items").Count==12&&CardRows(rosterList,"Groups").Count==2,"headless view shows both historical teams");
    browser.Parent.Controls.Remove(browser);browser.Dock=DockStyle.None;
    using(browser){
    float previousScale=1f;
@@ -182,13 +185,13 @@ static class MatchArchiveTests {
     browser.SetQuery("older");method.Invoke(browser,null);
     Check(entered.Wait(TimeSpan.FromSeconds(2)),"earlier query started");
     browser.SetQuery("current");method.Invoke(browser,null);
-    var results=(ListView)typeof(ArchiveWorkspace).GetField("peopleList",Hidden).GetValue(browser);
+    var results=CardRows(CardList(browser,"peopleList"),"Items");
     var clock=DateTime.UtcNow.AddSeconds(2);
-    while(results.Items.Count==0&&DateTime.UtcNow<clock){Application.DoEvents();Thread.Sleep(10);}
-    Check(results.Items.Count==1&&((SteamPerson)results.Items[0].Tag).Account==17,"latest query results appear");
+    while(results.Count==0&&DateTime.UtcNow<clock){Application.DoEvents();Thread.Sleep(10);}
+    Check(results.Count==1&&((SteamPerson)((ListViewItem)results[0]).Tag).Account==17,"latest query results appear");
     release.Set();
     for(int i=0;i<10;i++){Thread.Sleep(10);Application.DoEvents();}
-    Check(results.Items.Count==1&&((SteamPerson)results.Items[0].Tag).Account==17,"late result does not replace selection");
+    Check(results.Count==1&&((SteamPerson)((ListViewItem)results[0]).Tag).Account==17,"late result does not replace selection");
    }
   }
  }

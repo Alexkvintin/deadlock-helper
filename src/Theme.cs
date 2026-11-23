@@ -19,7 +19,7 @@ namespace DeadlockOverlay {
         public static GraphicsPath Round(RectangleF r,float radius){var p=new GraphicsPath();if(r.Width<=0||r.Height<=0)return p;float d=Math.Min(radius*2,Math.Min(r.Width,r.Height));if(d<=0){p.AddRectangle(r);return p;}p.AddArc(r.X,r.Y,d,d,180,90);p.AddArc(r.Right-d,r.Y,d,d,270,90);p.AddArc(r.Right-d,r.Bottom-d,d,d,0,90);p.AddArc(r.X,r.Bottom-d,d,d,90,90);p.CloseFigure();return p;}
         public static void Fill(Graphics g,Color c,RectangleF r,float radius){if(r.Width<=0||r.Height<=0)return;using(var p=Round(r,radius))using(var b=new SolidBrush(c))g.FillPath(b,p);}
         public static void Skin(Control c){
-            c.ForeColor=Ink;
+            if(c.ForeColor==SystemColors.ControlText||c.ForeColor==SystemColors.WindowText)c.ForeColor=Ink;
             var b=c as Button;if(b!=null){b.FlatStyle=FlatStyle.Flat;b.FlatAppearance.BorderSize=0;b.BackColor=Card;b.Height=Math.Max(38,b.Height);b.Cursor=Cursors.Hand;b.Resize+=(s,e)=>{var old=b.Region;using(var p=Round(new RectangleF(0,0,b.Width,b.Height),10))b.Region=new Region(p);if(old!=null)old.Dispose();};using(var p=Round(new RectangleF(0,0,b.Width,b.Height),10))b.Region=new Region(p);}
             if(c is TextBox||c is ComboBox||c is NumericUpDown)c.BackColor=Card;
             var combo=c as ComboBox;if(combo!=null){combo.FlatStyle=FlatStyle.Flat;combo.DrawMode=DrawMode.OwnerDrawFixed;combo.ItemHeight=24;combo.DrawItem+=(s,e)=>{if(e.Index<0)return;using(var background=new SolidBrush((e.State&DrawItemState.Selected)!=0?Color.FromArgb(55,65,54):Card))e.Graphics.FillRectangle(background,e.Bounds);using(var text=new SolidBrush(Ink))e.Graphics.DrawString(L.ToLanguage(Convert.ToString(combo.Items[e.Index])),combo.Font,text,e.Bounds.X+8,e.Bounds.Y+3);};}

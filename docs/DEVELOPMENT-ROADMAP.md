@@ -84,3 +84,9 @@ Next validation is a manual Ranked match covering encounter recording, hero swap
 Local and public match history share one Match ID index. Completed match rosters, stable-account notes, global search and a guest or linked personal profile work without an active game. Steam OpenID is implemented as an optional HTTPS relying party and Windows client. A public callback deployment and a manual Steam confirmation remain prerequisites for a production sign-in.
 
 The current local Windows x64 package is `G:/OwerLock/artifacts/DeadlockHelper-1.5.0-dev`. See [Match Archive and Steam 1.5](MATCH-ARCHIVE-STEAM-1.5.md) for tests, deployment inputs and live validation.
+
+### Native UI redesign and core fixes 1.6.0-dev
+
+Search, Match History and My Profile use virtualized cards and dashboard summaries. Scout and Match Review use the shared dark surfaces. Profiles expose headline stats and distinct Most Played, MAIN and Playstyle evidence. Settings have dedicated sections for Scout, player tags, party detection, data and performance.
+
+The local Windows x64 package is `G:/OwerLock/artifacts/DeadlockHelper-1.6.0-dev`. See [UI research](UI-REDESIGN-RESEARCH-1.6.md), [architecture and verification](UI-ARCHITECTURE-1.6.md) and [Steam deployment](STEAM-AUTH-1.6.md). The next manual checkpoints are physical display scaling, a live hero swap with the new UI and Steam confirmation with a deployed HTTPS relying party.
