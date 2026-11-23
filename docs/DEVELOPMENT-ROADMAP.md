@@ -72,3 +72,9 @@ Next priorities are a full Ranked lifecycle with actual hero swaps, source check
 ### Real Match Analytics 1.3.1-dev
 
 Sortable team comparison and exact player differences validated on stored Ranked match `134924960` with 12 cached portraits. Scout card readability, tactical notes, history retention and uncertain party handling were refined. The calibration tool imports public metadata and enforces historical and holdout separation. Real skill validation requires independently labeled, patch-matched cohorts. See [Real Match Analytics 1.3.1](REAL-MATCH-ANALYTICS-1.3.1.md).
+
+### Player Memory and Tactical Intelligence 1.4.0-dev
+
+Local notes, colored tags, verified own-match encounters, Scout quick preview, historical filters, hero summaries, ranked tactical observations, compact Pair Compare, Team Breakdown and in-place Match Review drilldown are implemented. See [Player Memory 1.4](PLAYER-MEMORY-1.4.md) for navigation, storage, test evidence and package details.
+
+Next validation is a manual Ranked match covering encounter recording, hero swaps, navigation and physical monitor scaling. Independent patch- and hero-matched holdout samples are still needed for skill labels. The current local package is `G:/OwerLock/artifacts/DeadlockHelper-1.4.0-dev`.

@@ -27,3 +27,9 @@ The profile cache also retains the selected player's recorded timeline (up to 60
 The optional live-state diagnostics write timestamps, source labels, match IDs, hero/team/lane numbers and recommendation context counts to the local log. These events exclude nicknames, account IDs, raw packets and credentials. The setting defaults to off.
 
 Online roster display may download missing hero portraits from the asset URLs in sources.json and team emblems from the credited public asset repository into art-library. Requests contain hero/team asset names, not Steam credentials or screenshots. These runtime images and player caches are excluded from release archives. Party letter/color assignments are cached locally for the current match.
+
+## Personal notes and encounters
+
+Personal notes, custom tags and previously encountered players are stored in `%LOCALAPPDATA%\DeadlockOverlay\player-memory.json` and its local `.bak` backup. The file can contain Steam Account IDs, nicknames, match IDs, teams, heroes, timestamps and results. Encounters are recorded only for matches where the local player and a complete 6×6 roster are identified by the local source. The file stays on the device.
+
+The notes library can export a JSON file with the notes, custom tags, timestamps, associated nicknames and Steam Account IDs. The program asks for confirmation and leaves out encounter history. User-created exports may contain private information. Opening a player's public profile remains subject to the Scout network setting.
