@@ -64,6 +64,7 @@ namespace DeadlockOverlay {
         }
         public void Dispose() { stopped=true; if(listener!=null) listener.Stop(); }
     }
+#if TEST_FIXTURES
     public sealed class DemoConnector : IGameConnector {
         public event Action<string> Snapshot;
         System.Threading.Timer timer;
@@ -84,4 +85,5 @@ namespace DeadlockOverlay {
         }
         public void Dispose() { if(timer!=null) timer.Dispose(); }
     }
+#endif
 }

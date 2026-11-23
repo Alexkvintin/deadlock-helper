@@ -10,18 +10,26 @@ namespace DeadlockOverlay {
   public event Action<int> SelectionChanged;public event Action Edited;
   public int Selected{get{return selected;}set{if(value<0||value>5||selected==value)return;selected=value;Invalidate();if(SelectionChanged!=null)SelectionChanged(value);}}
   public OverlayPreview(Settings s){settings=s;DoubleBuffered=true;TabStop=true;SetStyle(ControlStyles.ResizeRedraw,true);BackColor=Theme.Background;
-   widgets=new AlphaWindow[]{new OverlayRenderer(true,images),new OverlayRenderer(false,images),new HudOverlay(advice){SampleItems=true},new HudOverlay(advice,3),new HudOverlay(advice,4),new HudOverlay(advice,5)};foreach(var w in widgets)w.PreviewOnly=true;
+   widgets=new AlphaWindow[]{new OverlayRenderer(true,images),new OverlayRenderer(false,images),new HudOverlay(advice),new HudOverlay(advice,3),new HudOverlay(advice,4),new HudOverlay(advice,5)};foreach(var w in widgets)w.PreviewOnly=true;
+#if TEST_FIXTURES
+   ((HudOverlay)widgets[2]).SampleItems=true;
+#endif
   }
   protected override void OnPaint(PaintEventArgs e){base.OnPaint(e);var g=e.Graphics;g.Clear(BackColor);g.SmoothingMode=SmoothingMode.AntiAlias;g.InterpolationMode=InterpolationMode.HighQualityBicubic;float u=DeviceDpi/96f;
    Design.Text(g,L.Choose("YOUR OVERLAY","ВАШ ОВЕРЛЕЙ"),17*u,Theme.Gold,new RectangleF(16*u,18*u,Width-32*u,28*u),true);
-   Design.Text(g,L.Choose("Sample data · drag a panel · drag its corner to resize","Пример данных · двигайте блоки · тяните угол для размера"),11*u,Theme.Muted,new RectangleF(16*u,51*u,Width-32*u,35*u));
+   Design.Text(g,L.Choose("Drag a panel · drag its corner to resize","Двигайте блоки · тяните угол для размера"),11*u,Theme.Muted,new RectangleF(16*u,51*u,Width-32*u,35*u));
    float stageWidth=Math.Max(1,Math.Min(Width-32*u,Height*.37f*16/9));screen=new RectangleF((Width-stageWidth)/2,92*u,stageWidth,stageWidth*9/16);
    using(var b=new SolidBrush(Color.FromArgb(35,48,51)))g.FillRectangle(b,screen);Design.Cover(g,art.Get("background"),Rectangle.Round(screen));
    using(var b=new SolidBrush(Color.FromArgb(65,Theme.Background)))g.FillRectangle(b,screen);
    var renderSettings=Json.Serializer().Deserialize<Settings>(Json.Serializer().Serialize(settings));renderSettings.EditLayout=true;
-   var area=new Rectangle(0,0,1920,1080);state.Apply(DemoConnector.Create(Guid.NewGuid().ToString(),25),DateTime.UtcNow);state.Spectator=true;state.SourceStatus=L.Choose("SAMPLE","ПРИМЕР");
+   var area=new Rectangle(0,0,1920,1080);
+#if TEST_FIXTURES
+   state.Apply(DemoConnector.Create(Guid.NewGuid().ToString(),25),DateTime.UtcNow);state.Spectator=true;state.SourceStatus=L.Choose("SAMPLE","ПРИМЕР");
    int k=0;foreach(var p in state.Players.Values){p.Lane=k%3+1;p.HudOrder=k++;p.UnspentSouls=450+p.Slot*120;}
    var map=new MapSnapshot{Seconds=500,NextBoss=720,Fresh=true,ScreenClock=true};
+#else
+   var map=new MapSnapshot();
+#endif
    for(int i=0;i<6;i++){
     var w=widgets[i];var hud=w as HudOverlay;if(hud!=null)hud.Map=map;
     ((IOverlayWidget)w).Refresh(state,renderSettings,area,true);var bounds=WidgetLayout.Bounds(settings,area,i);

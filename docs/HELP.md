@@ -16,6 +16,8 @@ Open **Counter Items** from the notification area or Overlay settings. Select Te
 
 Open **Compare** in the match summary to see each player's available totals. Open a player for progression graphs and item history. The timeline includes recorded shop events and sales, with filters for weapon, vitality and spirit.
 
+In **Compare**, click a column heading to sort each team and click two players to see their exact differences. Right-click a player to open their detailed review.
+
 ## Shortcuts
 The global show/hide shortcut is Ctrl+Shift+F8 by default. In Hotkeys you can assign separate Ctrl+Shift+F1–F12 shortcuts to the two teams, recommendations, crystals, Mid Boss and Rift. Duplicate assignments are rejected.
 

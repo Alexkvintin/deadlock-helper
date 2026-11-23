@@ -8,6 +8,7 @@ namespace DeadlockOverlay {
  // registry changes or production settings writes are started in this mode.
  public static class UiReview {
   public static bool Active;
+#if TEST_FIXTURES
   static Screen reviewScreen;
   static void Open(Form window){if(reviewScreen!=null){window.StartPosition=FormStartPosition.Manual;var area=reviewScreen.WorkingArea;window.Size=new Size(Math.Min(window.Width,area.Width),Math.Min(window.Height,area.Height));window.Location=new Point(area.Left+(area.Width-window.Width)/2,area.Top+(area.Height-window.Height)/2);}window.Show();}
 
@@ -22,5 +23,6 @@ namespace DeadlockOverlay {
    add("Overlay / light + dark",()=>{var background=new Form{Text="Overlay transparency review",Size=new Size(1150,800),StartPosition=FormStartPosition.CenterScreen,BackColor=Color.White};background.Paint+=(a,e)=>{using(var dark=new SolidBrush(Color.FromArgb(20,30,38)))e.Graphics.FillRectangle(dark,background.ClientSize.Width/2,0,background.ClientSize.Width/2,background.ClientSize.Height);};var images=new HeroImages();var left=new OverlayRenderer(true,images);var right=new OverlayRenderer(false,images);var config=new Settings{ShowHealing=true};config.Validate();config.Placement(0).Opacity=.25;config.Placement(1).Opacity=.25;Action refresh=()=>{state.Received=DateTime.UtcNow;foreach(var p in state.Players.Values)p.Updated=DateTime.UtcNow;var area=background.RectangleToScreen(background.ClientRectangle);left.Refresh(state,config,area,true);right.Refresh(state,config,area,true);};background.Shown+=(a,e)=>refresh();background.Move+=(a,e)=>{if(background.Visible)refresh();};background.FormClosed+=(a,e)=>{left.Dispose();right.Dispose();images.Dispose();};Open(background);});
    Theme.Skin(buttons);if(reviewScreen!=null){form.StartPosition=FormStartPosition.Manual;form.Location=new Point(reviewScreen.WorkingArea.Left+50,reviewScreen.WorkingArea.Top+50);}Application.Run(form);
   }
+#endif
  }
 }

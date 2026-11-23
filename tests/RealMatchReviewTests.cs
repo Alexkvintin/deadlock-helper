@@ -52,6 +52,9 @@ static class RealMatchReviewTests {
   }
   Check(ReviewComparison.BarWidth(null,100,127)==0&&ReviewComparison.BarWidth(0,100,127)==0&&ReviewComparison.BarWidth(2,100000,127)==1,"missing zero and small positive geometry");
   Check(ReviewComparison.Leaders(summary.Rank()).Length==5,"five verified leaders");
+  string html=summary.Html();
+  Check(html.Contains("Public final snapshot")&&summary.MatchStartUnix>0&&html.Contains("251,471"),"public export labels the source and contains recorded team totals");
+  File.WriteAllText(Path.Combine(output,"ranked-match-review.html"),html);
   using(var view=new ReviewDashboard(summary){Width=1160}){
    Render(view,Path.Combine(output,"ranked-overview.png"));view.Metric=5;Render(view);
    for(int col=0;col<6;col++){

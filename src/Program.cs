@@ -10,7 +10,9 @@ using System.Windows.Forms;
 namespace DeadlockOverlay {
     static class Program {
         [STAThread] static void Main(string[] args) {
+#if TEST_FIXTURES
             if(args.Contains("--ui-review")){try{Native.SetProcessDpiAwarenessContext(new IntPtr(-4));}catch{}Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);UiReview.Run(args);return;}
+#endif
             bool created;
             using(var mutex=new Mutex(true,"Local\\DeadlockOverlay.v01",out created)) {
                 if(!created) { MessageBox.Show(L.T("Deadlock Helper уже запущен. Откройте настройки через значок в трее."));return; }
@@ -63,10 +65,15 @@ namespace DeadlockOverlay {
         MatchSummary lastSummary;SummaryWindow summaryWindow;
         bool summaryIssued,matchCompleted,finalApplied;readonly FinalMatchMonitor finalMonitor=new FinalMatchMonitor();
         readonly LateReportLookup lateReport=new LateReportLookup();
+#if TEST_FIXTURES
         DemoConnector demo;
+#endif
         readonly OverlayRenderer left,right;
         readonly object gate=new object();
-        Dictionary<string,object> pendingReal;string pendingDemo;
+        Dictionary<string,object> pendingReal;
+#if TEST_FIXTURES
+        string pendingDemo;
+#endif
         bool hidden,hotkeyOk,closing;
         string registeredKeys="";string appliedLanguage="";
         Rectangle lastGameBounds;
@@ -85,7 +92,11 @@ namespace DeadlockOverlay {
             ownDetector.Found+=id=>{lock(gate){if(!closing)ownDetectedMatch=id;}};
             ownDetector.Status+=message=>{lock(gate){if(!closing)detectorError=message;}};
             localSource.Snapshot+=packet=>{lock(gate){if(!closing&&LiveRoster.NewerPacket(pendingLocal,packet))pendingLocal=packet;}};
+#if TEST_FIXTURES
             window=new SettingsWindow(settings,Changed,SetDemo);
+#else
+            window=new SettingsWindow(settings,Changed,_=>{});
+#endif
             window.CounterDetailsRequested+=OpenCounterDetails;
             window.Scout.CanOpenAntiHeal=(account,hero)=>hudAdvice.GetHistoricalAntiHeal(account,hero).Length>0;
             window.Scout.OpenAntiHeal=(account,hero)=>{if(hudAdvice.GetHistoricalAntiHeal(account,hero).Length>0)OpenCounterDetails(account,hero);};
@@ -104,7 +115,9 @@ namespace DeadlockOverlay {
             hotkey.Toggle+=()=>{hidden=!hidden;Refresh();};hotkey.TogglePart+=part=>{settings.TogglePart(part);SettingsManager.Save(settings);window.SyncVisibility();Refresh();};Changed();
             menu.Items.Insert(1,new ToolStripMenuItem(L.Choose("Match viewer","Просмотр матча"),null,(s,e)=>ShowViewer(selectedMatch)));
             menu.Items.Insert(2,new ToolStripMenuItem(L.Choose("End session and show report","Завершить сеанс и показать сводку"),null,(s,e)=>EndSession()));
+#if TEST_FIXTURES
             if(args.Contains("--demo")) window.SetDemoCheck(true);
+#endif
             if(args.Contains("--diagnostics")) settings.Diagnostics=true;
             int at=Array.IndexOf(args,"--exit-after");if(at>=0 && at+1<args.Length)int.TryParse(args[at+1],out exitSeconds);
             pulse.Tick+=(s,e)=>Tick();pulse.Start();
@@ -128,6 +141,7 @@ namespace DeadlockOverlay {
             lock(gate)pendingReal=null;
             if(selectedMatch>0){var connector=new LiveBroadcastConnector(selectedMatch);real=connector;connector.SnapshotData+=packet=>{lock(gate){if(!closing&&ReferenceEquals(real,connector)&&LiveRoster.NewerPacket(pendingReal,packet))pendingReal=packet;}};connector.Start();mapEvents=new MapEvents(selectedMatch);mapEvents.Start();}
         }
+#if TEST_FIXTURES
         void SetDemo(bool on) {
             localMode=false;latestLocal=null;lock(gate)pendingLocal=null;
             if(mapEvents!=null){mapEvents.Dispose();mapEvents=null;}
@@ -137,6 +151,7 @@ namespace DeadlockOverlay {
             else RestartLive();
             Changed();Refresh();
         }
+#endif
         void Tick() {
             LiveDiagnostics.Enabled=settings.LiveValidationDiagnostics;localSource.Enabled=settings.AutoMatch&&!state.Demo;
             HandleLocal();
@@ -144,8 +159,15 @@ namespace DeadlockOverlay {
             long? detected;string error;lock(gate){detected=detectedMatch??ownDetectedMatch;detectedMatch=null;ownDetectedMatch=null;error=detectorError;detectorError=null;}
             if(!state.Demo&&!localMode&&settings.AutoMatch&&detected.HasValue&&detected.Value!=selectedMatch){FinishSummary(detected.Value==0?L.T("Выход из матча обнаружен"):L.T("Переход к следующему матчу"));autoError=null;settings.LiveMatchId=detected.Value;SettingsManager.Save(settings);RestartLive();}
             if(error!=null&&selectedMatch<=0){state.SourceStatus=error;autoError=error;}
-            Dictionary<string,object> packet;string demoPacket;lock(gate){packet=pendingReal;demoPacket=pendingDemo;pendingDemo=null;pendingReal=null;}
-            if(!matchCompleted&&!localMode)try{if(state.Demo&&demoPacket!=null)state.Apply(demoPacket,DateTime.UtcNow);else if(!state.Demo&&packet!=null)state.Apply(packet,DateTime.UtcNow);}catch(Exception e){Log.Write("Invalid snapshot",e);state.Healthy=false;state.SourceStatus=L.T("Ошибка формата данных");}
+            Dictionary<string,object> packet;
+            lock(gate){
+                packet=pendingReal;pendingReal=null;
+#if TEST_FIXTURES
+                if(state.Demo)packet=pendingDemo==null?null:Json.Obj(pendingDemo);
+                pendingDemo=null;
+#endif
+            }
+            if(!matchCompleted&&!localMode&&packet!=null)try{state.Apply(packet,DateTime.UtcNow);}catch(Exception e){Log.Write("Invalid snapshot",e);state.Healthy=false;state.SourceStatus=L.T("Ошибка формата данных");}
             var map=mapEvents!=null?mapEvents.Snapshot(DateTime.UtcNow,state.GameTick):new MapSnapshot();
             if(localMode&&latestLocal!=null){map=LocalSnapshot.Map(latestLocal);map.Fresh=(DateTime.UtcNow-localRead).TotalSeconds<2;if(map.Fresh&&!map.Paused&&map.Seconds.HasValue)map.Seconds+=(DateTime.UtcNow-localRead).TotalSeconds;}
             lock(gate){if(!localMode&&clockMatch==selectedMatch&&(DateTime.UtcNow-clockRead).TotalSeconds<12){map.Seconds=clockSeconds+(map.Paused?0:(DateTime.UtcNow-clockRead).TotalSeconds);map.ScreenClock=true;map.Fresh=true;}}
@@ -236,7 +258,12 @@ namespace DeadlockOverlay {
             if(!hotkeyOk)text=L.T("Горячая клавиша занята — выберите другую.\n")+text;
             window.SetStatus(text);
         }
-        void Cleanup() { if(closing)return;closing=true;scout.Dispose();localSource.Dispose();ownDetector.Dispose();foreach(var handle in handles)handle.Dispose();if(counterWindow!=null)counterWindow.Dispose();hudAdvice.Dispose();if(mapEvents!=null)mapEvents.Dispose();advisor.Dispose();pulse.Stop();pulse.Dispose();if(detector!=null)detector.Dispose();if(real!=null)real.Dispose();if(demo!=null)demo.Dispose();hotkey.Dispose();tray.Visible=false;var menu=tray.ContextMenuStrip;tray.Dispose();menu.Dispose();widgets.Dispose();images.Dispose();viewer.Dispose();window.Dispose(); }
+        void Cleanup() {
+#if TEST_FIXTURES
+            if(demo!=null){demo.Dispose();demo=null;}
+#endif
+            if(closing)return;closing=true;scout.Dispose();localSource.Dispose();ownDetector.Dispose();foreach(var handle in handles)handle.Dispose();if(counterWindow!=null)counterWindow.Dispose();hudAdvice.Dispose();if(mapEvents!=null)mapEvents.Dispose();advisor.Dispose();pulse.Stop();pulse.Dispose();if(detector!=null)detector.Dispose();if(real!=null)real.Dispose();hotkey.Dispose();tray.Visible=false;var menu=tray.ContextMenuStrip;tray.Dispose();menu.Dispose();widgets.Dispose();images.Dispose();viewer.Dispose();window.Dispose();
+        }
         protected override void Dispose(bool disposing) { if(disposing)Cleanup();base.Dispose(disposing); }
     }
 }

@@ -68,3 +68,7 @@ See [release notes](RELEASE-v1.2.0-beta.1.md) and the [GitHub release](https://g
 Local checkpoint with recurring-roster party evidence, offline skill calibration, Scout Player Assessment and comparable history windows, a situational anti-heal shortcut, two-player comparison and separate verified public-final revisions. Reproducible checks and remaining manual validation are in [Player Intelligence 1.3](PLAYER-INTELLIGENCE-1.3.md).
 
 Next priorities are a full Ranked lifecycle with actual hero swaps, source checks for delayed public totals and controlled FPS/1% low measurement. Calibration requires patch-, rank-, hero- and mode-matched cohorts with independent holdout labels before user-facing skill tags can be considered.
+
+### Real Match Analytics 1.3.1-dev
+
+Sortable team comparison and exact player differences validated on stored Ranked match `134924960` with 12 cached portraits. Scout card readability, tactical notes, history retention and uncertain party handling were refined. The calibration tool imports public metadata and enforces historical and holdout separation. Real skill validation requires independently labeled, patch-matched cohorts. See [Real Match Analytics 1.3.1](REAL-MATCH-ANALYTICS-1.3.1.md).

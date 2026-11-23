@@ -16,7 +16,10 @@ namespace DeadlockOverlay {
         readonly Action changed;
         readonly Action<bool> demo;
         readonly Label status=new Label();
-        CheckBox demoCheck,layoutCheck;
+        CheckBox layoutCheck;
+#if TEST_FIXTURES
+        CheckBox demoCheck;
+#endif
         protected override bool ShowWithoutActivation{get{return true;}}
         readonly Panel pageHost=new Panel();
         readonly SettingsPage[] pages=new SettingsPage[8];
@@ -84,7 +87,9 @@ namespace DeadlockOverlay {
             Button(L.Choose("End session and show report","Завершить сеанс и показать сводку"),()=>{if(EndSessionRequested!=null)EndSessionRequested();});
             page=1;Check(L.T("Показывать оверлей"),settings.Enabled,v=>settings.Enabled=v);
             Section(L.T("ВИД ОВЕРЛЕЯ"));
+#if TEST_FIXTURES
             demoCheck=Check(L.T("Тестовый матч 6 × 6 (имитация)"),false,v=>demo(v));
+#endif
             page=2;Check(L.T("Сортировать по урону"),settings.Sort,v=>settings.Sort=v);
             Check(L.T("Показывать числа"),settings.Numbers,v=>settings.Numbers=v);
             Check(L.T("Отобразить хилл (лечение героев)"),settings.ShowHealing,v=>settings.ShowHealing=v);
@@ -150,7 +155,9 @@ namespace DeadlockOverlay {
             Add(sizeLabel);Add(size);Add(alphaLabel);Add(alpha);load();
             Button(L.T("Сбросить расположение блоков"),()=>{settings.Layout=null;settings.Validate();load();Save();});
         }
+#if TEST_FIXTURES
         public void SetDemoCheck(bool value) { if(demoCheck.Checked!=value)demoCheck.Checked=value; }
+#endif
         public void EndLayoutEdit(){if(layoutCheck!=null&&layoutCheck.Checked)layoutCheck.Checked=false;else if(settings.EditLayout){settings.EditLayout=false;changed();}}
         void Section(string text){Add(new Label{Text=text,ForeColor=Theme.Gold,Font=new Font("Bahnschrift",10,FontStyle.Regular),AutoSize=true,Margin=new Padding(0,22,0,10)});}
         void Save() { if(starting)return; try { if(!UiReview.Active)SettingsManager.Save(settings); changed(); if(preview!=null)preview.Invalidate(); } catch(Exception e) { Log.Write("Settings save",e); MessageBox.Show(this,e.Message,L.T("Не удалось сохранить")); } }

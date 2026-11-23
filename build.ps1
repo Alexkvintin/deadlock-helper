@@ -1,4 +1,4 @@
-param([string]$OutputDirectory = 'dist', [switch]$ReleaseAssetsOnly)
+param([string]$OutputDirectory = 'dist', [switch]$ReleaseAssetsOnly, [switch]$TestFixtures)
 
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -9,7 +9,8 @@ if (!(Test-Path $compiler)) { throw '.NET Framework 4.8 is required.' }
 New-Item -ItemType Directory -Force $output | Out-Null
 $exe = Join-Path $output 'DeadlockHelper.exe'
 $sources = (Get-ChildItem src\*.cs).FullName
-& $compiler /nologo /target:winexe /platform:x64 /optimize+ /warn:4 "/out:$exe" /win32manifest:src\app.manifest /win32icon:assets\companion.ico /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:vendor\Tesseract.dll $sources
+$testDefines = @(if ($TestFixtures) { '/define:TEST_FIXTURES' })
+& $compiler @testDefines /nologo /target:winexe /platform:x64 /optimize+ /warn:4 "/out:$exe" /win32manifest:src\app.manifest /win32icon:assets\companion.ico /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:vendor\Tesseract.dll $sources
 if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
 
 Copy-Item vendor\Tesseract.dll,vendor\LICENSE*,vendor\THIRD-PARTY.md,src\DeadlockHelper.exe.config,README.md,LICENSE $output -Force
