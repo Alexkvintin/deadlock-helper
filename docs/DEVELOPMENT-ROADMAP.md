@@ -78,3 +78,9 @@ Sortable team comparison and exact player differences validated on stored Ranked
 Local notes, colored tags, verified own-match encounters, Scout quick preview, historical filters, hero summaries, ranked tactical observations, compact Pair Compare, Team Breakdown and in-place Match Review drilldown are implemented. See [Player Memory 1.4](PLAYER-MEMORY-1.4.md) for navigation, storage, test evidence and package details.
 
 Next validation is a manual Ranked match covering encounter recording, hero swaps, navigation and physical monitor scaling. Independent patch- and hero-matched holdout samples are still needed for skill labels. The current local package is `G:/OwerLock/artifacts/DeadlockHelper-1.4.0-dev`.
+
+### Match Archive, Player Search and Steam account 1.5.0-dev
+
+Local and public match history share one Match ID index. Completed match rosters, stable-account notes, global search and a guest or linked personal profile work without an active game. Steam OpenID is implemented as an optional HTTPS relying party and Windows client. A public callback deployment and a manual Steam confirmation remain prerequisites for a production sign-in.
+
+The current local Windows x64 package is `G:/OwerLock/artifacts/DeadlockHelper-1.5.0-dev`. See [Match Archive and Steam 1.5](MATCH-ARCHIVE-STEAM-1.5.md) for tests, deployment inputs and live validation.

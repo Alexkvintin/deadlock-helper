@@ -33,3 +33,9 @@ Online roster display may download missing hero portraits from the asset URLs in
 Personal notes, custom tags and previously encountered players are stored in `%LOCALAPPDATA%\DeadlockOverlay\player-memory.json` and its local `.bak` backup. The file can contain Steam Account IDs, nicknames, match IDs, teams, heroes, timestamps and results. Encounters are recorded only for matches where the local player and a complete 6×6 roster are identified by the local source. The file stays on the device.
 
 The notes library can export a JSON file with the notes, custom tags, timestamps, associated nicknames and Steam Account IDs. The program asks for confirmation and leaves out encounter history. User-created exports may contain private information. Opening a player's public profile remains subject to the Scout network setting.
+
+## Match Archive and Steam accounts
+
+Match Archive keeps a bounded local index of saved reports, public history grouped by Steam Account ID and compact copies of selected public match rosters in `%LOCALAPPDATA%\DeadlockOverlay\match-archive`. Player Search sends the entered nickname or vanity name to the public search provider. Direct lookup sends the account ID. An optional Steam resolver sends the vanity name to the configured service. Images are loaded from supported public Steam CDN hosts.
+
+Locally linked profiles are stored in settings and do not establish ownership. Optional Steam OpenID sends the browser directly to Steam. The configured relying party receives a signed assertion and the SteamID, keeps a hashed application credential and validates it separately from the Steam browser session. Windows DPAPI protects the application credential on disk. No Steam passwords, cookies, Steam Guard codes, private notes or encounter history are sent to the relying party. Sign-out deletes the local application credential and attempts remote revocation.
