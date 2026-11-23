@@ -16,6 +16,7 @@ namespace DeadlockOverlay {
   public const string SteamEndpoint="https://steamcommunity.com/openid/login";
   readonly Uri origin;
   readonly string path;
+  readonly object sessionGate=new object();
   readonly Func<string,string,CancellationToken,Dictionary<string,object>> request;
   public bool Ready{get{return origin!=null;}}
   public SteamAccountClient(string baseUrl,string root,Func<string,string,CancellationToken,Dictionary<string,object>> transport=null){
@@ -72,21 +73,28 @@ namespace DeadlockOverlay {
   public void Remember(ConfirmedSteam verified){
    if(!Ready||verified==null||!Token(verified.Credential))return;
    var bytes=ProtectedData.Protect(Encoding.UTF8.GetBytes(verified.Credential),Entropy(),DataProtectionScope.CurrentUser);
-   ArchiveTransport.Write(path,Convert.ToBase64String(bytes));
+   lock(sessionGate)ArchiveTransport.Write(path,Convert.ToBase64String(bytes));
   }
   public ConfirmedSteam Restore(CancellationToken token){
    if(!Ready)return null;
-   string credential;
+   string credential,encrypted;
    try{
-    var encrypted=ArchiveTransport.Read<string>(path,8192);if(string.IsNullOrEmpty(encrypted))return null;
+    lock(sessionGate)encrypted=ArchiveTransport.Read<string>(path,8192);
+    if(string.IsNullOrEmpty(encrypted))return null;
     credential=Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(encrypted),Entropy(),DataProtectionScope.CurrentUser));
    }catch(CryptographicException){return null;}catch(FormatException){return null;}
    if(!Token(credential))return null;
-   var verified=Parse(request("session",Body("credential",credential),token),credential);
-   if(verified==null)Forget();
+   var reply=request("session",Body("credential",credential),token);
+   token.ThrowIfCancellationRequested();
+   if(Json.Str(reply,"status")=="expired"){
+    lock(sessionGate)if(ArchiveTransport.Read<string>(path,8192)==encrypted)Forget();
+    return null;
+   }
+   var verified=Parse(reply,credential);
+   if(verified==null)throw new IOException("Invalid Steam session response.");
    return verified;
   }
-  public void Forget(){if(File.Exists(path))File.Delete(path);}
+  public void Forget(){lock(sessionGate)if(File.Exists(path))File.Delete(path);}
   public void Revoke(ConfirmedSteam account,CancellationToken token){
    if(Ready&&account!=null&&Token(account.Credential))request("logout",Body("credential",account.Credential),token);
   }

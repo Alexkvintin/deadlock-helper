@@ -8,10 +8,11 @@ namespace DeadlockOverlay {
  public sealed class QuietTable:TableLayoutPanel{public QuietTable(){DoubleBuffered=true;SetStyle(ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);}}
  public sealed class SettingsPage:Panel {
   readonly TableLayoutPanel rows=new QuietTable();readonly ScrollRail rail=new ScrollRail();readonly Timer motion=new Timer{Interval=16};bool arranging;int offset,target,extent;
+  internal Settings VisualSettings;
   public SettingsPage(){DoubleBuffered=true;BackColor=Color.FromArgb(16,24,29);ForeColor=Theme.Ink;AutoScroll=false;Padding=new Padding(24,12,24,24);SetStyle(ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);
    rows.ColumnCount=1;rows.RowCount=0;rows.AutoSize=false;rows.GrowStyle=TableLayoutPanelGrowStyle.AddRows;rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));rows.BackColor=BackColor;Controls.Add(rows);Controls.Add(rail);rail.BringToFront();rail.Seek+=value=>{target=offset=value;PositionRows();};motion.Tick+=(a,e)=>{int delta=target-offset;if(Math.Abs(delta)<2){offset=target;motion.Stop();}else offset+=(int)(Math.Sign(delta)*Math.Max(1,Math.Abs(delta)*.32));PositionRows();};
   }
-  public void ScrollBy(int pixels){target=Math.Max(0,Math.Min(extent,target+pixels));if(target==offset)return;if(SystemInformation.IsMenuAnimationEnabled)motion.Start();else{motion.Stop();offset=target;PositionRows();}}
+  public void ScrollBy(int pixels){target=Math.Max(0,Math.Min(extent,target+pixels));if(target==offset)return;if(SystemInformation.IsMenuAnimationEnabled&&(VisualSettings==null||VisualSettings.VisualMotion))motion.Start();else{motion.Stop();offset=target;PositionRows();}}
   public int ScrollOffset{get{return offset;}}
   protected override void OnMouseWheel(MouseEventArgs e){ScrollBy(-e.Delta/120*72);var handled=e as HandledMouseEventArgs;if(handled!=null)handled.Handled=true;}
   void PositionRows(){rows.Location=new Point(Padding.Left,Padding.Top-offset);rail.SetRange(extent,ClientSize.Height,offset);}

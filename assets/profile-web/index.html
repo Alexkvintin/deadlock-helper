@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'; form-action 'none'">
+  <title>Deadlock Helper Player Profile</title>
+  <link rel="stylesheet" href="profile.css">
+  <script defer src="charts.js"></script>
+  <script defer src="profile.js"></script>
+</head>
+<body>
+  <div id="scene" aria-hidden="true"></div>
+  <main id="workspace" aria-label="Player profile">
+    <header id="toolbar"></header>
+    <section id="identity" aria-labelledby="player-name"></section>
+    <nav id="tabs" aria-label="Profile sections"></nav>
+    <div id="scope"></div>
+    <div id="content"></div>
+    <footer id="source"></footer>
+  </main>
+</body>
+</html>

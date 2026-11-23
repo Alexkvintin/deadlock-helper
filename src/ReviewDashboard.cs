@@ -6,6 +6,8 @@ using System.Windows.Forms;
 namespace DeadlockOverlay {
  public sealed class ReviewDashboard : Control {
   readonly MatchSummary summary;readonly ImpactRow[] rows;readonly HeroImages portraits=new HeroImages();readonly ArtCache art=new ArtCache();
+  readonly SceneBackdrop scene=new SceneBackdrop();
+  internal Settings VisualSettings;
   readonly ReviewLeader[] leaders;
   readonly ToolTip tooltip=new ToolTip();
   readonly RectangleF[] headers=new RectangleF[6];
@@ -31,7 +33,7 @@ namespace DeadlockOverlay {
   long? Value(Player p){return metric==1?p.Souls:metric==3?p.Healing:metric==4?p.ObjectDamage:p.Damage;}
   Color Accent{get{return metric==1?Theme.SoulsBlue:metric==3?Theme.Healing:metric==4?Theme.StructureDamage:Theme.HeroDamage;}}
   protected override void OnPaint(PaintEventArgs e){base.OnPaint(e);var g=e.Graphics;factor=Width/1160f;g.ScaleTransform(factor,factor);g.SmoothingMode=SmoothingMode.AntiAlias;g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-   var background=art.Get("background");Design.Cover(g,background,new Rectangle(0,0,1160,760));using(var shade=new SolidBrush(Color.FromArgb(225,Theme.Background)))g.FillRectangle(shade,0,0,1160,760);
+   scene.Paint(g,new Rectangle(0,0,1160,Math.Max(760,(int)(Height/Math.Max(.01f,factor)))),VisualSettings,"location");
    Design.Text(g,"DEADLOCK / MATCH REVIEW",12,Theme.Gold,new RectangleF(24,20,600,22),true);
    string winner=summary.WinningTeam.HasValue?Patrons.Name(summary.WinningTeam.Value)+L.Choose(" · VICTORY"," · ПОБЕДА"):L.Choose("MATCH REVIEW","РАЗБОР МАТЧА");
    Design.Text(g,winner,30,Theme.Ink,new RectangleF(24,43,850,44),true);
@@ -238,7 +240,7 @@ namespace DeadlockOverlay {
    if(second!=null&&Parent is ReviewScroll)((ReviewScroll)Parent).ScrollTo((int)(788*factor));
    else if(second!=null&&Parent is ScrollableControl)((ScrollableControl)Parent).AutoScrollPosition=new Point(0,(int)(788*factor));
   }
-  protected override void Dispose(bool disposing){if(disposing){portraits.Dispose();art.Dispose();tooltip.Dispose();}base.Dispose(disposing);}
+  protected override void Dispose(bool disposing){if(disposing){scene.Dispose();portraits.Dispose();art.Dispose();tooltip.Dispose();}base.Dispose(disposing);}
  }
  public sealed class PlayerDetailWindow : Form {
   protected override bool ShowWithoutActivation{get{return true;}}

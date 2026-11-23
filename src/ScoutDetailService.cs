@@ -42,6 +42,7 @@ namespace DeadlockOverlay {
   static JavaScriptSerializer Serializer(){return new JavaScriptSerializer{MaxJsonLength=24*1024*1024,RecursionLimit=100};}
   static bool Valid(ScoutMatchDetail d,long id,ScoutMatch m){return d!=null&&d.Account==id&&d.Match==m.Id&&d.Hero==m.Hero&&d.Fetched<=DateTime.UtcNow;}
   static bool PreferExisting(ScoutMatchDetail existing,ScoutMatchDetail incoming){
+   if(existing.RosterWon.HasValue&&!incoming.RosterWon.HasValue)return true;
    if(existing.Available&&!incoming.Available)return true;
    if(!existing.Available&&incoming.Available)return false;
    if(existing.HasRecordedData&&!incoming.HasRecordedData)return true;
@@ -49,7 +50,7 @@ namespace DeadlockOverlay {
    if(existing.Available&&incoming.Available&&((existing.Damage.HasValue&&!incoming.Damage.HasValue)||(existing.Objectives.HasValue&&!incoming.Objectives.HasValue)||(existing.Healing.HasValue&&!incoming.Healing.HasValue)||(existing.TeamHealing.HasValue&&!incoming.TeamHealing.HasValue)))return true;
    if((existing.Timeline??new ReviewSample[0]).Length>(incoming.Timeline??new ReviewSample[0]).Length||(existing.Purchases??new ReviewPurchase[0]).Length>(incoming.Purchases??new ReviewPurchase[0]).Length||(existing.Events??new ReviewEvent[0]).Length>(incoming.Events??new ReviewEvent[0]).Length)return true;
    var samples=(incoming.Timeline??new ReviewSample[0]).Where(s=>s!=null).GroupBy(s=>s.Second).ToDictionary(g=>g.Key,g=>g.Last());
-   foreach(var old in existing.Timeline??new ReviewSample[0]){if(old==null)continue;ReviewSample next;if(!samples.TryGetValue(old.Second,out next)||(old.Souls.HasValue&&!next.Souls.HasValue)||(old.Damage.HasValue&&!next.Damage.HasValue)||(old.Objectives.HasValue&&!next.Objectives.HasValue)||(old.Healing.HasValue&&!next.Healing.HasValue))return true;}
+   foreach(var old in existing.Timeline??new ReviewSample[0]){if(old==null)continue;ReviewSample next;if(!samples.TryGetValue(old.Second,out next)||(old.Souls.HasValue&&!next.Souls.HasValue)||(old.Damage.HasValue&&!next.Damage.HasValue)||(old.Objectives.HasValue&&!next.Objectives.HasValue)||(old.Healing.HasValue&&!next.Healing.HasValue)||(old.LastHits.HasValue&&!next.LastHits.HasValue)||(old.Denies.HasValue&&!next.Denies.HasValue)||(old.Kills.HasValue&&!next.Kills.HasValue)||(old.Deaths.HasValue&&!next.Deaths.HasValue))return true;}
    return existing.Fetched>incoming.Fetched&&(existing.Available||existing.HasRecordedData);
   }
   static ScoutMatchDetail ReadDetail(string path,long id,ScoutMatch m){try{if(File.Exists(path)&&new FileInfo(path).Length<524288){var d=Serializer().Deserialize<ScoutMatchDetail>(File.ReadAllText(path));if(Valid(d,id,m)&&(d.Available||d.HasRecordedData||(DateTime.UtcNow-d.Fetched).TotalHours<0.1))return d;}}catch{/* Corrupt/unavailable cache is optional. */}return null;}
@@ -75,7 +76,7 @@ namespace DeadlockOverlay {
   }
   public void Open(long id,int hero,ScoutMatch[] history,bool network){
    if(id<=0)return;
-   var selectedHistory=(history??new ScoutMatch[0]).Where(m=>m!=null&&m.Id>0&&m.Hero>0).GroupBy(m=>m.Id).Select(g=>g.First()).Take(20).Select(m=>new ScoutMatch{Id=m.Id,Hero=m.Hero}).ToArray();
+   var selectedHistory=(history??new ScoutMatch[0]).Where(m=>m!=null&&m.Id>0&&m.Hero>0).GroupBy(m=>m.Id).Select(g=>g.First()).Take(30).Select(m=>new ScoutMatch{Id=m.Id,Hero=m.Hero}).ToArray();
    lock(gate){if(disposed)return;var current=pending??active;if(loading&&current!=null&&current.Generation==generation&&current.Account==id&&current.Hero==hero&&current.Network==network&&current.History.Select(m=>new{m.Id,m.Hero}).SequenceEqual(selectedHistory.Select(m=>new{m.Id,m.Hero})))return;
     generation++;account=id;loading=true;status="";
     var next=new Selection{Account=id,Hero=hero,History=selectedHistory,Network=network,Generation=generation};

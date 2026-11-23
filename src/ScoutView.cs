@@ -21,6 +21,7 @@ namespace DeadlockOverlay {
   public Func<long,int,bool> CanOpenAntiHeal;
   public Action<long,int> OpenAntiHeal;
   readonly ScoutRankImages ranks=new ScoutRankImages();readonly HeroImages portraits=new HeroImages();readonly ToolTip tooltip=new ToolTip();readonly ScrollRail rail=new ScrollRail();
+  readonly SceneBackdrop scoutBackdrop=new SceneBackdrop();
   readonly List<KeyValuePair<RectangleF,string>> tips=new List<KeyValuePair<RectangleF,string>>();readonly List<KeyValuePair<RectangleF,ScoutRow>> hits=new List<KeyValuePair<RectangleF,ScoutRow>>();
   readonly TextBox search=new TextBox{BorderStyle=BorderStyle.FixedSingle,BackColor=Theme.Card,ForeColor=Theme.Ink};
   readonly Dictionary<long,RowData> summaries=new Dictionary<long,RowData>();
@@ -35,7 +36,7 @@ namespace DeadlockOverlay {
   long selected;int offset,extent;string tip="";float dpiOverride;
   // Deterministic renderer seam for offscreen DPI regression tests. Production uses DeviceDpi.
   public void SetReviewDpi(float dpi){if(!UiReview.Active)throw new InvalidOperationException();dpiOverride=dpi;Invalidate();}
-  float Zoom{get{return dpiOverride>0?dpiOverride/96f:DeviceDpi/96f;}}
+  float Zoom{get{return dpiOverride>0?dpiOverride/96f:DeviceDpi/96f*(VisualSettings==null?1:VisualSettings.VisualScale/100f);}}
   int W{get{return Math.Max(200,(int)((Width-14)/Zoom));}}int H{get{return (int)(Height/Zoom);}}
   public ScoutView(){DoubleBuffered=true;BackColor=Theme.Background;ForeColor=Theme.Ink;SetStyle(ControlStyles.ResizeRedraw,true);Font=new Font("Bahnschrift",10);TabStop=true;Controls.Add(rail);Controls.Add(search);search.AccessibleName="Find player / Найти игрока";search.TextChanged+=(a,e)=>{offset=0;HideTip();Invalidate();};search.KeyDown+=(a,e)=>{if(e.KeyCode==Keys.Enter){var row=Rows.FirstOrDefault(r=>MatchesSearch(r));if(row!=null){OpenProfile(row);Focus();}e.SuppressKeyPress=true;}else if(e.KeyCode==Keys.Escape){search.Clear();e.SuppressKeyPress=true;}};tooltip.InitialDelay=350;tooltip.ReshowDelay=100;tooltip.AutoPopDelay=6000;tooltip.ShowAlways=false;tooltip.Popup+=(a,e)=>{var cursor=PointToClient(Cursor.Position);var point=new PointF(cursor.X/Zoom,cursor.Y/Zoom);if(!Visible||tip.Length==0||!tips.Any(t=>t.Key.Contains(point)))e.Cancel=true;};rail.Seek+=v=>{HideTip();offset=v;Invalidate();};}
   protected override void OnResize(EventArgs e){base.OnResize(e);rail.Bounds=new Rectangle(Math.Max(0,Width-10),8,8,Math.Max(1,Height-16));search.SetBounds(Math.Max(180,Width-(int)(210*Zoom)),(int)(12*Zoom),(int)(190*Zoom),(int)(26*Zoom));}
@@ -58,6 +59,7 @@ namespace DeadlockOverlay {
    return data;
   }
   void ScrollRange(int content,int viewport){extent=Math.Max(0,content-viewport);offset=Math.Min(offset,extent);rail.SetRange(extent,viewport,offset);}
+  protected override void OnPaintBackground(PaintEventArgs e){scoutBackdrop.Paint(e.Graphics,ClientRectangle,VisualSettings,"location");}
   protected override void OnPaint(PaintEventArgs e){base.OnPaint(e);tips.Clear();hits.Clear();if(Service==null)return;Options=Options??new ScoutOptions();var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;g.ScaleTransform(Zoom,Zoom);
    var focused=ActiveProfile;profileActions.Clear();search.Visible=focused==null;if(focused!=null){DrawDetail(g,focused,0);return;}
    TextAt(g,focused==null?"SCOUT":T("PLAYER PROFILE","ПРОФИЛЬ ИГРОКА"),23,Theme.Gold,new RectangleF(16,10,W-32,32));int loaded=Rows.Count(r=>Service.Get(r.Account).Loaded);
@@ -80,7 +82,7 @@ namespace DeadlockOverlay {
    }g.Restore(saved);
   }
   void DrawRow(Graphics g,ScoutRow row,Rectangle box,Color accent){var data=Data(row);var p=data.Profile;int x=box.X,y=box.Y,w=box.Width;
-   Theme.Fill(g,quickAccount==row.Account?Theme.SurfaceRaised:Theme.Card,box,8);
+   Theme.Fill(g,quickAccount==row.Account?Theme.SurfaceRaised:Color.FromArgb(255*(VisualSettings==null?88:VisualSettings.VisualOpacity)/100,Theme.Card),box,8);
    Theme.Fill(g,accent,new RectangleF(x+2,y+15,3,box.Height-30),1);
    PartyInfo party;if(!Parties.TryGetValue(row.Account,out party))party=PartyInfo.Unknown();
    if(Options.HighlightParty&&ScoutDecorations.VisibleParty(party,Options)){
@@ -128,7 +130,16 @@ namespace DeadlockOverlay {
   void HideTip(){tip="";tooltip.Active=false;tooltip.Hide(this);tooltip.RemoveAll();}
   protected override void OnMouseMove(MouseEventArgs e){base.OnMouseMove(e);var point=new PointF(e.X/Zoom,e.Y/Zoom);string next="";foreach(var item in tips.Where(t=>selected!=0||point.Y>=rosterTop))if(item.Key.Contains(point)){next=item.Value;break;}if(tip!=next){tooltip.Hide(this);tip=next;tooltip.Active=Visible&&next.Length>0;tooltip.SetToolTip(this,next);}Cursor=profileActions.Any(a=>a.Key.Contains(point))||(point.Y>=rosterTop&&hits.Any(h=>h.Key.Contains(point)))?Cursors.Hand:Cursors.Default;}
   protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);HideTip();}
-  protected override void OnVisibleChanged(EventArgs e){base.OnVisibleChanged(e);if(!Visible){HideTip();if(details!=null)details.Stop();detailSignature="";if(detailHeroes!=null)detailHeroes.Clear();}else if(Service!=null&&selected!=0)RefreshProfile();}
-  protected override void Dispose(bool disposing){if(disposing){ranks.Dispose();portraits.Dispose();tooltip.Dispose();profileImages.Dispose();profileArt.Dispose();if(details!=null)details.Dispose();}base.Dispose(disposing);}
+  protected override void OnVisibleChanged(EventArgs e){base.OnVisibleChanged(e);if(!Visible){HideTip();HideLocalProfile();if(details!=null)details.Stop();detailSignature="";if(detailHeroes!=null)detailHeroes.Clear();}else if(Service!=null&&selected!=0)RefreshProfile();}
+  protected override void Dispose(bool disposing){
+   if(disposing&&!analyticsDisposed){
+    analyticsDisposed=true;
+    DisposeLocalProfile();scoutBackdrop.Dispose();globalLifetime.Cancel();globalLifetime.Dispose();
+    if(profileMenu!=null)profileMenu.Dispose();
+    ranks.Dispose();portraits.Dispose();tooltip.Dispose();profileImages.Dispose();profileArt.Dispose();
+    if(details!=null)details.Dispose();
+   }
+   base.Dispose(disposing);
+  }
  }
 }

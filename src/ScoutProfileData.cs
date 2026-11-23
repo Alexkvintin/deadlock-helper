@@ -3,14 +3,19 @@ using System.Linq;
 using System.Collections.Generic;
 using System.Globalization;
 namespace DeadlockOverlay {
- public sealed class ReviewSample {public int Second;public long? Souls,Damage,Objectives,Healing;}
+ public sealed class ReviewSample {
+  public int Second;
+  public long? Souls,Damage,Objectives,Healing,LastHits,Denies,Kills,Deaths;
+ }
  public sealed class ReviewPurchase {public int Second;public long Item;public int? Sold;public long? UpgradeId,UpgradeInfo,Flags,ImbuedAbilityId;}
  public sealed class ReviewEvent {public int Second,Hero;public string Kind="";}
  public sealed class ScoutMatchDetail {
-  public const int CurrentVersion=4;
+  public const int CurrentVersion=5;
   public ReviewEvent[] Events=new ReviewEvent[0];
   public int PayloadVersion;public ReviewSample[] Timeline=new ReviewSample[0];public ReviewPurchase[] Purchases=new ReviewPurchase[0];
   public long Match,Account;public int Hero,Seconds,LastSecond;public DateTime Fetched;
+  public int GameMode,MatchMode;public bool? RosterWon;
+  public int[] OpponentHeroes=new int[0];
   public long? Damage,Objectives,Healing,TeamHealing;public bool Available;
   public bool HasRecordedData{get{return (Timeline!=null&&Timeline.Length>0)||(Purchases!=null&&Purchases.Length>0)||(Events!=null&&Events.Length>0);}}
   static bool InRange(long? value,int maximum){return value.HasValue&&value.Value>=0&&value.Value<=maximum;}
@@ -24,13 +29,28 @@ namespace DeadlockOverlay {
    if(hero<=0||!InRange(hero,int.MaxValue)||duration<=0||!InRange(duration,int.MaxValue-30))return result;
    result.Hero=(int)hero.Value;result.Seconds=(int)duration.Value;
    result.PayloadVersion=CurrentVersion;
+   result.GameMode=(int)(Json.Number(info,"game_mode")??0);
+   result.MatchMode=(int)(Json.Number(info,"match_mode")??0);
+   var team=Json.Number(player,"team");var winner=Json.Number(info,"winning_team");
+   if(result.GameMode==1&&(result.MatchMode==1||result.MatchMode==4)&&
+    (team==0||team==1)&&(winner==0||winner==1)&&Json.Flag(info,"not_scored")==false&&
+    roster.Length==12&&roster.All(p=>Json.Number(p,"account_id")>0&&Json.Number(p,"account_id")<=uint.MaxValue&&HeroCatalog.ParseId(Json.Number(p,"hero_id"))>0)&&
+    roster.Select(p=>Json.Number(p,"account_id")).Distinct().Count()==12&&
+    roster.Count(p=>Json.Number(p,"team")==0)==6&&roster.Count(p=>Json.Number(p,"team")==1)==6){
+    result.OpponentHeroes=roster.Where(p=>Json.Number(p,"team")!=team).Select(p=>HeroCatalog.ParseId(Json.Number(p,"hero_id"))).ToArray();
+    result.RosterWon=team==winner;
+   }
    result.Events=(Json.Get(player,"death_details") as object[]??new object[0]).Select(Json.Obj).Where(d=>InRange(Json.Number(d,"game_time_s"),result.Seconds)).Select(d=>{
     var slot=Json.Number(d,"killer_player_slot");var killers=slot.HasValue?roster.Where(p=>Json.Number(p,"player_slot")==slot).Take(2).ToArray():new Dictionary<string,object>[0];
     var killerHero=killers.Length==1?Json.Number(killers[0],"hero_id"):null;
     return new ReviewEvent{Second=(int)Json.Number(d,"game_time_s").Value,Kind="death",Hero=InRange(killerHero,int.MaxValue)?(int)killerHero.Value:0};
    }).OrderBy(d=>d.Second).Take(128).ToArray();
    var snapshots=(Json.Get(player,"stats") as object[]??new object[0]).Select(Json.Obj).Where(s=>InRange(Json.Number(s,"time_stamp_s"),result.Seconds+30)).OrderBy(s=>Json.Number(s,"time_stamp_s")).GroupBy(s=>Json.Number(s,"time_stamp_s")).Select(g=>g.Last()).ToArray();
-   result.Timeline=snapshots.Take(599).Concat(snapshots.Length>599?snapshots.Skip(snapshots.Length-1):new Dictionary<string,object>[0]).Select(s=>new ReviewSample{Second=(int)Json.Number(s,"time_stamp_s").Value,Souls=Json.Number(s,"net_worth"),Damage=Json.Number(s,"player_damage"),Objectives=Json.Number(s,"boss_damage"),Healing=Json.Number(s,"teammate_healing")}).ToArray();
+   result.Timeline=snapshots.Take(599).Concat(snapshots.Length>599?snapshots.Skip(snapshots.Length-1):new Dictionary<string,object>[0]).Select(s=>new ReviewSample{
+    Second=(int)Json.Number(s,"time_stamp_s").Value,Souls=Json.Number(s,"net_worth"),Damage=Json.Number(s,"player_damage"),
+    Objectives=Json.Number(s,"boss_damage"),Healing=Json.Number(s,"teammate_healing"),
+    LastHits=Json.Number(s,"creep_kills"),Denies=Json.Number(s,"denies"),Kills=Json.Number(s,"kills"),Deaths=Json.Number(s,"deaths")
+   }).ToArray();
    result.Purchases=(Json.Get(player,"items") as object[]??new object[0]).Select(Json.Obj).Where(s=>InRange(Json.Number(s,"game_time_s"),result.Seconds)&&Json.Number(s,"item_id")>0&&Json.Number(s,"item_id")<=uint.MaxValue).Select(s=>{
     int second=(int)Json.Number(s,"game_time_s").Value;
     return new ReviewPurchase{Second=second,Item=Json.Number(s,"item_id").Value,Sold=RecordedSale(Json.Number(s,"sold_time_s"),second,result.Seconds),UpgradeId=Json.Number(s,"upgrade_id"),UpgradeInfo=Json.Number(s,"upgrade_info"),Flags=Json.Number(s,"flags"),ImbuedAbilityId=Json.Number(s,"imbued_ability_id")};

@@ -19,7 +19,8 @@ namespace DeadlockOverlay {
   void SetupAccount(){
    steamAccount=new SteamAccountClient(Environment.GetEnvironmentVariable("DEADLOCK_STEAM_AUTH_ORIGIN"),SettingsManager.Folder);
    if(steamAccount.Ready)playerSearch.ResolveVanity=steamAccount.ResolveVanity;
-   window.SteamMenu+=()=>{if(steamAccount.Ready&&accountPerson==null&&!steamBusy)SignIn();else ShowAccountMenu();};
+   window.SteamMenu+=()=>{if(steamAccount.Ready&&accountPerson==null&&!steamBusy&&accountNotice.Length==0)SignIn();else ShowAccountMenu();};
+   window.UseLocalAccount+=ChooseSteamId;
    archiveWorkspace.AccountMenu+=ShowAccountMenu;
    archiveWorkspace.ChooseLocalAccount+=ChooseSteamId;
    archiveWorkspace.FindAccount+=()=>window.SelectPage(9);
@@ -37,17 +38,21 @@ namespace DeadlockOverlay {
    }
    var status=confirmedSteam!=null?AccountText("Steam Verified","Подтверждено Steam"):accountPerson!=null?AccountText("Local Linked Profile","Локально выбранный профиль"):AccountText("Guest","Гость");
    var official=accountPerson==null&&steamAccount.Ready&&!steamBusy?SteamAccountImages.SignIn():null;
-   window.SetSteamCaption(official!=null?"":accountPerson==null?"Steam ▾":SteamPerson.ShortName(accountPerson.Name)+" ▾",official);
+   string guest=steamBusy?AccountText("Steam sign-in pending ▾","Подтверждение Steam ▾"):!steamAccount.Ready?
+    AccountText("Steam sign-in unavailable ▾","Вход Steam недоступен ▾"):AccountText("Steam account ▾","Аккаунт Steam ▾");
+   window.SetSteamCaption(official!=null?"":accountPerson==null?guest:SteamPerson.ShortName(accountPerson.Name)+" ▾",official);
+   window.SetLocalAccountChoice(!steamAccount.Ready&&accountPerson==null);
    archiveWorkspace.SetAccount(accountPerson,status);
   }
   void ShowAccountMenu(){
-   var menu=new ContextMenuStrip{BackColor=Theme.Card,ForeColor=Theme.Ink};
-   Action<string,Action> item=(label,action)=>menu.Items.Add(label,null,(s,e)=>action());
-   if(!string.IsNullOrEmpty(accountNotice))menu.Items.Add(accountNotice).Enabled=false;
-   if(steamBusy)item(AccountText("Cancel Steam sign-in","Отменить вход через Steam"),CancelSteam);
+   if(closing||window.IsDisposed)return;
+   var menu=window.SteamCommands();
+   Action<string,Action> item=(label,action)=>menu.Add(label,action);
+   if(!string.IsNullOrEmpty(accountNotice))menu.Add(accountNotice);
+   if(steamBusy)item(AccountText("Cancel Steam sign-in","Отменить вход через Steam"),()=>{CancelSteam();accountNotice="";UpdateAccount();});
    else if(confirmedSteam==null){
     if(steamAccount.Ready)item(AccountText("Sign in through Steam","Войти через Steam"),SignIn);
-    else menu.Items.Add(AccountText("Steam sign-in requires a configured HTTPS service","Для входа Steam нужен настроенный HTTPS-сервис")).Enabled=false;
+    else menu.Add(AccountText("Steam sign-in unavailable","Вход Steam недоступен"));
    }
    if(accountPerson!=null){
     item(AccountText("My Profile","Мой профиль"),()=>window.SelectPage(10));
@@ -55,12 +60,12 @@ namespace DeadlockOverlay {
     item(AccountText("Open Steam","Открыть Steam"),()=>Process.Start(accountPerson.ProfileUrl));
     item(AccountText("Refresh profile and history","Обновить профиль и историю"),()=>{RefreshAccountPerson();archiveWorkspace.RefreshAccount();});
    }
-   item(AccountText("Choose profile by Steam ID","Выбрать профиль по Steam ID"),ChooseSteamId);
+   item(AccountText("Use local profile","Выбрать локальный профиль"),ChooseSteamId);
    item(AccountText("Find a Steam profile","Найти профиль Steam"),()=>window.SelectPage(9));
    long detected=PlayerInsightEngine.AccountId(localSteamId);
    if(detected>0&&(accountPerson==null||accountPerson.Account!=detected))item(AccountText("Use locally detected profile","Выбрать локально найденный профиль"),()=>LinkProfile(new SteamPerson{Account=detected,Name="Account "+detected}));
    if(accountPerson!=null)item(AccountText("Sign out","Выйти"),SignOut);
-   window.ShowSteamMenu(menu);
+   window.ShowSteamMenu();
   }
   void ChooseSteamId(){
    using(var form=new Form{Text=AccountText("Choose Steam profile","Выбрать профиль Steam"),Size=new Size(540,170),
@@ -84,7 +89,7 @@ namespace DeadlockOverlay {
   }
   void CancelSteam(){
    var cancel=steamAction;steamAction=null;steamBusy=false;
-   if(cancel!=null)Task.Run(()=>{try{cancel.Cancel();}finally{cancel.Dispose();}});
+   if(cancel!=null)cancel.Cancel();
   }
   async void RestoreAccount(){
    if(!steamAccount.Ready){RefreshAccountPerson();return;}
@@ -94,7 +99,7 @@ namespace DeadlockOverlay {
     if(closing||steamAction!=job)return;
     confirmedSteam=restored;UpdateAccount();RefreshAccountPerson();
    }catch(Exception){if(!closing&&steamAction==job)accountNotice=AccountText("Steam confirmation service unavailable","Сервис подтверждения Steam недоступен");}
-   finally{if(steamAction==job){steamAction=null;job.Dispose();}}
+   finally{if(steamAction==job)steamAction=null;job.Dispose();}
   }
   async void SignIn(){
    if(steamBusy||!steamAccount.Ready)return;
@@ -109,7 +114,7 @@ namespace DeadlockOverlay {
     UpdateAccount();window.SelectPage(10);RefreshAccountPerson();
    }catch(OperationCanceledException){}catch(Exception){
     if(!closing&&steamAction==job)accountNotice=AccountText("Steam confirmation failed · retry from this menu","Подтверждение Steam не удалось · повторите из этого меню");
-   }finally{if(steamAction==job){steamAction=null;steamBusy=false;job.Dispose();if(!closing)UpdateAccount();}}
+   }finally{if(steamAction==job){steamAction=null;steamBusy=false;if(!closing)UpdateAccount();}job.Dispose();}
   }
   async void SignOut(){
    CancelSteam();

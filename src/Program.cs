@@ -154,7 +154,7 @@ namespace DeadlockOverlay {
             return new SummaryWindow(summary,memory,(report,player)=>{
                 report.Hide();window.SelectPage(6);Open();
                 window.Scout.OpenHistorical(player.AccountId,player.Name,player.Hero,()=>{if(!report.IsDisposed){report.Show();report.Activate();}});
-            });
+            },settings);
         }
         SummaryWindow savedSummaryWindow;
         void ShowSavedSummary(MatchSummary summary){
@@ -316,7 +316,7 @@ namespace DeadlockOverlay {
 #if TEST_FIXTURES
             if(demo!=null){demo.Dispose();demo=null;}
 #endif
-            if(closing)return;closing=true;scout.Dispose();localSource.Dispose();ownDetector.Dispose();foreach(var handle in handles)handle.Dispose();if(counterWindow!=null)counterWindow.Dispose();if(savedSummaryWindow!=null)savedSummaryWindow.Dispose();if(summaryWindow!=null)summaryWindow.Dispose();hudAdvice.Dispose();if(mapEvents!=null)mapEvents.Dispose();advisor.Dispose();pulse.Stop();pulse.Dispose();if(detector!=null)detector.Dispose();if(real!=null)real.Dispose();hotkey.Dispose();tray.Visible=false;var menu=tray.ContextMenuStrip;tray.Dispose();menu.Dispose();widgets.Dispose();images.Dispose();viewer.Dispose();window.Dispose();
+            if(closing)return;closing=true;CancelSteam();scout.Dispose();localSource.Dispose();ownDetector.Dispose();foreach(var handle in handles)handle.Dispose();if(counterWindow!=null)counterWindow.Dispose();if(savedSummaryWindow!=null)savedSummaryWindow.Dispose();if(summaryWindow!=null)summaryWindow.Dispose();hudAdvice.Dispose();if(mapEvents!=null)mapEvents.Dispose();advisor.Dispose();pulse.Stop();pulse.Dispose();if(detector!=null)detector.Dispose();if(real!=null)real.Dispose();hotkey.Dispose();tray.Visible=false;var menu=tray.ContextMenuStrip;tray.Dispose();menu.Dispose();widgets.Dispose();images.Dispose();viewer.Dispose();window.Dispose();
         }
         protected override void Dispose(bool disposing) { if(disposing)Cleanup();base.Dispose(disposing); }
     }

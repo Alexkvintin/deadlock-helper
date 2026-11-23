@@ -67,6 +67,7 @@ namespace DeadlockOverlay {
         protected override bool ShowWithoutActivation{get{return true;}}
         readonly PlayerMemory memory;
         readonly Action<SummaryWindow,Player> openProfile;
+        readonly Settings visualSettings;
         ReviewScroll scroll;
         Panel detailPane;
         FlowLayoutPanel tabs;
@@ -74,8 +75,8 @@ namespace DeadlockOverlay {
         ReviewDashboard canvas;
         MatchSummary current;
         Player detailPlayer;
-        public SummaryWindow(MatchSummary summary,PlayerMemory memory=null,Action<SummaryWindow,Player> openProfile=null){
-            this.memory=memory;this.openProfile=openProfile;
+        public SummaryWindow(MatchSummary summary,PlayerMemory memory=null,Action<SummaryWindow,Player> openProfile=null,Settings visualSettings=null){
+            this.memory=memory;this.openProfile=openProfile;this.visualSettings=visualSettings;
             Icon=Design.AppIcon;AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;Shown+=(a,e)=>Design.Fit(this);
             UpdateSummary(summary);
         }
@@ -84,7 +85,7 @@ namespace DeadlockOverlay {
             var previous=same?canvas:null;
             var player=same&&detailPlayer!=null?summary.Players.FirstOrDefault(p=>p.Slot==detailPlayer.Slot&&p.Team==detailPlayer.Team&&p.AccountId==detailPlayer.AccountId&&p.Hero==detailPlayer.Hero):null;
             int priorScroll=same?scroll.Position:0;
-            var next=new ReviewDashboard(summary){Location=new Point(0,0)};
+            var next=new ReviewDashboard(summary){Location=new Point(0,0),VisualSettings=visualSettings};
             if(previous!=null)next.KeepSelection(previous);
             SuspendLayout();while(Controls.Count>0){var old=Controls[0];Controls.Remove(old);old.Dispose();}
             detailPane=null;detailPlayer=null;current=summary;canvas=next;

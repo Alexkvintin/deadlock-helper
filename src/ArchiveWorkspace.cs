@@ -46,6 +46,10 @@ namespace DeadlockOverlay {
   public event Action ChooseLocalAccount,FindAccount,SignInAccount;
   public event Action<MatchArchive.HistoryCache> ReuseHistory;
   public int Page{get{return page;}}
+  internal Settings VisualSettings{set{foreach(var list in new[]{historyList,peopleList,ownList,rosterList,encounterList})list.VisualSettings=value;}}
+  internal void RefreshVisualScale(){
+   foreach(var list in new[]{historyList,peopleList,ownList,rosterList,encounterList})list.EndUpdate();
+  }
   static string T(string en,string ru){return L.Choose(en,ru);}
   Button Button(string en,string ru,Action click){
    var b=new Button{Text=T(en,ru),AutoSize=true,Height=35,UseVisualStyleBackColor=false};

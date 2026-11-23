@@ -1,4 +1,4 @@
-param([string]$OutputDirectory = 'dist', [switch]$ReleaseAssetsOnly, [switch]$TestFixtures)
+param([string]$OutputDirectory = 'dist', [switch]$ReleaseAssetsOnly, [switch]$TestFixtures, [string]$WebView2Sdk)
 
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -9,8 +9,16 @@ if (!(Test-Path $compiler)) { throw '.NET Framework 4.8 is required.' }
 New-Item -ItemType Directory -Force $output | Out-Null
 $exe = Join-Path $output 'DeadlockHelper.exe'
 $sources = (Get-ChildItem src\*.cs).FullName
-$testDefines = @(if ($TestFixtures) { '/define:TEST_FIXTURES' })
-& $compiler @testDefines /nologo /target:winexe /platform:x64 /optimize+ /warn:4 "/out:$exe" /win32manifest:src\app.manifest /win32icon:assets\companion.ico /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:System.Web.dll /r:System.Security.dll /r:vendor\Tesseract.dll $sources
+$buildFlags = @(if ($TestFixtures) { '/define:TEST_FIXTURES' })
+if ($WebView2Sdk) {
+    $sdk = (Resolve-Path -LiteralPath $WebView2Sdk).Path
+    $core = Join-Path $sdk 'lib/net462/Microsoft.Web.WebView2.Core.dll'
+    $winforms = Join-Path $sdk 'lib/net462/Microsoft.Web.WebView2.WinForms.dll'
+    $loader = Join-Path $sdk 'runtimes/win-x64/native/WebView2Loader.dll'
+    foreach ($file in @($core, $winforms, $loader)) { if (!(Test-Path -LiteralPath $file)) { throw "Incomplete WebView2 SDK at $sdk" } }
+    $buildFlags += @('/define:WEBVIEW2', "/r:$core", "/r:$winforms")
+}
+& $compiler @buildFlags /nologo /target:winexe /platform:x64 /optimize+ /warn:4 "/out:$exe" /win32manifest:src\app.manifest /win32icon:assets\companion.ico /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:System.Web.dll /r:System.Security.dll /r:vendor\Tesseract.dll $sources
 if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
 
 Copy-Item vendor\Tesseract.dll,vendor\LICENSE*,vendor\THIRD-PARTY.md,src\DeadlockHelper.exe.config,README.md,LICENSE $output -Force
@@ -25,6 +33,12 @@ $docsOutput = Join-Path $output 'docs'
 New-Item -ItemType Directory -Force $assetOutput,$docsOutput | Out-Null
 Copy-Item assets\sources.json,assets\companion.ico,assets\resource-register.json $assetOutput -Force
 Copy-Item assets\brand $assetOutput -Recurse -Force
+if ($WebView2Sdk) {
+    Copy-Item $core,$winforms,$loader $output -Force
+    Copy-Item (Join-Path $sdk 'LICENSE.txt') (Join-Path $output 'WebView2-LICENSE.txt') -Force
+    Copy-Item (Join-Path $sdk 'NOTICE.txt') (Join-Path $output 'WebView2-NOTICE.txt') -Force
+    Copy-Item assets\profile-web $assetOutput -Recurse -Force
+}
 if ($ReleaseAssetsOnly) {
     $register = Get-Content assets/resource-register.json -Raw | ConvertFrom-Json
     foreach ($entry in ($register | Where-Object redistribute -eq $true)) {

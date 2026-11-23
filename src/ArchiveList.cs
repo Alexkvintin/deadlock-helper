@@ -15,10 +15,12 @@ namespace DeadlockOverlay {
   public bool Loading;
   public Action<ListViewItem> Primary,Secondary;
   readonly ScrollRail rail=new ScrollRail();
+  readonly SceneBackdrop scene=new SceneBackdrop();
+  internal Settings VisualSettings;
   readonly ToolTip info=new ToolTip();
   int[] positions=new int[0];int offset,hover=-1,extent;
   bool compact;
-  float Unit{get{return DeviceDpi/96f;}}
+  float Unit{get{return DeviceDpi/96f*(VisualSettings==null?1:VisualSettings.VisualScale/100f);}}
   public bool Compact{get{return compact;}set{if(compact!=value){compact=value;EndUpdate();}}}
   int RowHeight{get{return (int)((compact?58:82)*Unit);}}
   public ListViewItem SelectedItem{get;private set;}
@@ -48,6 +50,7 @@ namespace DeadlockOverlay {
    return Math.Max(0,value>=0?value:~value-1);
   }
   protected override void OnResize(EventArgs e){base.OnResize(e);rail.SetBounds(Math.Max(0,Width-10),7,8,Math.Max(1,Height-14));EndUpdate();}
+  protected override void OnPaintBackground(PaintEventArgs e){scene.Paint(e.Graphics,ClientRectangle,VisualSettings,"background");}
   protected override void OnPaint(PaintEventArgs e){
    base.OnPaint(e);
    var g=e.Graphics;float scale=Unit;g.ScaleTransform(scale,scale);g.SmoothingMode=SmoothingMode.AntiAlias;
@@ -77,7 +80,7 @@ namespace DeadlockOverlay {
    var game=row.Tag as ArchiveEntry;var player=row.Tag as Player;var person=row.Tag as SteamPerson;
    Color accent=game!=null?game.Won==true?Theme.Green:game.Won==false?Theme.Loss:Theme.Muted:player!=null&&player.Team==3?Theme.SoulsBlue:Theme.Gold;
    bool chosen=ReferenceEquals(row,SelectedItem);
-   Theme.Fill(g,chosen?Color.FromArgb(39,49,54):i==hover?Theme.SurfaceRaised:Theme.Card,box,8);
+   Theme.Fill(g,chosen?Color.FromArgb(39,49,54):i==hover?Theme.SurfaceRaised:Color.FromArgb(255*(VisualSettings==null?90:VisualSettings.VisualOpacity)/100,Theme.Card),box,8);
    Theme.Fill(g,accent,new RectangleF(box.X+2,box.Y+10,3,box.Height-20),1.5f);
    float edge=compact?35:46;
    var portrait=new RectangleF(box.X+13,box.Y+(box.Height-edge)/2,edge,edge);
@@ -145,6 +148,6 @@ namespace DeadlockOverlay {
    if(positions[next]<offset||positions[next]+RowHeight>offset+Height)ScrollTo(next);
    e.Handled=true;
   }
-  protected override void Dispose(bool disposing){if(disposing)info.Dispose();base.Dispose(disposing);}
+  protected override void Dispose(bool disposing){if(disposing){info.Dispose();scene.Dispose();}base.Dispose(disposing);}
  }
 }

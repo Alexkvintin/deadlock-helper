@@ -19,6 +19,8 @@ namespace DeadlockOverlay {
         public bool LiveValidationDiagnostics=false;
         public bool ScreenRecognition=true;
         public string Language="en";
+        public bool VisualBackground=true,VisualMotion=true,NativeProfile=false;
+        public int VisualDarkness=65,VisualBlur=6,VisualOpacity=87,VisualScale=100,VisualScene;
         public bool ShowRift=true,ShowCrystals=true,ShowMidBoss=true;
         public bool ShowHudPart(int part){return part==0?ShowHiddenKing:part==1?ShowArchmother:part==2?ShowItems:part==3?ShowCrystals:part==4?ShowMidBoss:part==5?ShowRift:true;}
         public long LiveMatchId=0;
@@ -30,6 +32,11 @@ namespace DeadlockOverlay {
         public WidgetPlacement[] Layout;
         public WidgetPlacement Placement(int index){if(Layout==null||Layout.Length!=6)Layout=new[]{new WidgetPlacement(LeftX,LeftY,Scale,Opacity),new WidgetPlacement(RightX,RightY,Scale,Opacity),new WidgetPlacement(.5,.15,1,1),new WidgetPlacement(.20,.15,1,1),new WidgetPlacement(.80,.15,1,1),new WidgetPlacement(.5,.145,1,1)};if(Layout[index]==null)Layout[index]=new WidgetPlacement(.5,.2,1,1);return Layout[index];}
         public void Validate() {
+            VisualDarkness=Math.Max(40,Math.Min(90,VisualDarkness));
+            VisualBlur=Math.Max(0,Math.Min(16,VisualBlur));
+            VisualOpacity=Math.Max(75,Math.Min(100,VisualOpacity));
+            VisualScale=Math.Max(85,Math.Min(125,VisualScale));
+            VisualScene=Math.Max(0,Math.Min(2,VisualScene));
             if(CounterMode<0||CounterMode>3)CounterMode=0;
             if(Scout==null)Scout=new ScoutOptions();Scout.Validate();
             if(Language!="ru")Language="en";
