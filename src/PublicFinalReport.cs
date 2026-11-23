@@ -39,7 +39,7 @@ namespace DeadlockOverlay {
    }
    return new MatchSummary{MatchId=early.MatchId,Reason=L.Choose("Match completed · verified public final snapshot","Матч завершён · подтверждённый публичный итог"),
     Players=corrected.ToArray(),Captured=captured,DurationSeconds=duration,WinningTeam=winner,Fresh=true,Source="public-final",
-    OriginalCapture=early.Captured,PublicSnapshotSeconds=snapshotSeconds.ToArray()};
+    OriginalCapture=early.Captured,MatchStartUnix=Json.Number(info,"start_time")??early.MatchStartUnix,PublicSnapshotSeconds=snapshotSeconds.ToArray()};
   }
   static bool Different(Dictionary<string,object> left,Dictionary<string,object> right) {
    return Json.Number(left,"player_damage")!=Json.Number(right,"player_damage")||Json.Number(left,"boss_damage")!=Json.Number(right,"boss_damage")||

@@ -29,6 +29,7 @@ namespace DeadlockOverlay {
         public string SavedPath;
         public string Source;
         public DateTime? OriginalCapture;
+        public long? MatchStartUnix;
         public long[] PublicSnapshotSeconds;
         public static MatchSummary Capture(MatchState state,string reason){
             return new MatchSummary {MatchId=state.MatchId,Reason=reason,WinningTeam=state.WinningTeam,DurationSeconds=state.DurationSeconds,Captured=DateTime.UtcNow,Fresh=state.Healthy&&state.Connected(DateTime.UtcNow)&&state.Players.Values.All(p=>(DateTime.UtcNow-p.Updated).TotalSeconds<15),
