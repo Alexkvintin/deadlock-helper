@@ -104,6 +104,7 @@ namespace DeadlockOverlay {
   public long Start{get{return Local!=null&&Local.Start>0?Local.Start:Online!=null&&Online.Start>0?Online.Start:Local==null?0:new DateTimeOffset(Local.Summary.Captured.ToUniversalTime()).ToUnixTimeSeconds();}}
   public long? Duration{get{return Local!=null&&Local.Summary.DurationSeconds.HasValue?Local.Summary.DurationSeconds:Online==null?null:(long?)Online.Duration;}}
   public bool? Won{get{return Own!=null&&Local.Summary.WinningTeam.HasValue?(bool?)(Own.Team==Local.Summary.WinningTeam):Online==null?null:Online.Won;}}
+  public int? RankDelta{get{return Online!=null&&(Own==null||Compatible)?Online.Delta:null;}}
   public long? Value(int metric){
    long? local=Own==null?null:metric==0?Own.Kills:metric==1?Own.Deaths:metric==2?Own.Assists:metric==3?Own.Souls:Own.RankBadge;
    return local??(Online==null||Own!=null&&!Compatible?null:metric==0?Online.Kills:metric==1?Online.Deaths:metric==2?Online.Assists:metric==3?Online.Souls:Online.Badge);
@@ -224,15 +225,27 @@ namespace DeadlockOverlay {
    if(publicMatch==null||saved.Id!=publicMatch.Id)return saved;
    var known=publicMatch.Summary.Players.Where(p=>p.AccountId>0).ToDictionary(p=>p.AccountId);
    bool compatible=saved.Summary.Players.Where(p=>p.AccountId>0).All(p=>known.ContainsKey(p.AccountId)&&known[p.AccountId].Hero==p.Hero&&known[p.AccountId].Team==p.Team);
-   if(!compatible||publicMatch.Summary.Players.Length<saved.Summary.Players.Length||publicMatch.KnownTotals<saved.KnownTotals)return saved;
-   if(publicMatch.Summary.Players.Length==saved.Summary.Players.Length&&publicMatch.KnownTotals==saved.KnownTotals)return saved;
+   if(!compatible||publicMatch.Summary.Players.Length<saved.Summary.Players.Length||
+    saved.Summary.WinningTeam.HasValue&&publicMatch.Summary.WinningTeam.HasValue&&saved.Summary.WinningTeam!=publicMatch.Summary.WinningTeam)return saved;
+   bool better=publicMatch.Summary.Players.Length>saved.Summary.Players.Length||
+    publicMatch.Mode>0&&saved.Mode==0||publicMatch.Start>0&&saved.Start==0||
+    publicMatch.Summary.WinningTeam.HasValue&&!saved.Summary.WinningTeam.HasValue;
    foreach(var player in publicMatch.Summary.Players){
     var local=saved.Summary.Players.FirstOrDefault(p=>p.AccountId>0&&p.AccountId==player.AccountId);
     if(local==null)continue;
-    player.Name=local.Name;player.Damage=player.Damage??local.Damage;player.ObjectDamage=player.ObjectDamage??local.ObjectDamage;
-    player.Healing=player.Healing??local.Healing;player.Kills=player.Kills??local.Kills;player.Deaths=player.Deaths??local.Deaths;
-    player.Assists=player.Assists??local.Assists;player.Souls=player.Souls??local.Souls;player.RankBadge=player.RankBadge??local.RankBadge;
+    better|=!local.Damage.HasValue&&player.Damage.HasValue||!local.ObjectDamage.HasValue&&player.ObjectDamage.HasValue||
+     !local.Healing.HasValue&&player.Healing.HasValue||!local.Kills.HasValue&&player.Kills.HasValue||!local.Deaths.HasValue&&player.Deaths.HasValue||
+     !local.Assists.HasValue&&player.Assists.HasValue||!local.Souls.HasValue&&player.Souls.HasValue||!local.RankBadge.HasValue&&player.RankBadge.HasValue||
+     player.HistoricalWinStreak.HasValue&&!local.HistoricalWinStreak.HasValue;
+    player.Name=string.IsNullOrWhiteSpace(local.Name)?player.Name:local.Name;
+    player.Damage=local.Damage??player.Damage;player.ObjectDamage=local.ObjectDamage??player.ObjectDamage;
+    player.Healing=local.Healing??player.Healing;player.Kills=local.Kills??player.Kills;player.Deaths=local.Deaths??player.Deaths;
+    player.Assists=local.Assists??player.Assists;player.Souls=local.Souls??player.Souls;player.RankBadge=local.RankBadge??player.RankBadge;
    }
+   if(!better)return saved;
+   publicMatch.Summary.WinningTeam=publicMatch.Summary.WinningTeam??saved.Summary.WinningTeam;
+   publicMatch.Summary.DurationSeconds=publicMatch.Summary.DurationSeconds??saved.Summary.DurationSeconds;
+   publicMatch.Summary.Mode=publicMatch.Mode==0?saved.Mode:publicMatch.Mode;
    publicMatch.Summary.Source="archive-merged";
    publicMatch.Summary.SavedPath=null;
    return publicMatch;

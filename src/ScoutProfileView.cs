@@ -20,7 +20,7 @@ namespace DeadlockOverlay {
    catch(InvalidOperationException){System.Threading.Interlocked.Exchange(ref detailRepaintQueued,0);}
   }
   public void RefreshProfile(){
-   if(selected==0||!Visible||Options==null||!Options.Enabled){if(details!=null&&detailSignature.Length>0)details.Stop();detailSignature="";detailHeroes.Clear();cachedAssessment=null;return;}
+   if(selected==0||!Visible||Options==null||!Options.Enabled&&historical==null){if(details!=null&&detailSignature.Length>0)details.Stop();detailSignature="";detailHeroes.Clear();cachedAssessment=null;return;}
    var row=ActiveProfile;if(row==null){BackToTeams();return;}
    var data=Data(row);var h=data.Recent;string signature=row.Account+":"+data.Main+":"+Options.Network+":"+string.Join(",",h.Select(m=>m.Id+"/"+m.Hero));if(signature==detailSignature)return;detailSignature=signature;detailHeroes=data.History.ToDictionary(m=>m.Id,m=>m.Hero);cachedAssessment=null;
    if(details==null){details=new ScoutDetailService(Path.Combine(SettingsManager.Folder,"scout-cache","profiles"));details.Changed+=DetailChanged;}
@@ -46,7 +46,8 @@ namespace DeadlockOverlay {
    TextAt(g,T("Steam profile ↗","Профиль Steam ↗"),13,Theme.Green,new RectangleF(128,64,180,24));ActionBox(new RectangleF(128,60,180,32),()=>System.Diagnostics.Process.Start("https://steamcommunity.com/profiles/"+(row.Account+76561197960265728L)));
    var badge=ranks.Get(Service.RankImage(p.Badge));if(badge!=null){g.DrawImage(badge,34,116,42,42);TipBox(new RectangleF(34,116,42,42),Rank(p.Badge));}TextAt(g,Rank(p.Badge),17,Theme.Gold,new RectangleF(86,117,identityWidth-70,26));
    var currentPortrait=portraits.Get(row.Hero);if(currentPortrait!=null)g.DrawImage(currentPortrait,34,162,23,23);
-   TextAt(g,(historical==null?T("Currently  ","Сейчас  "):T("Recorded hero  ","Герой в записи  "))+(row.Hero>0?LocalSnapshot.HeroName(row.Hero):ScoutProfileData.Missing),14,Theme.Muted,new RectangleF(currentPortrait==null?34:64,164,identityWidth-30,24));
+   string focus=historical==null?T("Currently  ","Сейчас  "):historical.Hero>0?T("Recorded hero  ","Герой в записи  "):T("Analysis hero  ","Герой для анализа  ");
+   TextAt(g,focus+(row.Hero>0?LocalSnapshot.HeroName(row.Hero):ScoutProfileData.Missing),14,Theme.Muted,new RectangleF(currentPortrait==null?34:64,164,identityWidth-30,24));
    TextAt(g,T("Most played: ","Основной: ")+(data.Main>0?LocalSnapshot.HeroName(data.Main):ScoutProfileData.Missing)+" · "+h.Count(m=>m.Hero==data.Main)+"/"+h.Length,14,Theme.Ink,new RectangleF(34,191,identityWidth,24));
    int tx=wide?(int)(width-artWidth+20):34,ty=wide?199:218;foreach(var tag in data.Tags){var box=new RectangleF(tx,ty,23,23);ScoutGlyphs.Draw(g,tag.Key,box,Theme.Green);TipBox(box,ScoutProfileData.Tip(tag.Key));tx+=31;}
    PartyInfo party;if(historical==null&&Parties.TryGetValue(row.Account,out party)&&ScoutDecorations.VisibleParty(party,Options)){var box=new RectangleF(tx,ty,24,24);ScoutGlyphs.Draw(g,"party",box,party.Color);TipBox(box,party.Reason);}

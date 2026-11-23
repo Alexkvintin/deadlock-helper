@@ -9,6 +9,8 @@ import sqlite3
 import time
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
+from xml.sax.saxutils import escape
 
 NS = "http://specs.openid.net/auth/2.0"
 SELECT = NS + "/identifier_select"
@@ -38,12 +40,29 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def verify_steam(assertion):
+    opener = urllib.request.build_opener(NoRedirect)
+    target = urllib.request.Request(assertion["openid.claimed_id"], headers={"Accept": "application/xrds+xml"})
+    with opener.open(target, timeout=8) as response:
+        document = response.read(32769)
+    if len(document) > 32768 or b"<!DOCTYPE" in document.upper() or b"<!ENTITY" in document.upper():
+        return False
+    try:
+        discovery = ET.fromstring(document)
+    except ET.ParseError:
+        return False
+    namespace = "{xri://$xrd*($v*2.0)}"
+    if not any(service.findtext(namespace + "Type") == NS + "/signon" and
+               service.findtext(namespace + "URI") == STEAM and
+               service.findtext(namespace + "LocalID") in (None, assertion["openid.identity"])
+               for service in discovery.iter(namespace + "Service")):
+        return False
     fields = {k: v for k, v in assertion.items() if k.startswith("openid.")}
     fields["openid.mode"] = "check_authentication"
     request = urllib.request.Request(STEAM, urllib.parse.urlencode(fields).encode("ascii"))
-    with urllib.request.build_opener(NoRedirect).open(request, timeout=8) as response:
+    with opener.open(request, timeout=8) as response:
         body = response.read(4097)
-    return len(body) <= 4096 and body.decode("ascii").splitlines().count("is_valid:true") == 1
+    validity = [line for line in body.decode("ascii").splitlines() if line.startswith("is_valid:")]
+    return len(body) <= 4096 and validity == ["is_valid:true"]
 
 
 class SteamAuth:
@@ -52,6 +71,7 @@ class SteamAuth:
         if url.scheme != "https" or not url.hostname or url.username or url.password or url.path not in ("", "/") or url.query or url.fragment:
             raise ValueError("Expected the configured public HTTPS origin")
         self.origin = origin.rstrip("/")
+        self.authority = url.netloc.lower()
         self.database = database
         self.verify = verify
         self.now = now
@@ -183,14 +203,21 @@ class SteamAuth:
                 return "200 OK", {"status": "signed-out"}
             row = db.execute("SELECT account, expires FROM session WHERE credential = ? AND expires > ?",
                              (key, int(self.now()))).fetchone()
-            return "200 OK", {"status": "verified", "account": row[0], "expires": row[1]} if row else ("200 OK", {"status": "expired"})
+            return "200 OK", ({"status": "verified", "account": row[0], "expires": row[1]} if row else {"status": "expired"})
 
     def __call__(self, env, start_response):
         method, path = env.get("REQUEST_METHOD"), env.get("PATH_INFO")
         content_type = "application/json"
         status, value = "404 Not Found", {"status": "unknown"}
         try:
-            if method == "GET" and path == "/callback":
+            if env.get("HTTP_HOST", "").lower() != self.authority:
+                raise ValueError("Invalid relying-party authority")
+            if method == "GET" and path == "/":
+                status, content_type = "200 OK", "application/xrds+xml"
+                value = ('<?xml version="1.0"?><xrds:XRDS xmlns:xrds="xri://$xrds" xmlns="xri://$xrd*($v*2.0)">'
+                         '<XRD><Service><Type>http://specs.openid.net/auth/2.0/return_to</Type><URI>'
+                         + escape(self.origin + "/callback") + '</URI></Service></XRD></xrds:XRDS>')
+            elif method == "GET" and path == "/callback":
                 query = env.get("QUERY_STRING", "")
                 if len(query) > 8192:
                     raise ValueError("Query limit")
@@ -238,7 +265,10 @@ def create_app():
             body = response.read(4097)
         if len(body) > 4096:
             return None
-        result = json.loads(body)["response"]
+        payload = json.loads(body)
+        result = payload.get("response") if isinstance(payload, dict) else None
+        if not isinstance(result, dict):
+            return None
         number = str(result.get("steamid", ""))
         if result.get("success") == 1 and re.fullmatch("[0-9]{17}", number) and BASE < int(number) <= BASE + (2**32 - 1):
             return int(number) - BASE

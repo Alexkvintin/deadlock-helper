@@ -32,7 +32,14 @@ namespace DeadlockOverlay {
   }
   void Tick(){
    var o=settings.Scout;
-   if(!o.Enabled){service.SetEnabled(false);window.Scout.Options=o;window.Scout.RefreshProfile();window.Scout.Phase=L.Choose("Scout disabled","Scout отключён");ScoutDecorations.Publish(new Dictionary<long,ScoutDecoration>());window.Scout.Invalidate();return;}
+   if(window.Archive!=null)window.Archive.RefreshArtwork();
+   if(!o.Enabled){
+    long manual=window.Scout.HistoricalAccount;
+    service.SetEnabled(o.Network&&manual>0);
+    if(manual>0){if(o.Network)service.Enqueue(new[]{manual});else service.WarmLocal(new[]{manual});}
+    window.Scout.Options=o;window.Scout.RefreshProfile();window.Scout.Phase=L.Choose("Scout disabled","Scout отключён");
+    ScoutDecorations.Publish(new Dictionary<long,ScoutDecoration>());window.Scout.Invalidate();return;
+   }
    if(pending!=null){var raw=pending;pending=null;string incomingSession=Json.Str(raw,"session");var seq=Json.Number(raw,"sequence");bool stale=seq.HasValue&&incomingSession==rawSession&&seq<=rawSequence;if(!stale){if(incomingSession!=rawSession){rawSession=incomingSession;rawSequence=-1;}if(seq.HasValue)rawSequence=seq.Value;received=DateTime.UtcNow;var kind=Json.Str(raw,"kind");if(kind=="snapshot"){var localRaw=(Json.Get(raw,"players") as object[]??new object[0]).Select(Json.Obj).Where(p=>Json.Bool(p,"is_local")||Json.Flag(raw,"spectator")==false&&localAccount>0&&PlayerInsightEngine.AccountId(Json.Str(p,"steam_id"))==localAccount).ToArray();window.Scout.UserTeam=localRaw.Length==1?(int?)Json.Number(localRaw[0],"team"):null;
      var rows=(Json.Get(raw,"players") as object[]??new object[0]).Select(Json.Obj).Select(p=>new Player{SteamId=Json.Str(p,"steam_id"),Team=(int)(Json.Number(p,"team")??0),Hero=(int)(Json.Number(p,"hero_id")??0),Slot=(int)(Json.Number(p,"slot")??0),Name=Json.Str(p,"name"),Updated=received,Local=Json.Bool(p,"is_local"),Lane=MatchState.LaneNumber(p,"lane"),OriginalLane=MatchState.LaneNumber(p,"original_lane"),ConfirmedLane=MatchState.LaneNumber(p,"confirmed_lane")}).Where(p=>p.AccountId>0&&(p.Team==2||p.Team==3)).ToArray();
      string key=Json.Number(raw,"match_id")>0?Json.Str(raw,"match_id"):"pending:"+incomingSession;SetRoster(key,rows,Json.Str(raw,"phase"));if(LocalSnapshot.Ended(Json.Str(raw,"phase")))ended=true;

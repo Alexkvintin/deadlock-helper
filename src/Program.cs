@@ -109,7 +109,7 @@ namespace DeadlockOverlay {
             window.AttachArchive(archiveWorkspace);
             window.Scout.OpenSavedMatch=OpenHistoricalMatch;
             window.Scout.SearchPlayers=query=>{window.SelectPage(9);archiveWorkspace.SetQuery(query);};
-            window.Scout.OpenLastMatch=()=>{window.SelectPage(8);archiveWorkspace.OpenLast();};
+            window.Scout.OpenLastMatch=()=>{window.SelectPage(8);archiveWorkspace.OpenLast(PlayerInsightEngine.AccountId(localSteamId));};
             SetupAccount();
             window.Scout.CanOpenAntiHeal=(account,hero)=>hudAdvice.GetHistoricalAntiHeal(account,hero).Length>0;
             window.Scout.OpenAntiHeal=(account,hero)=>{if(hudAdvice.GetHistoricalAntiHeal(account,hero).Length>0)OpenCounterDetails(account,hero);};
@@ -157,20 +157,11 @@ namespace DeadlockOverlay {
             });
         }
         SummaryWindow savedSummaryWindow;
-        int savedMatchRequest;
         void ShowSavedSummary(MatchSummary summary){
             if(summaryWindow!=null&&!summaryWindow.IsDisposed&&lastSummary==summary){summaryWindow.Show();summaryWindow.Activate();return;}
             if(savedSummaryWindow!=null&&!savedSummaryWindow.IsDisposed)savedSummaryWindow.UpdateSummary(summary);
             else savedSummaryWindow=CreateSummary(summary);
             savedSummaryWindow.Show();savedSummaryWindow.Activate();
-        }
-        async void OpenSavedMatch(long match){
-            int request=++savedMatchRequest;
-            if(lastSummary!=null&&lastSummary.MatchId==match.ToString()){ShowSavedSummary(lastSummary);return;}
-            var summary=await Task.Run(()=>MatchSummary.LoadSaved(match));
-            if(request!=savedMatchRequest||closing||window.IsDisposed)return;
-            if(summary!=null)ShowSavedSummary(summary);
-            else MessageBox.Show(window,L.Choose("A full saved report is unavailable for this match.","Полная сохранённая сводка для этого матча недоступна."));
         }
         void OpenCounterDetails(){OpenCounterDetails(0,0);}
         void OpenCounterDetails(long account,int hero){if(counterWindow==null||counterWindow.IsDisposed)counterWindow=new CounterAdviceWindow(hudAdvice,settings,()=>SettingsManager.Save(settings));counterWindow.ShowCategory(account,hero);if(!counterWindow.Visible){if(window.Visible)counterWindow.Show(window);else counterWindow.Show();}counterWindow.Activate();}

@@ -10,13 +10,28 @@ namespace DeadlockOverlay {
   public Action OpenLastMatch;
   public long CurrentMatch;
   ScoutRow historical;
+  ScoutRow historicalFocus;
+  ScoutProfile historicalFocusSource;
   Action historicalBack;
   string historicalLabel;
   int profileHistoryLimit=20;
   long quickAccount;
   int rosterTop=110;
   public long HistoricalAccount{get{return Visible&&historical!=null?historical.Account:0;}}
-  ScoutRow ActiveProfile{get{return historical??Rows.FirstOrDefault(r=>r.Account==selected);}}
+  ScoutRow ActiveProfile{
+   get{
+    if(historical==null)return Rows.FirstOrDefault(r=>r.Account==selected);
+    if(historical.Hero>0||Service==null)return historical;
+    var p=Service.Get(historical.Account);
+    if(!p.Loaded)return historical;
+    if(!ReferenceEquals(p,historicalFocusSource)||historicalFocus==null||historicalFocus.Account!=historical.Account||historicalFocus.Name!=historical.Name){
+     int main=ScoutStatistics.MainHero(p);
+     historicalFocus=main<=0?historical:new ScoutRow{Account=historical.Account,Name=historical.Name,Hero=main};
+     historicalFocusSource=p;
+    }
+    return historicalFocus;
+   }
+  }
   public void OpenHistorical(long account,string name,int hero,Action back=null,string backLabel=null,int historyLimit=20){
    if(account<=0||account>uint.MaxValue)return;
    var previous=ActiveProfile;
