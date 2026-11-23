@@ -58,10 +58,12 @@
   }
   function panel(title, ...content) { return node("section","panel",node("h3","",title), ...content); }
   function cards(values, max = values.length) {
-    return node("div","grid",...values.slice(0,max).map(item => {
+    const grid = node("div","grid",...values.slice(0,max).map(item => {
       const metric = node("article","panel metric",node("span","small",item.label),node("strong","",item.formatted),node("small","","n=" + item.n));
       metric.dataset.key = item.key; return metric;
     }));
+    grid.dataset.count = Math.min(max,values.length);
+    return grid;
   }
   function identity() {
     const avatar = node("div","avatar-wrap",node("span","",state.name.slice(0,1).toUpperCase()));
@@ -174,8 +176,16 @@
   function playstyle() {
     if (!state.play) return empty();
     const summary = state.play;
-    const rows = summary.metrics.map(metric => node("div","row",node("span","",metric.Label),node("strong","",number(metric.Value)),
-      node("small","",metric.Unit+" · n="+metric.Count+(Number.isFinite(metric.Low)&&Number.isFinite(metric.High)?" · "+number(metric.Low)+"–"+number(metric.High):""))));
+    const rows = summary.metrics.map(metric => {
+      let range = null;
+      if (Number.isFinite(metric.Low) && Number.isFinite(metric.High) && metric.High > metric.Low) {
+        range = node("meter");range.min=metric.Low;range.max=metric.High;range.value=metric.Value;
+        range.setAttribute("aria-label",metric.Label+" · "+pick("observed range","наблюдаемый диапазон"));
+        range.title=number(metric.Low)+"–"+number(metric.High)+" "+metric.Unit;
+      }
+      return node("div","row",node("div","cut",node("span","",metric.Label),node("div","small",metric.Unit+" · n="+metric.Count)),
+        range,node("strong","",number(metric.Value)));
+    });
     return node("div","",panel(pick("How this player approaches a match","Как игрок проводит матч"),node("p","",summary.description),
       node("small","","n=" + summary.matches + " · " + mode(state.mode))),
       node("div","split",panel(pick("Measured performance","Показатели в выборке"),...rows),
@@ -269,11 +279,13 @@
       return node("div","spread",box,right);
     });
     update("identity",[state.language,state.generation,state.name,state.rank,state.avatar,state.assets,state.focusHero,state.heroArt,state.mainName,state.mainCount,state.mainTotal,state.mainWins,state.profileMetrics,state.tags,state.likelyParty,state.art],identity);
+    const tabFocused = regions.tabs.contains(document.activeElement);
     update("tabs",[state.language,state.tab],() => {
       const list = document.createDocumentFragment();
       for (const key of sections) {const item = button(pick(...captions[key]),() => scope({tab:key}));if (state.tab === key) item.setAttribute("aria-current","page");list.append(item);}
       return list;
     });
+    if (tabFocused && !regions.tabs.contains(document.activeElement)) regions.tabs.querySelector('[aria-current="page"]')?.focus();
     const scopeKey=[state.language,state.tab,state.hero,state.mode,state.limit,state.heroes];
     update("scope",scopeKey,() => node("div","spread",node("div","filters",
       picker(pick("Hero","Герой"),[[0,["heroes","matchups","laning"].includes(state.tab)?pick("Most played","Чаще всего"):pick("All heroes","Все герои")],

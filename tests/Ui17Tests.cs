@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using DeadlockOverlay;
+using Microsoft.Web.WebView2.WinForms;
 
 static class Ui17Tests {
  static int checks;
@@ -22,12 +23,52 @@ static class Ui17Tests {
   var result=new Dictionary<string,object>();
   for(int i=0;i<values.Length;i+=2)result.Add((string)values[i],values[i+1]);return result;
  }
+ sealed class OffscreenShell:Panel {
+  readonly SceneBackdrop scene=new SceneBackdrop();
+  readonly Settings settings;
+  public OffscreenShell(Settings settings){this.settings=settings;}
+  protected override void OnPaintBackground(PaintEventArgs e){scene.Paint(e.Graphics,ClientRectangle,settings,"background");}
+  protected override void Dispose(bool disposing){if(disposing)scene.Dispose();base.Dispose(disposing);}
+ }
  static void Capture(Control control,string path){
   control.CreateControl();control.PerformLayout();
   using(var bitmap=new Bitmap(control.Width,control.Height)){
    control.DrawToBitmap(bitmap,new Rectangle(Point.Empty,bitmap.Size));bitmap.Save(path);
    int distinct=Enumerable.Range(0,160).Select(i=>bitmap.GetPixel((i*71)%bitmap.Width,(i*13)%bitmap.Height).ToArgb()).Distinct().Count();
    Check(distinct>4,"visible offscreen surface "+Path.GetFileName(path));
+  }
+ }
+ static void PumpUntil(Func<bool> finished,int milliseconds){
+  var time=System.Diagnostics.Stopwatch.StartNew();
+  while(!finished()&&time.ElapsedMilliseconds<milliseconds){Application.DoEvents();Thread.Sleep(10);}
+  if(!finished())throw new TimeoutException("The hidden WebView2 did not finish within the test limit.");
+ }
+ static void Embedded(ScoutView scout,object payload){
+  var type=typeof(ScoutView).Assembly.GetType("DeadlockOverlay.ProfileWebPane");
+  using(var hidden=new Form())
+  using(var pane=(IDisposable)Activator.CreateInstance(type,scout)){
+   hidden.Controls.Add(scout);var keepOffscreen=hidden.Handle;var child=scout.Handle;
+   try{
+    Call(pane,"Queue");
+    PumpUntil(()=>Get<bool>(pane,"ready")||Get<bool>(pane,"failed"),12000);
+    var view=Get<WebView2>(pane,"view");
+    Check(Get<bool>(pane,"ready")&&view.CoreWebView2.Source=="https://profile.deadlock-helper.invalid/index.html"&&
+     !view.Visible&&!hidden.Visible,"actual embedded profile loaded with its owner hidden");
+    view.CoreWebView2.PostWebMessageAsJson(ArchiveTransport.Serializer().Serialize(payload));
+    Task<string> name=null;
+    PumpUntil(()=>{
+     if(name==null){name=view.CoreWebView2.ExecuteScriptAsync("document.getElementById('player-name')?.textContent ?? null");return false;}
+     if(!name.IsCompleted)return false;
+     if(name.GetAwaiter().GetResult()=="\"Ranked Profile\"")return true;
+     name=null;return false;
+    },4000);
+    Check(!view.Visible&&hidden.Visible==false,"production bridge renders real payload without a visible window");
+    bool attempted=false,requested=false;
+    view.CoreWebView2.NavigationStarting+=(s,e)=>{if(e.Uri=="about:blank"){attempted=true;requested=!e.Cancel;}};
+    view.CoreWebView2.Navigate("about:blank");
+    PumpUntil(()=>attempted,3000);
+    Check(!requested,"unapproved navigation rejected by the actual WebView2 host");
+   }finally{hidden.Controls.Remove(scout);}
   }
  }
  static void Menus(string output){
@@ -135,15 +176,20 @@ static class Ui17Tests {
   using(var service=new ScoutService(Path.Combine(output,"isolated","scout")))
   using(var shell=new SettingsWindow(state,()=>{},_=>{}))
   using(var scout=shell.Scout)
+  using(var surface=new OffscreenShell(state){Size=new Size(1320,884)})
   using(var review=new ReviewDashboard(source.Summary){Width=1160}){
    shell.Size=new Size(1320,884);shell.SetStatus("Match #134924960 · saved data");
    scout.Parent.Controls.Remove(scout);scout.Dock=DockStyle.None;scout.Visible=true;
-   scout.Options=state.Scout;scout.Service=service;
+   var children=shell.Controls.Cast<Control>().ToArray();
+   surface.SuspendLayout();
+   foreach(var child in children){shell.Controls.Remove(child);surface.Controls.Add(child);}
+   surface.ResumeLayout(true);
+   scout.Options=state.Scout;scout.Service=service;scout.OpenSavedMatch=_=>{};
    scout.Rows=source.Summary.Players.Select(p=>new ScoutRow{Account=p.AccountId,Name=p.Name,Hero=p.Hero,Team=p.Team,Slot=p.Slot}).ToArray();
-   scout.Phase="Saved Ranked match #134924960";scout.Size=new Size(1140,812);
+   scout.Phase="Saved Ranked match #134924960";scout.Size=new Size(1140,930);
    var profiles=Get<Dictionary<long,ScoutProfile>>(service,"profiles");
    profiles[account]=new ScoutProfile{Account=account,Fetched=DateTime.UtcNow,Loaded=true,Badge=51,History=history};
-   Capture(shell,Path.Combine(output,"main.png"));
+   Capture(surface,Path.Combine(output,"main.png"));
    Capture(scout,Path.Combine(output,"scout.png"));
    Capture(review,Path.Combine(output,"match-review.png"));
    scout.OpenHistorical(account,"Ranked Profile",76,historyLimit:30);
@@ -165,9 +211,12 @@ static class Ui17Tests {
      Set(result,"Data",global);Set(result,"At",DateTime.UtcNow);
      var rows=(System.Collections.IDictionary)Get<object>(scout,"globalResults");rows[4]=result;
     }
+    var wait=System.Diagnostics.Stopwatch.StartNew();
+    while(detail.IsLoading(account)&&wait.ElapsedMilliseconds<1200)Thread.Sleep(15);
     states[tab]=Call(scout,"WebSnapshot");
    }
    File.WriteAllText(Path.Combine(output,"profile-states.json"),ArchiveTransport.Serializer().Serialize(states));
+   Embedded(scout,states["overview"]);
    using(var archive=new ArchiveWorkspace(new MatchArchive(output),new PlayerSearchService(),null,()=>false,null,null)){
     archive.Size=new Size(1120,760);archive.Dock=DockStyle.None;archive.Select(9);
     Set(archive,"candidates",new[]{new SteamPerson{Account=account,Name="Ranked Profile",TeamBadge=51}});
@@ -177,7 +226,7 @@ static class Ui17Tests {
     archive.Select(8);Capture(archive,Path.Combine(output,"match-history.png"));
     archive.Select(10);Capture(archive,Path.Combine(output,"my-profile.png"));
    }
-   shell.SelectPage(3);Capture(shell,Path.Combine(output,"settings.png"));
+   shell.SelectPage(3);Capture(surface,Path.Combine(output,"settings.png"));
   }
   var media=Path.Combine(output,"media");Directory.CreateDirectory(media);
   foreach(string asset in Directory.GetFiles(Path.Combine(input,"visual"),"*.png"))File.Copy(asset,Path.Combine(media,Path.GetFileName(asset)),true);
@@ -190,7 +239,10 @@ static class Ui17Tests {
   Directory.CreateDirectory(output);
   typeof(SettingsManager).GetField("Folder").SetValue(null,Path.Combine(output,"isolated"));
   AssetLibrary.Import(Path.Combine(input,"visual"));
-  var metadata=Read(args[2]);long account=909224572;
+  var metadata=Read(args[2]);
+  var info=Json.Obj(Json.Get(Json.Obj(metadata),"match_info"));
+  long account=((object[])Json.Get(info,"players")).Select(Json.Obj)
+   .Where(p=>Json.Number(p,"hero_id")==76).Select(p=>Json.Number(p,"account_id").Value).Single();
   var history=((object[])Read(Path.Combine(input,"graves-history.json"))).Select(ScoutMatch.Parse).ToArray();
   var details=new Dictionary<long,ScoutMatchDetail>{{134924960,ScoutMatchDetail.Parse(metadata,134924960,account)}};
   foreach(var id in new[]{134319322L,133693392L})details[id]=ScoutMatchDetail.Parse(Read(Path.Combine(input,id+".json")),id,account);

@@ -10,7 +10,7 @@ namespace DeadlockOverlay {
  public sealed partial class ScoutView {
   const string ProfileOverview="overview";
   string analyticsTab=ProfileOverview;
-  int analyticsHero,analyticsMode,analyticsLimit=30,longestTrend=30;
+  int analyticsHero,analyticsMode,analyticsLimit=30;
   long analyticsMatch;
   readonly Dictionary<int,GlobalResult> globalResults=new Dictionary<int,GlobalResult>();
   readonly CancellationTokenSource globalLifetime=new CancellationTokenSource();
@@ -22,7 +22,7 @@ namespace DeadlockOverlay {
   }
   void ResetAnalytics(){
    profileGeneration++;
-   analyticsTab=ProfileOverview;analyticsHero=0;analyticsMode=0;analyticsLimit=30;analyticsMatch=0;longestTrend=30;
+   analyticsTab=ProfileOverview;analyticsHero=0;analyticsMode=0;analyticsLimit=30;analyticsMatch=0;
    HideLocalProfile();
   }
   int FocusHero(RowData data,ScoutRow row){return analyticsHero>0?analyticsHero:data.Main>0?data.Main:row.Hero;}

@@ -55,21 +55,29 @@ namespace DeadlockOverlay {
     core.NewWindowRequested+=(s,e)=>e.Handled=true;
     core.PermissionRequested+=(s,e)=>e.State=CoreWebView2PermissionState.Deny;
     core.DownloadStarting+=(s,e)=>{e.Cancel=true;e.Handled=true;};
-    core.ProcessFailed+=(s,e)=>Fallback("The embedded browser stopped");
+    core.ProcessFailed+=(s,e)=>{
+     if(e.ProcessFailedKind==CoreWebView2ProcessFailedKind.BrowserProcessExited||
+      e.ProcessFailedKind==CoreWebView2ProcessFailedKind.RenderProcessExited)Fallback("The embedded browser stopped");
+    };
     core.NavigationCompleted+=(s,e)=>{if(!e.IsSuccess&&!ready)Fallback("The local profile did not load");};
-    core.SetVirtualHostNameToFolderMapping("profile.deadlock-helper.invalid",files,CoreWebView2HostResourceAccessKind.Deny);
-    core.AddWebResourceRequestedFilter(Origin+"media/*",CoreWebView2WebResourceContext.Image,CoreWebView2WebResourceRequestSourceKinds.Document);
+    core.AddWebResourceRequestedFilter(Origin+"*",CoreWebView2WebResourceContext.All,CoreWebView2WebResourceRequestSourceKinds.Document);
     core.WebResourceRequested+=(s,e)=>{
-     Uri uri;string path=null;
-     if(Uri.TryCreate(e.Request.Uri,UriKind.Absolute,out uri)&&uri.Scheme=="https"&&uri.Host=="profile.deadlock-helper.invalid"){
+     Uri uri;string path=null,mime="application/octet-stream";
+     if(Uri.TryCreate(e.Request.Uri,UriKind.Absolute,out uri)&&uri.Scheme=="https"&&uri.Host=="profile.deadlock-helper.invalid"&&
+      uri.IsDefaultPort&&uri.UserInfo.Length==0&&e.Request.Method=="GET"){
       var match=Regex.Match(uri.AbsolutePath,@"^/media/(avatar|city|art|[0-9]{1,4})\.png$");
-      if(match.Success)path=owner.WebImage(match.Groups[1].Value);
+      if(match.Success){path=owner.WebImage(match.Groups[1].Value);mime="image/png";}
+      else switch(uri.AbsolutePath){
+       case "/index.html":path=Path.Combine(files,"index.html");mime="text/html; charset=utf-8";break;
+       case "/profile.css":path=Path.Combine(files,"profile.css");mime="text/css; charset=utf-8";break;
+       case "/charts.js":case "/profile.js":path=Path.Combine(files,uri.AbsolutePath.Substring(1));mime="text/javascript; charset=utf-8";break;
+      }
      }
      Stream content=null;
      try{if(path!=null&&File.Exists(path)&&new FileInfo(path).Length<=16*1024*1024)content=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite);}
      catch(IOException){}catch(UnauthorizedAccessException){}
      e.Response=environment.CreateWebResourceResponse(content,content==null?404:200,content==null?"Not Found":"OK",
-      "Content-Type: image/png\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store");
+      "Content-Type: "+mime+"\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store");
     };
     core.WebMessageReceived+=(s,e)=>{
      if(!string.Equals(e.Source,Page,StringComparison.Ordinal)||e.WebMessageAsJson.Length>4096)return;

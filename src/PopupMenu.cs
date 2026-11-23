@@ -7,18 +7,22 @@ namespace DeadlockOverlay {
  // WinForms click/close stack has unwound, including commands that open a modal.
  public sealed class PopupMenu:IDisposable {
   readonly Control owner;
-  readonly ContextMenuStrip menu=new ContextMenuStrip{BackColor=Theme.Card,ForeColor=Theme.Ink};
+  readonly ContextMenuStrip menu=new ContextMenuStrip{BackColor=Theme.Card,ForeColor=Theme.Ink,ShowImageMargin=false};
   bool disposed;
-  public PopupMenu(Control owner){this.owner=owner;}
+  public PopupMenu(Control owner){
+   this.owner=owner;menu.Renderer=new MenuRenderer();
+  }
   public int Count{get{return menu.Items.Count;}}
   public void Reset(){
    if(disposed)return;
    if(menu.Visible)menu.Close();
    while(menu.Items.Count>0){var item=menu.Items[0];menu.Items.RemoveAt(0);item.Dispose();}
+   menu.ShowCheckMargin=false;
   }
   public ToolStripMenuItem Add(string label,Action action=null,bool selected=false){
    if(disposed)throw new ObjectDisposedException("PopupMenu");
    var item=new ToolStripMenuItem(label){Enabled=action!=null,Checked=selected};
+   if(selected)menu.ShowCheckMargin=true;
    if(action!=null)item.Click+=(s,e)=>Post(action);
    menu.Items.Add(item);return item;
   }
@@ -30,5 +34,18 @@ namespace DeadlockOverlay {
   public void Show(Control anchor,Point location){if(!disposed&&!anchor.IsDisposed&&anchor.Visible&&menu.Items.Count>0)menu.Show(anchor,location);}
   public void Close(){if(!disposed&&menu.Visible)menu.Close();}
   public void Dispose(){if(disposed)return;disposed=true;menu.Dispose();}
+  sealed class MenuRenderer:ToolStripProfessionalRenderer {
+   public MenuRenderer():base(new MenuColors()){RoundedEdges=false;}
+   protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e){e.TextColor=e.Item.Enabled?Theme.Ink:Theme.Muted;base.OnRenderItemText(e);}
+  }
+  sealed class MenuColors:ProfessionalColorTable {
+   public override Color ToolStripDropDownBackground{get{return Theme.Card;}}
+   public override Color MenuBorder{get{return Design.Line;}}
+   public override Color MenuItemBorder{get{return Theme.SurfaceRaised;}}
+   public override Color MenuItemSelected{get{return Theme.SurfaceRaised;}}
+   public override Color ImageMarginGradientBegin{get{return Theme.Card;}}
+   public override Color ImageMarginGradientMiddle{get{return Theme.Card;}}
+   public override Color ImageMarginGradientEnd{get{return Theme.Card;}}
+  }
  }
 }

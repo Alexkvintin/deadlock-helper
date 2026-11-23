@@ -22,3 +22,7 @@ The portable package includes original application branding, demonstration scree
 ## Steam sign-in button
 
 `assets/brand/steam-signin.png` is the unmodified Steam sign-in artwork supplied by Valve for Steam OpenID relying parties. The artwork is used on the actual sign-in action when HTTPS authentication is configured. Steam and the Steam logo belong to Valve. [Steam Web API and brand guidance](https://steamcommunity.com/dev)
+
+## Microsoft Edge WebView2
+
+Builds with the optional player profile renderer use the Microsoft Edge WebView2 SDK and the Windows Evergreen runtime. The SDK's Microsoft license and notices accompany the binaries as `WebView2-LICENSE.txt` and `WebView2-NOTICE.txt`. [WebView2 distribution guidance](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution)

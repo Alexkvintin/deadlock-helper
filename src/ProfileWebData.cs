@@ -44,9 +44,8 @@ namespace DeadlockOverlay {
    var row=ActiveProfile;var data=Data(row);int hero=FocusHero(data,row);
    var profile=VisualSettings??new Settings();
    var sample=AnalyticsSample(data,row);var profileSample=HeroAnalytics.Sample(data.History);
-   var main=HeroAnalytics.Sample(data.History,data.Main);
+   var main=profileSample.Where(m=>m.Hero==data.Main).ToArray();
    var modeHistory=HeroAnalytics.Sample(data.History,0,analyticsMode,500);
-   var recent=sample.Take(Math.Min(longestTrend,analyticsLimit)).ToArray();
    PartyInfo party;Parties.TryGetValue(row.Account,out party);
    var memo=Memory==null?null:Memory.Note(row.Account);
    var selectedMatch=data.History.FirstOrDefault(m=>m.Id==analyticsMatch);
@@ -59,13 +58,13 @@ namespace DeadlockOverlay {
    var play=analyticsTab=="playstyle"||analyticsTab==ProfileOverview?
     PlayerPlaystyle.Measure(data.History,analyticsTab==ProfileOverview?hero:analyticsHero,analyticsMode,Detail):null;
    return new{
-    generation=profileGeneration,language=L.Language,tab=analyticsTab,hero=analyticsHero,focusHero=hero,mode=analyticsMode,limit=analyticsLimit,trendLimit=longestTrend,
+    generation=profileGeneration,language=L.Language,tab=analyticsTab,hero=analyticsHero,focusHero=hero,mode=analyticsMode,limit=analyticsLimit,
     art=profile.VisualBackground,darkness=profile.VisualDarkness,blur=profile.VisualBlur,motion=profile.VisualMotion,
     opacity=profile.VisualOpacity,scale=profile.VisualScale,scene=profile.VisualScene,
     assets=AssetLibrary.Revision,avatar=details!=null&&File.Exists(details.Avatar(row.Account)), heroArt=ArtPath(data.Main)!=null,
     name=string.IsNullOrWhiteSpace(row.Name)?"Account "+row.Account:row.Name,rank=Rank(data.Profile.Badge),
     liveHero=row.Hero,mainHero=data.Main,mainName=LocalSnapshot.HeroName(data.Main),
-    mainWins=ScoutProfileData.Rate(main),mainCount=profileSample.Count(m=>m.Hero==data.Main),mainTotal=profileSample.Length,
+    mainWins=ScoutProfileData.Rate(main),mainCount=main.Length,mainTotal=profileSample.Length,
     tags=data.Tags.Select(t=>new{key=t.Key,label=t.Label,reason=t.Reason}).ToArray(),
     likelyParty=historical==null&&party!=null&&Options!=null&&ScoutDecorations.VisibleParty(party,Options)?party.Reason:null,
     note=memo!=null,notesAvailable=Memory!=null,canReview=OpenSavedMatch!=null,
@@ -81,7 +80,7 @@ namespace DeadlockOverlay {
     form=HeroAnalytics.RecentForm(sample,Detail).Select(WebMetrics).ToArray(),
     matches=sample.Select(WebMatch).ToArray(), selectedMatch=selectedMatch==null?null:WebMatch(selectedMatch),
     selectedMetrics=selectedMatch==null?null:WebMetrics(ProfileMetrics(new[]{selectedMatch})),
-    trend=analyticsTab=="heroes"?recent.Reverse().Select(m=>{
+    trend=analyticsTab=="heroes"?sample.Reverse().Select(m=>{
      var d=Detail(m.Id);
      return new{date=ScoutProfileData.Date(m.Start),result=m.Won, kda=ScoutProfileData.Ratio(m),souls=m.Souls,
       damage=d!=null&&d.Available?d.Damage:null,objectives=d!=null&&d.Available?d.Objectives:null,healing=d!=null&&d.Available?d.Healing:null,deaths=m.Deaths};

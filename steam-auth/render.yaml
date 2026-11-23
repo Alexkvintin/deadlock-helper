@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: deadlock-helper-steam-auth
+    runtime: docker
+    plan: free
+    dockerfilePath: ./steam-auth/Dockerfile
+    dockerContext: ./steam-auth
+    healthCheckPath: /health
+    envVars:
+      - key: DEADLOCK_STEAM_AUTH_ORIGIN
+        sync: false
+      - key: DEADLOCK_STEAM_AUTH_DATABASE
+        value: /tmp/deadlock-steam-auth.sqlite3

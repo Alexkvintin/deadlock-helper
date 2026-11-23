@@ -1,4 +1,4 @@
-param([switch]$UseBuiltReader, [string]$ReaderDirectory = 'dist', [string]$ReleaseDirectory = 'releases')
+param([switch]$UseBuiltReader, [string]$ReaderDirectory = 'dist', [string]$ReleaseDirectory = 'releases', [string]$WebView2Sdk)
 
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
@@ -13,7 +13,7 @@ if (!(Test-Path -LiteralPath $reader -PathType Leaf) -or !(Test-Path -LiteralPat
 }
 
 $stage = Join-Path $PWD ('artifacts\portable-'+[Guid]::NewGuid().ToString('N'))
-& .\build.ps1 -OutputDirectory $stage -ReleaseAssetsOnly
+& .\build.ps1 -OutputDirectory $stage -ReleaseAssetsOnly -WebView2Sdk $WebView2Sdk
 Copy-Item -LiteralPath $reader,$notices -Destination $stage -Recurse
 Copy-Item docs\images (Join-Path $stage 'docs') -Recurse
 

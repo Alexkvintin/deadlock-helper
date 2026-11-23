@@ -71,7 +71,7 @@ namespace DeadlockOverlay {
 
    int top=rosterTop=Rows.Length==0?110:DrawMatchOverview(g);
    if(Rows.Length==0){ScrollRange(0,H);TextAt(g,T("Waiting for roster…\nValid player IDs are needed. No rank or party is guessed.","Ожидание состава…\nНужны ID участников. Ранги и пати не подставляются."),15,Theme.Muted,new RectangleF(16,top,W-32,110));return;}
-   var layout=ScoutLayout.Create(W);ScrollRange(layout.Extent,H-top);var saved=g.Save();g.SetClip(new RectangleF(0,top,W,Math.Max(1,H-top)));g.TranslateTransform(0,top-offset);
+   var layout=ScoutLayout.Create(W,VisualSettings!=null&&VisualSettings.VisualCompact);ScrollRange(layout.Extent,H-top);var saved=g.Save();g.SetClip(new RectangleF(0,top,W,Math.Max(1,H-top)));g.TranslateTransform(0,top-offset);
    for(int t=0;t<2;t++){int team=t==0?3:2;var roster=Rows.Where(r=>r.Team==team&&MatchesSearch(r)).OrderBy(r=>r.Slot).Take(6).ToArray();var header=layout.Headers[t];Color accent=team==3?Color.FromArgb(104,191,245):Theme.Gold;int known=roster.Count(r=>Service.Get(r.Account).Badge>0);
     Theme.Fill(g,Color.FromArgb(43,accent),header,6);
     TextAt(g,(team==3?"ARCHMOTHER":"HIDDEN KING"),14,accent,new RectangleF(header.X+9,header.Y+5,header.Width-110,20));
@@ -98,14 +98,14 @@ namespace DeadlockOverlay {
    TextAt(g,LocalSnapshot.HeroName(row.Hero),13,Theme.Muted,new RectangleF(x+62,y+32,Math.Max(1,w-72-rankWidth),19));
    TextAt(g,Rank(p.Badge),13,accent,new RectangleF(x+w-rankWidth-10,y+37,rankWidth,19));
    if(!string.IsNullOrEmpty(row.Name))tips.Add(new KeyValuePair<RectangleF,string>(new RectangleF(x+62,y+9+rosterTop-offset,Math.Max(10,w-116),22),row.Name));
-   DrawRowMemory(g,row,x,y,w);
+   DrawRowMemory(g,row,x,y,w,box.Height);
    if(!p.Loaded){TextAt(g,!Options.Network?T("Offline","Офлайн"):p.Error.Length>0?T("Source unavailable","Источник недоступен"):T("Loading…","Загрузка…"),13,Theme.Muted,new RectangleF(x+12,y+61,w-24,24));return;}
    var recent=data.Recent;TextAt(g,"WR "+data.WinRate,13,Theme.Ink,new RectangleF(x+12,y+57,w*.48f-12,20));
-   int tagX=x+12;var ordered=data.Tags.Where(t=>t.Key=="main"?Options.HighlightMain:t.Key=="new"?Options.HighlightNew:Options.HighlightTags).ToArray();foreach(var tag in ordered.Take(5)){var rect=new RectangleF(tagX,y+88,18,18);ScoutGlyphs.Draw(g,tag.Key,rect,tag.Key=="leaver"?Theme.Loss:Theme.Gold);tips.Add(new KeyValuePair<RectangleF,string>(new RectangleF(rect.X,rect.Y+rosterTop-offset,rect.Width,rect.Height),ScoutProfileData.Tip(tag.Key)));tagX+=23;}
+   int tagX=x+12;var ordered=data.Tags.Where(t=>t.Key=="main"?Options.HighlightMain:t.Key=="new"?Options.HighlightNew:Options.HighlightTags).ToArray();foreach(var tag in ordered.Take(5)){var rect=new RectangleF(tagX,y+box.Height-28,18,18);ScoutGlyphs.Draw(g,tag.Key,rect,tag.Key=="leaver"?Theme.Loss:Theme.Gold);tips.Add(new KeyValuePair<RectangleF,string>(new RectangleF(rect.X,rect.Y+rosterTop-offset,rect.Width,rect.Height),ScoutProfileData.Tip(tag.Key)));tagX+=23;}
    string main=data.Main==0?"—":LocalSnapshot.HeroName(data.Main);bool stale=(DateTime.UtcNow-p.Fetched).TotalMinutes>=30;
    TextAt(g,T("Most played ","Чаще всего ")+main,12,stale?Theme.Gold:Theme.Muted,new RectangleF(x+w*.48f,y+57,w*.52f-12,20));
    if(w>=230){
-    var experience=new RectangleF(x+w-199,y+78,126,17);
+    var experience=new RectangleF(x+w-199,y+Math.Min(78,box.Height-40),126,17);
     TextAt(g,T("Hero ","Герой ")+data.OnHero+"/"+recent.Length,11,Theme.Muted,experience);
     if(data.HeroRate.Length>0){experience.Y+=rosterTop-offset;tips.Add(new KeyValuePair<RectangleF,string>(experience,T("Current hero WR ","Винрейт на герое ")+data.HeroRate));}
    }

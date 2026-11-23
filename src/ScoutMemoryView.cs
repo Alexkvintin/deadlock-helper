@@ -40,6 +40,8 @@ namespace DeadlockOverlay {
    var priorFilter=advancedFilter;
    int oldOffset=offset,oldTeams=teamOffset,tab=profileTab,filter=historyFilter,oldMatchesOffset=matchesOffset,oldStyleMode=styleMode,oldChart=chartMetric;
    long chosenMatch=matchSelected;
+   int priorHero=analyticsHero,priorMode=analyticsMode,priorScope=analyticsLimit;
+   string priorTab=analyticsTab;long priorAnalyticsMatch=analyticsMatch;
    bool oldCurrentHero=currentHeroOnly,oldSources=showSources,oldStyleAll=styleAll;
    historical=new ScoutRow{Account=account,Name=string.IsNullOrWhiteSpace(name)?"Account "+account:name,Hero=hero};
    historicalLabel=backLabel;profileHistoryLimit=historyLimit;
@@ -50,6 +52,8 @@ namespace DeadlockOverlay {
      offset=oldOffset;teamOffset=oldTeams;profileTab=tab;historyFilter=filter;advancedFilter=priorFilter;
      matchSelected=chosenMatch;matchesOffset=oldMatchesOffset;currentHeroOnly=oldCurrentHero;showSources=oldSources;
      styleMode=oldStyleMode;styleAll=oldStyleAll;chartMetric=oldChart;
+     analyticsHero=priorHero;analyticsMode=priorMode;analyticsLimit=priorScope;analyticsTab=priorTab;analyticsMatch=priorAnalyticsMatch;
+     RefreshProfile();ProfileSelectionChanged();
     }
     back();
    });
@@ -113,16 +117,16 @@ namespace DeadlockOverlay {
    if(Memory!=null)HeaderButton(g,T("Personal note","Личная заметка"),new RectangleF(184,y+135,144,25),()=>EditNote(row));
    return y+177;
   }
-  void DrawRowMemory(Graphics g,ScoutRow row,int x,int y,int width){
+  void DrawRowMemory(Graphics g,ScoutRow row,int x,int y,int width,int height){
    if(Memory==null||!Options.HighlightNotes)return;
    var note=Memory.Note(row.Account);int count=Memory.Count(row.Account,CurrentMatch);
    if(note==null&&count==0)return;
-   var spot=new RectangleF(x+width-102,y+97,92,17);
+   var spot=new RectangleF(x+width-102,y+height-21,92,17);
    string label=(note!=null?T("Note","Заметка"):"")+(count>0?(note!=null?" · ":"")+"×"+count:"");
    TextAt(g,label,11,Theme.Gold,spot);
    var tags=note==null?new PersonalTag[0]:note.Tags;
    for(int i=0;i<Math.Min(3,tags.Length);i++)using(var brush=new SolidBrush(Color.FromArgb(unchecked((int)0xff000000)|tags[i].Color)))
-    g.FillEllipse(brush,x+width-37+i*8,y+102,5,5);
+    g.FillEllipse(brush,x+width-37+i*8,y+height-16,5,5);
    spot.Y+=rosterTop-offset;
    tips.Add(new System.Collections.Generic.KeyValuePair<RectangleF,string>(spot,
     T("Previous encounters: ","Предыдущих встреч: ")+count+(tags.Length>0?"\n"+string.Join(", ",tags.Select(t=>t.Name)):"")));

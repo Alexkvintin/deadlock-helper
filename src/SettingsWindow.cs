@@ -21,9 +21,8 @@ namespace DeadlockOverlay {
         readonly Settings settings;
         readonly Action changed;
         readonly Action<bool> demo;
-        readonly Label status=new Label();
         CheckBox layoutCheck;
-        CheckBox nativeProfileCheck;
+        CheckBox nativeProfileCheck,compactCards;
 #if TEST_FIXTURES
         CheckBox demoCheck;
 #endif
@@ -38,6 +37,7 @@ namespace DeadlockOverlay {
         int settingCategory=7;
         OverlayPreview preview;readonly System.Collections.Generic.Dictionary<int,CheckBox> partChecks=new System.Collections.Generic.Dictionary<int,CheckBox>();
         readonly SceneBackdrop scene=new SceneBackdrop();
+        readonly ShellScenePreview scenePreview;
         readonly Label liveStatus=new Label{AutoEllipsis=true,ForeColor=Theme.Green,BackColor=Color.Transparent};
         readonly TextBox quickSearch=new TextBox{MaxLength=160,BorderStyle=BorderStyle.FixedSingle,BackColor=Theme.Card,ForeColor=Theme.Ink};
         string[] PageNames{get{return new[]{L.Choose("General","Общие"),L.Choose("Overlay","Оверлей"),L.Choose("Statistics","Статистика"),L.Choose("Appearance","Внешний вид"),L.Choose("Hotkeys","Горячие клавиши"),L.Choose("About","О программе"),"Scout",L.Choose("Settings","Настройки"),L.Choose("Match History","История матчей"),L.Choose("Player Search","Поиск игроков"),L.Choose("My Profile","Мой профиль"),L.Choose("Player tags","Метки игроков"),L.Choose("Party detection","Определение пати"),L.Choose("Privacy & data","Данные и приватность"),L.Choose("Performance","Производительность")};}}
@@ -56,9 +56,19 @@ namespace DeadlockOverlay {
             foreach(Control c in navigation.Controls){int target=(int)c.Tag;c.Text=PageNames[target];c.BackColor=target==index||target==7&&config?Theme.SurfaceRaised:Theme.Background;c.ForeColor=target==index||target==7&&config?Theme.Gold:Theme.Muted;}
             foreach(Control c in categories.Controls){int target=(int)c.Tag;c.Text=target==7?"Scout":PageNames[target];c.BackColor=target==index?Theme.SurfaceRaised:Theme.Card;c.ForeColor=target==index?Theme.Gold:Theme.Ink;}
             if(preview!=null){preview.Visible=index==1;preview.Width=Math.Max(300,Math.Min(700,ClientSize.Width/2));preview.Invalidate();}
-            ResumeLayout(true);FitNavigation();
+            FitScenePreview();ResumeLayout(true);FitNavigation();
         }
-        public void AttachArchive(ArchiveWorkspace archive){Archive=archive;archive.VisualSettings=settings;pages[8].Controls.Add(archive);archive.BringToFront();}
+        void FitScenePreview(){
+            if(scenePreview==null)return;
+            scenePreview.ShowSample=selectedPage==3;
+            scenePreview.Width=Math.Max(240,Math.Min(400,ClientSize.Width/3));
+            scenePreview.Visible=(selectedPage==0||selectedPage==3)&&ClientSize.Width>=940*DeviceDpi/96;
+            scenePreview.Invalidate();
+        }
+        public void AttachArchive(ArchiveWorkspace archive){
+            Archive=archive;archive.VisualSettings=settings;archive.CardDensityChanged+=compact=>compactCards.Checked=compact;
+            pages[8].Controls.Add(archive);archive.BringToFront();
+        }
         public void SetSteamCaption(string caption,Image image){var old=steamButton.Image;steamButton.Image=image;steamButton.Text=caption;steamButton.ImageAlign=caption.Length==0?ContentAlignment.MiddleCenter:ContentAlignment.MiddleLeft;steamButton.AccessibleName=caption.Length==0?L.Choose("Sign in through Steam","Войти через Steam"):caption;if(old!=null)old.Dispose();}
         public PopupMenu SteamCommands(){accountPopup.Reset();return accountPopup;}
         public void ShowSteamMenu(){accountPopup.Show(steamButton,new Point(0,steamButton.Height));}
@@ -75,7 +85,7 @@ namespace DeadlockOverlay {
         }
 
         public SettingsWindow(Settings settings,Action changed,Action<bool> demo) {
-            this.settings=settings; this.changed=changed; this.demo=demo;accountPopup=new PopupMenu(this);
+            this.settings=settings; this.changed=changed; this.demo=demo;accountPopup=new PopupMenu(this);scenePreview=new ShellScenePreview(settings);
             Scout.VisualSettings=settings;Scout.browserProfileDisable=()=>{if(nativeProfileCheck!=null)nativeProfileCheck.Checked=true;};
             L.Language=settings.Language;
             Text="Deadlock Helper by kvintin · v"+Application.ProductVersion; Size=new Size(1320,880); MinimumSize=new Size(860,560); Icon=Design.AppIcon; StartPosition=FormStartPosition.CenterScreen;
@@ -84,8 +94,10 @@ namespace DeadlockOverlay {
             pageHost.Dock=DockStyle.Fill;pageHost.BackColor=Color.FromArgb(16,24,29);
             for(int i=0;i<pages.Length;i++){pages[i]=new SettingsPage{Dock=DockStyle.Fill,Visible=false,VisualSettings=settings};pageHost.Controls.Add(pages[i]);}
             header.Dock=DockStyle.Top;header.Height=86;header.BackColor=Color.Transparent;
-            var title=new Label{Text="Deadlock Helper",Font=new Font("Palatino Linotype",24,FontStyle.Regular),ForeColor=Theme.Gold,AutoSize=true,Location=new Point(26,12),BackColor=Color.Transparent};header.Controls.Add(title);
-            liveStatus.SetBounds(29,54,282,22);header.Controls.Add(liveStatus);
+            var title=new Label{Text="Deadlock Helper",Font=new Font("Palatino Linotype",24,FontStyle.Regular),ForeColor=Theme.Gold,AutoSize=true,Location=new Point(71,12),BackColor=Color.Transparent};header.Controls.Add(title);
+            var emblem=new PictureBox{Image=Icon.ToBitmap(),BackColor=Color.Transparent,SizeMode=PictureBoxSizeMode.Zoom,Size=new Size(42,42),Location=new Point(20,21)};
+            emblem.Disposed+=(s,e)=>emblem.Image.Dispose();header.Controls.Add(emblem);
+            liveStatus.SetBounds(74,54,282,22);header.Controls.Add(liveStatus);
             steamButton.Anchor=AnchorStyles.Right|AnchorStyles.Top;steamButton.Location=new Point(Math.Max(0,header.Width-224),22);steamButton.Text="Steam ▾";steamButton.Click+=(s,e)=>{if(SteamMenu!=null)SteamMenu();};header.Controls.Add(steamButton);header.Resize+=(s,e)=>steamButton.Left=Math.Max(0,header.ClientSize.Width-steamButton.Width-20);Theme.Skin(steamButton);
             localAccountButton.Location=new Point(steamButton.Left,steamButton.Bottom+1);
             steamButton.LocationChanged+=(s,e)=>localAccountButton.Location=new Point(steamButton.Left,steamButton.Bottom+1);
@@ -108,9 +120,8 @@ namespace DeadlockOverlay {
             foreach(int target in new[]{3,7,11,12,13,14}){var b=new Button{Tag=target,AutoSize=true,Height=35,UseMnemonic=false};b.Click+=(s,e)=>SelectPage(target);Theme.Skin(b);categories.Controls.Add(b);}
             preview=new OverlayPreview(settings){Dock=DockStyle.Right,Width=530};
             pageTitle.BackColor=Color.FromArgb(16,24,29);pageTitle.Dock=DockStyle.Top;pageTitle.Height=62;pageTitle.Font=new Font("Bahnschrift",21,FontStyle.Regular);pageTitle.Padding=new Padding(24,18,0,0);pageTitle.ForeColor=Theme.Ink;
-            var content=new Panel{Dock=DockStyle.Fill,BackColor=Theme.Background};content.Controls.Add(pageHost);content.Controls.Add(categories);content.Controls.Add(pageTitle);Controls.Add(content);Controls.Add(preview);Controls.Add(navigation);Controls.Add(header);
-            Resize+=(a,e)=>{FitNavigation();preview.Visible=selectedPage==1;preview.Width=Math.Max(340,Math.Min(700,ClientSize.Width/2));};
-            status.AutoSize=false; status.Size=new Size(405,58); status.ForeColor=Color.FromArgb(100,220,192); Add(status);
+            var content=new Panel{Dock=DockStyle.Fill,BackColor=Theme.Background};content.Controls.Add(pageHost);content.Controls.Add(scenePreview);content.Controls.Add(categories);content.Controls.Add(pageTitle);Controls.Add(content);Controls.Add(preview);Controls.Add(navigation);Controls.Add(header);
+            Resize+=(a,e)=>{FitNavigation();FitScenePreview();preview.Visible=selectedPage==1;preview.Width=Math.Max(340,Math.Min(700,ClientSize.Width/2));};
             var language=new ArchiveFilter();language.Fill(settings.Language=="ru"?1:0,new[]{"English (EN)","Русский (RU)"});
             language.SelectedIndexChanged+=(a,b)=>{settings.Language=language.SelectedIndex==1?"ru":"en";L.Language=settings.Language;L.Apply(this);foreach(var translate in scoutTranslations)translate();if(Archive!=null)Archive.Translate();SelectPage(selectedPage);Save();};Add(language);
             var automatic=Check(L.T("Автоматически определять активный матч"),settings.AutoMatch,v=>settings.AutoMatch=v);
@@ -228,6 +239,9 @@ namespace DeadlockOverlay {
             var blurControl=ScoutNumber("Background blur","Размытие фона",0,16,settings.VisualBlur,v=>{settings.VisualBlur=v;RefreshAppearance();});
             ScoutNumber("Panel opacity (%)","Непрозрачность панелей (%)",75,100,settings.VisualOpacity,v=>{settings.VisualOpacity=v;RefreshAppearance();});
             ScoutNumber("Profile & analysis scale (%)","Масштаб профиля и аналитики (%)",85,125,settings.VisualScale,v=>{settings.VisualScale=v;RefreshAppearance();});
+            compactCards=ScoutCheck("Compact Scout and match cards","Компактные карточки Scout и матчей",settings.VisualCompact,v=>{
+                settings.VisualCompact=v;if(Archive!=null)Archive.ApplyDensity(v);Scout.Invalidate();
+            });
             var motionCheck=ScoutCheck("Decorative motion","Декоративная анимация",settings.VisualMotion,v=>{settings.VisualMotion=v;RefreshAppearance();});
             var lightweight=Button(L.Choose("Use lightweight effects","Упростить эффекты"),()=>{
                 starting=true;
@@ -256,7 +270,6 @@ namespace DeadlockOverlay {
         public void SyncVisibility(){bool was=starting;starting=true;foreach(var pair in partChecks)pair.Value.Checked=settings.ShowHudPart(pair.Key);starting=was;if(preview!=null)preview.Invalidate();}
         public void SetStatus(string text) {
             string caption=L.ToLanguage(text??"");
-            if(status.Text!=caption)status.Text=caption;
             string brief=caption.Replace("\r","").Replace("\n","  ·  ");
             if(liveStatus.Text!=brief)liveStatus.Text=brief;
         }

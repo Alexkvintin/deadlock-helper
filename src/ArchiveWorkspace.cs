@@ -42,11 +42,16 @@ namespace DeadlockOverlay {
   bool selecting,ready,showContacts;
   CancellationTokenSource searchCancel,historyCancel,rosterCancel;
   public event Action<SteamPerson> LinkRequested;
+  internal event Action<bool> CardDensityChanged;
   public event Action AccountMenu;
   public event Action ChooseLocalAccount,FindAccount,SignInAccount;
   public event Action<MatchArchive.HistoryCache> ReuseHistory;
   public int Page{get{return page;}}
-  internal Settings VisualSettings{set{foreach(var list in new[]{historyList,peopleList,ownList,rosterList,encounterList})list.VisualSettings=value;}}
+  internal Settings VisualSettings{set{
+   foreach(var list in new[]{historyList,peopleList,ownList,rosterList,encounterList})list.VisualSettings=value;
+   ApplyDensity(value!=null&&value.VisualCompact);
+  }}
+  internal void ApplyDensity(bool compact){historyList.Compact=ownList.Compact=compact;}
   internal void RefreshVisualScale(){
    foreach(var list in new[]{historyList,peopleList,ownList,rosterList,encounterList})list.EndUpdate();
   }
@@ -74,7 +79,9 @@ namespace DeadlockOverlay {
    matchId.Width=125;filters.Controls.AddRange(new Control[]{heroFilter,modeFilter,resultFilter,periodFilter,matchLabel,matchId,Button("Refresh","Обновить",()=>RefreshHistory(true))});
    var historyActions=Bar();
    historyActions.Controls.Add(Button("Open match","Открыть матч",()=>OpenChosen(historyList)));
-   var density=Button("Density","Плотность",()=>{historyList.Compact=!historyList.Compact;ownList.Compact=historyList.Compact;});
+   var density=Button("Density","Плотность",()=>{
+    bool compact=!historyList.Compact;ApplyDensity(compact);if(CardDensityChanged!=null)CardDensityChanged(compact);
+   });
    historyActions.Controls.Add(density);
    more=Button("Show older matches","Показать более старые",()=>{limit+=30;RenderHistory();});historyActions.Controls.Add(more);
    history.Controls.Add(historyList);history.Controls.Add(historyActions);history.Controls.Add(historyStatus);history.Controls.Add(filters);
