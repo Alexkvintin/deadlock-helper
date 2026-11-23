@@ -210,9 +210,14 @@ class SteamAuth:
         content_type = "application/json"
         status, value = "404 Not Found", {"status": "unknown"}
         try:
-            if env.get("HTTP_HOST", "").lower() != self.authority:
+            health = method == "GET" and path == "/health"
+            if not health and env.get("HTTP_HOST", "").lower() != self.authority:
                 raise ValueError("Invalid relying-party authority")
-            if method == "GET" and path == "/":
+            if health:
+                with self.db() as db:
+                    db.execute("SELECT 1 FROM flow LIMIT 1")
+                status, value = "200 OK", {"status": "ok"}
+            elif method == "GET" and path == "/":
                 status, content_type = "200 OK", "application/xrds+xml"
                 value = ('<?xml version="1.0"?><xrds:XRDS xmlns:xrds="xri://$xrds" xmlns="xri://$xrd*($v*2.0)">'
                          '<XRD><Service><Type>http://specs.openid.net/auth/2.0/return_to</Type><URI>'

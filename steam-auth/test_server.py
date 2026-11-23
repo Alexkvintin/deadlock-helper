@@ -1,11 +1,14 @@
 import datetime as dt
 import io
+import http.client
 import json
 import tempfile
 import unittest
 import urllib.parse
+import threading
 from pathlib import Path
 from unittest.mock import patch
+from wsgiref.simple_server import WSGIRequestHandler, make_server
 
 from server import BASE, CLAIM, NS, SIGNED, STEAM, SteamAuth, verify_steam
 
@@ -136,6 +139,41 @@ class ProtocolTest(unittest.TestCase):
             self.assertTrue(verify_steam(assertion))
             discovery = discovery.replace(b"steamcommunity.com", b"other.example")
             self.assertFalse(verify_steam(assertion))
+
+    def test_loopback_http_flow(self):
+        class QuietHandler(WSGIRequestHandler):
+            def log_message(self, *_):
+                pass
+
+        with make_server("127.0.0.1", 0, self.service, handler_class=QuietHandler) as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            client = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+            try:
+                def request(method, route, values=None):
+                    headers = {"Host": "login.example.org", "Content-Type": "application/x-www-form-urlencoded"}
+                    client.request(method, route, urllib.parse.urlencode(values or {}), headers)
+                    response = client.getresponse()
+                    self.assertEqual(response.status, 200)
+                    return response.read()
+
+                self.assertEqual(json.loads(request("GET", "/health"))["status"], "ok")
+                start = json.loads(request("POST", "/start"))
+                claim = CLAIM + str(BASE + 17)
+                stamp = dt.datetime.fromtimestamp(self.clock, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                fields = {"state": start["transaction"], "openid.mode": "id_res", "openid.ns": NS,
+                          "openid.op_endpoint": STEAM, "openid.claimed_id": claim, "openid.identity": claim,
+                          "openid.return_to": self.service.callback(start["transaction"]),
+                          "openid.response_nonce": stamp + "http-fixture", "openid.assoc_handle": "fixture",
+                          "openid.signed": ",".join(sorted(SIGNED)), "openid.sig": "valid"}
+                self.assertIn(b"Confirmed", request("GET", "/callback?" + urllib.parse.urlencode(fields)))
+                result = json.loads(request("POST", "/poll", {k: start[k] for k in ("transaction", "secret")}))
+                self.assertEqual(result["account"], 17)
+                self.assertEqual(json.loads(request("POST", "/session", {"credential": result["credential"]}))["status"], "verified")
+            finally:
+                client.close()
+                server.shutdown()
+                thread.join()
 
 
 if __name__ == "__main__":
