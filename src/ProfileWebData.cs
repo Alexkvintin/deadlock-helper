@@ -11,6 +11,7 @@ namespace DeadlockOverlay {
   string webInputSignature="";
 #if WEBVIEW2
   ProfileWebPane browserProfile;
+  internal Action UseNativeProfile;
 #endif
   void ProfileSelectionChanged(){
 #if WEBVIEW2
@@ -118,7 +119,9 @@ namespace DeadlockOverlay {
    if(selected==0||row==null||Service==null||Json.Number(command,"generation")!=profileGeneration)return;
    string action=Json.Str(command,"action");
    if(action=="back"){BackToTeams();return;}
-   if(action=="native"){if(browserProfileDisable!=null)browserProfileDisable();return;}
+#if WEBVIEW2
+   if(action=="native"){if(UseNativeProfile!=null)UseNativeProfile();return;}
+#endif
    if(action=="note"&&Memory!=null){EditNote(row);ProfileSelectionChanged();return;}
    var data=Data(row);
    if(action=="review"){
@@ -139,7 +142,6 @@ namespace DeadlockOverlay {
     analyticsMatch=match;RefreshProfile();ProfileSelectionChanged();
    }
   }
-  internal Action browserProfileDisable;
   void HideLocalProfile(){
 #if WEBVIEW2
    if(browserProfile!=null)browserProfile.Visible=false;

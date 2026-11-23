@@ -22,7 +22,10 @@ namespace DeadlockOverlay {
         readonly Action changed;
         readonly Action<bool> demo;
         CheckBox layoutCheck;
-        CheckBox nativeProfileCheck,compactCards;
+        CheckBox compactCards;
+#if WEBVIEW2
+        CheckBox nativeProfileCheck;
+#endif
 #if TEST_FIXTURES
         CheckBox demoCheck;
 #endif
@@ -86,7 +89,10 @@ namespace DeadlockOverlay {
 
         public SettingsWindow(Settings settings,Action changed,Action<bool> demo) {
             this.settings=settings; this.changed=changed; this.demo=demo;accountPopup=new PopupMenu(this);scenePreview=new ShellScenePreview(settings);
-            Scout.VisualSettings=settings;Scout.browserProfileDisable=()=>{if(nativeProfileCheck!=null)nativeProfileCheck.Checked=true;};
+            Scout.VisualSettings=settings;
+#if WEBVIEW2
+            Scout.UseNativeProfile=()=>nativeProfileCheck.Checked=true;
+#endif
             L.Language=settings.Language;
             Text="Deadlock Helper by kvintin · v"+Application.ProductVersion; Size=new Size(1320,880); MinimumSize=new Size(860,560); Icon=Design.AppIcon; StartPosition=FormStartPosition.CenterScreen;
             SetStyle(ControlStyles.ResizeRedraw|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);BackColor=Theme.Background; ForeColor=Theme.Ink; Font=new Font("Bahnschrift",11f);
