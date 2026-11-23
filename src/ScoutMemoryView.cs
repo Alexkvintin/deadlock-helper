@@ -25,7 +25,7 @@ namespace DeadlockOverlay {
     var p=Service.Get(historical.Account);
     if(!p.Loaded)return historical;
     if(!ReferenceEquals(p,historicalFocusSource)||historicalFocus==null||historicalFocus.Account!=historical.Account||historicalFocus.Name!=historical.Name){
-     int main=ScoutStatistics.MainHero(p);
+     int main=ScoutStatistics.MostPlayedHero(p,30);
      historicalFocus=main<=0?historical:new ScoutRow{Account=historical.Account,Name=historical.Name,Hero=main};
      historicalFocusSource=p;
     }
@@ -38,9 +38,9 @@ namespace DeadlockOverlay {
    var previousHistorical=historical;var previousBack=historicalBack;
    var previousLabel=historicalLabel;int previousLimit=profileHistoryLimit;
    var priorFilter=advancedFilter;
-   int oldOffset=offset,oldTeams=teamOffset,tab=profileTab,filter=historyFilter,oldMatchesOffset=matchesOffset;
+   int oldOffset=offset,oldTeams=teamOffset,tab=profileTab,filter=historyFilter,oldMatchesOffset=matchesOffset,oldStyleMode=styleMode,oldChart=chartMetric;
    long chosenMatch=matchSelected;
-   bool oldCurrentHero=currentHeroOnly,oldSources=showSources;
+   bool oldCurrentHero=currentHeroOnly,oldSources=showSources,oldStyleAll=styleAll;
    historical=new ScoutRow{Account=account,Name=string.IsNullOrWhiteSpace(name)?"Account "+account:name,Hero=hero};
    historicalLabel=backLabel;profileHistoryLimit=historyLimit;
    historicalBack=back==null?null:(Action)(()=>{
@@ -49,6 +49,7 @@ namespace DeadlockOverlay {
      historicalLabel=previousLabel;profileHistoryLimit=previousLimit;
      offset=oldOffset;teamOffset=oldTeams;profileTab=tab;historyFilter=filter;advancedFilter=priorFilter;
      matchSelected=chosenMatch;matchesOffset=oldMatchesOffset;currentHeroOnly=oldCurrentHero;showSources=oldSources;
+     styleMode=oldStyleMode;styleAll=oldStyleAll;chartMetric=oldChart;
     }
     back();
    });
@@ -65,6 +66,7 @@ namespace DeadlockOverlay {
     else OpenHistorical(n.Account,n.Name,Memory.Encounters(n.Account).Select(e=>e.Hero).FirstOrDefault());
    });Invalidate();
   }
+  public void ShowNotes(){OpenNotes();}
   void HeaderButton(Graphics g,string label,RectangleF box,Action action){
    Theme.Fill(g,Theme.Card,box,6);
    TextAt(g,label,13,Theme.Green,new RectangleF(box.X+8,box.Y+5,box.Width-14,21));ActionBox(box,action,false);
@@ -81,7 +83,7 @@ namespace DeadlockOverlay {
      .Where(p=>p!=null&&p.Confidence==PartyConfidence.Likely).Select(p=>p.Group).Distinct().Count();
     string line=T("Rank ","Ранг ")+people.Count(p=>ScoutProfileData.RankStep(p.Profile.Badge).HasValue)+"/"+roster.Length+
      "  ·  "+T("History ","История ")+people.Count(p=>p.Profile.Loaded)+"/"+roster.Length+
-     "  ·  MAIN "+roster.Zip(people,(r,p)=>r.Hero>0&&r.Hero==p.Main&&p.Tags.Any(t=>t.Key=="main")).Count(v=>v)+
+     "  ·  MAIN "+people.Count(p=>p.Tags.Any(t=>t.Key=="main"))+
      "  ·  "+T("Tagged ","Отмечены ")+people.Count(p=>p.Tags.Length>0);
     string extra=T("Likely parties ","Вероятные пати ")+likely+"  ·  "+T("Notes ","Заметки ")+roster.Count(r=>Memory!=null&&Memory.HasNote(r.Account));
     y+=21;TextAt(g,Patrons.Name(team),13,team==3?Theme.SoulsBlue:Theme.Gold,new RectangleF(16,y,124,22));
@@ -115,12 +117,12 @@ namespace DeadlockOverlay {
    if(Memory==null||!Options.HighlightNotes)return;
    var note=Memory.Note(row.Account);int count=Memory.Count(row.Account,CurrentMatch);
    if(note==null&&count==0)return;
-   var spot=new RectangleF(x+width-114,y+101,102,19);
+   var spot=new RectangleF(x+width-102,y+97,92,17);
    string label=(note!=null?T("Note","Заметка"):"")+(count>0?(note!=null?" · ":"")+"×"+count:"");
    TextAt(g,label,11,Theme.Gold,spot);
    var tags=note==null?new PersonalTag[0]:note.Tags;
    for(int i=0;i<Math.Min(3,tags.Length);i++)using(var brush=new SolidBrush(Color.FromArgb(unchecked((int)0xff000000)|tags[i].Color)))
-    g.FillEllipse(brush,x+width-43+i*9,y+107,6,6);
+    g.FillEllipse(brush,x+width-37+i*8,y+102,5,5);
    spot.Y+=rosterTop-offset;
    tips.Add(new System.Collections.Generic.KeyValuePair<RectangleF,string>(spot,
     T("Previous encounters: ","Предыдущих встреч: ")+count+(tags.Length>0?"\n"+string.Join(", ",tags.Select(t=>t.Name)):"")));

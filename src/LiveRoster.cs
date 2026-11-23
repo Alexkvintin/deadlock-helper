@@ -19,9 +19,9 @@ namespace DeadlockOverlay {
    var duplicateAccounts=new HashSet<long>(input.Where(p=>p.AccountId>0).GroupBy(p=>p.AccountId).Where(g=>g.Count()>1).Select(g=>g.Key));
    foreach(var p in input){if(duplicateAccounts.Contains(p.AccountId))continue;var key=Key(p);Player old;known.TryGetValue(key,out old);
     if(p.AccountId==0&&known.Values.Any(x=>x.AccountId>0&&x.Slot==p.Slot&&x.Team==p.Team))continue;
-    if(old!=null&&old.Team==p.Team){if(p.Hero<=0){p.Hero=old.Hero;p.HeroName=old.HeroName;}else if(string.IsNullOrEmpty(p.HeroName))p.HeroName=LocalSnapshot.HeroName(p.Hero);if(string.IsNullOrEmpty(p.Name))p.Name=old.Name;if(!p.OriginalLane.HasValue)p.OriginalLane=old.OriginalLane;}
+    if(old!=null&&old.Team==p.Team){if(p.Hero<=0){p.Hero=old.Hero;p.HeroName=old.HeroName;p.HeroSource=old.HeroSource;p.HeroObserved=old.HeroObserved;}else if(string.IsNullOrEmpty(p.HeroName))p.HeroName=LocalSnapshot.HeroName(p.Hero);if(string.IsNullOrEmpty(p.Name))p.Name=old.Name;if(!p.OriginalLane.HasValue)p.OriginalLane=old.OriginalLane;}
     // Confirmed lane is snapshot-scoped; missing evidence is unknown, not a rotation or a previous assignment.
-    var row=new Player{Slot=p.Slot,Team=p.Team,Hero=p.Hero,HeroName=p.HeroName,Name=p.Name,SteamId=p.SteamId,Local=p.Local,Lane=p.Lane,OriginalLane=p.OriginalLane,ConfirmedLane=p.ConfirmedLane,HudOrder=p.HudOrder,LobbySlot=p.LobbySlot,Updated=p.Updated};
+    var row=new Player{Slot=p.Slot,Team=p.Team,Hero=p.Hero,HeroName=p.HeroName,HeroSource=p.HeroSource,HeroObserved=p.HeroObserved,Name=p.Name,SteamId=p.SteamId,Local=p.Local,Lane=p.Lane,OriginalLane=p.OriginalLane,ConfirmedLane=p.ConfirmedLane,HudOrder=p.HudOrder,LobbySlot=p.LobbySlot,Updated=p.Updated};
     known[key]=row;
    }
    // A fully identified snapshot replaces the previous roster; partial snapshots do not remove absent players.

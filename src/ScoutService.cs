@@ -97,7 +97,7 @@ namespace DeadlockOverlay {
     if(!history.TryGetValue(update.Id,out previous)){history[update.Id]=update;continue;}
     if(update.Hero>0&&previous.Hero>0&&update.Hero!=previous.Hero||update.Mode>0&&previous.Mode>0&&update.Mode!=previous.Mode)continue;
     history[update.Id]=new ScoutMatch{Id=update.Id,Start=update.Start>0?update.Start:previous.Start,
-     Hero=update.Hero>0?update.Hero:previous.Hero,Mode=update.Mode>0?update.Mode:previous.Mode,GameMode=update.GameMode>0?update.GameMode:previous.GameMode,
+     Hero=update.Hero>0?update.Hero:previous.Hero,HeroSource=update.Hero>0?update.HeroSource??previous.HeroSource:previous.HeroSource,Mode=update.Mode>0?update.Mode:previous.Mode,GameMode=update.GameMode>0?update.GameMode:previous.GameMode,
      Outcome=update.Outcome??previous.Outcome,Duration=update.Duration??previous.Duration,Kills=update.Kills??previous.Kills,
      Deaths=update.Deaths??previous.Deaths,Assists=update.Assists??previous.Assists,Souls=update.Souls??previous.Souls,
      Badge=update.Badge??previous.Badge,Team=update.Team??previous.Team,Result=update.Result??previous.Result,

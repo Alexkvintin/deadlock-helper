@@ -73,7 +73,7 @@ namespace DeadlockOverlay {
     var detail=account>0?ScoutMatchDetail.Parse(value,id,account):null;
     var rank=Json.Obj(Json.Get(row,"player_rank_data"));
     var player=new Player{Slot=players.Count,SteamId=account>0?account.ToString(CultureInfo.InvariantCulture):"",
-     Team=(int)Json.Number(row,"team").Value+2,Hero=hero,HeroName=LocalSnapshot.HeroName(hero),
+     Team=(int)Json.Number(row,"team").Value+2,Hero=hero,HeroName=LocalSnapshot.HeroName(hero),HeroSource="public-metadata",HeroObserved=DateTime.UtcNow,
      Name=Json.Str(row,"player_name"),RankBadge=(int?)(Json.Number(rank,"initial_display_rank")??Json.Number(rank,"ranked_display_badge")),
      HistoricalWinStreak=(int?)Json.Number(rank,"initial_win_streak"),
      Damage=detail!=null&&detail.Available?detail.Damage:null,ObjectDamage=detail!=null&&detail.Available?detail.Objectives:null,
@@ -94,9 +94,11 @@ namespace DeadlockOverlay {
   public readonly ScoutMatch Online;
   public readonly ArchiveMatch Local;
   public readonly Player Own;
+  public readonly double? LocalImpact;
   public ArchiveEntry(long id,ScoutMatch online,ArchiveMatch local,long account){
    Id=id;Online=online;Local=local;
    Own=local==null?null:local.Summary.Players.SingleOrDefault(p=>p.AccountId==account);
+   if(Own!=null)LocalImpact=local.Summary.Rank().FirstOrDefault(p=>ReferenceEquals(p.Player,Own)).Score;
   }
   bool Compatible{get{return Own!=null&&(Online==null||Online.Hero==0||Own.Hero==0||Online.Hero==Own.Hero);}}
   public int Hero{get{return Own!=null&&Own.Hero>0?Own.Hero:Online==null?0:Online.Hero;}}

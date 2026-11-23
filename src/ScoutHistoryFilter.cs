@@ -32,7 +32,7 @@ namespace DeadlockOverlay {
     AutoScaleDimensions=new SizeF(96,96),AutoScaleMode=AutoScaleMode.Dpi,StartPosition=FormStartPosition.CenterParent,
     BackColor=Theme.Background,ForeColor=Theme.Ink,Font=new Font("Segoe UI",10),ShowInTaskbar=false}){
     form.Shown+=(s,e)=>Design.Fit(form);
-    var scroll=new Panel{Dock=DockStyle.Fill,AutoScroll=true};
+    var scroll=new SettingsPage{Dock=DockStyle.Fill};
     var table=new TableLayoutPanel{Dock=DockStyle.Top,AutoSize=true,ColumnCount=2,Padding=new Padding(12)};
     table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,56));table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,44));
     Action<string,Control> row=(label,control)=>{
@@ -40,9 +40,9 @@ namespace DeadlockOverlay {
      table.Controls.Add(new Label{Text=label,AutoSize=true,Margin=new Padding(3,8,3,4)},0,i);
      control.Dock=DockStyle.Fill;table.Controls.Add(control,1,i);
     };
-    Func<string[],int,ComboBox> selector=(items,index)=>{
-     var box=new ScrollSafeComboBox{DropDownStyle=ComboBoxStyle.DropDownList,BackColor=Theme.Card,ForeColor=Theme.Ink};
-     box.Items.AddRange(items);box.SelectedIndex=Math.Max(0,index);return box;
+    Func<string[],int,ArchiveFilter> selector=(items,index)=>{
+     var box=new ArchiveFilter();
+     box.Fill(index,items);return box;
     };
     var heroes=new[]{0}.Concat(matches.Select(m=>m.Hero).Where(h=>h>0).Distinct().OrderBy(LocalSnapshot.HeroName)).ToArray();
     var hero=selector(heroes.Select(h=>h==0?T("Any hero","Любой герой"):LocalSnapshot.HeroName(h)).ToArray(),Array.IndexOf(heroes,current.Hero));
@@ -57,7 +57,7 @@ namespace DeadlockOverlay {
     var values=labels.Select((label,i)=>entry(label,current.Minimum[i].HasValue?current.Minimum[i].Value.ToString(CultureInfo.CurrentCulture):"")).ToArray();
     var hint=new Label{AutoSize=true,MaximumSize=new Size(440,0),Margin=new Padding(3,8,3,8),ForeColor=Theme.Muted,
      Text=T("Leave fields blank to skip them. A minimum requires a recorded value.","Пустые поля не фильтруют. Для сравнения с минимумом нужен записанный показатель.")};
-    table.Controls.Add(hint,0,table.RowCount++);table.SetColumnSpan(hint,2);scroll.Controls.Add(table);
+    table.Controls.Add(hint,0,table.RowCount++);table.SetColumnSpan(hint,2);scroll.AddSetting(table);
     ScoutHistoryFilter result=null;
     var buttons=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=45};
     var apply=new Button{Text=T("Apply","Применить"),AutoSize=true};var clear=new Button{Text=T("Clear filters","Сбросить"),AutoSize=true};

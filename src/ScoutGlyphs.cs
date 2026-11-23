@@ -17,9 +17,9 @@ namespace DeadlockOverlay {
  }
  public sealed class ScoutLayout {
   public int Columns,Width,Extent;public Rectangle[] Cards;public Rectangle[] Headers;
-  public static ScoutLayout Create(int width){int pad=16,gap=14;bool split=width>=900;int cardWidth=split?(width-2*pad-gap)/2:width-2*pad;var result=new ScoutLayout{Columns=split?2:1,Width=width,Cards=new Rectangle[12],Headers=new Rectangle[2]};
-   for(int team=0;team<2;team++){int x=split?pad+team*(cardWidth+gap):pad,y=split?0:team*(36+6*154+20);result.Headers[team]=new Rectangle(x,y,cardWidth,30);for(int i=0;i<6;i++)result.Cards[team*6+i]=new Rectangle(x,y+36+i*154,cardWidth,144);}
-   result.Extent=split?36+6*154:2*(36+6*154+20);return result;
+  public static ScoutLayout Create(int width){int pad=16,gap=14,step=124;bool split=width>=760;int cardWidth=split?(width-2*pad-gap)/2:width-2*pad;var result=new ScoutLayout{Columns=split?2:1,Width=width,Cards=new Rectangle[12],Headers=new Rectangle[2]};
+   for(int team=0;team<2;team++){int x=split?pad+team*(cardWidth+gap):pad,y=split?0:team*(36+6*step+20);result.Headers[team]=new Rectangle(x,y,cardWidth,30);for(int i=0;i<6;i++)result.Cards[team*6+i]=new Rectangle(x,y+36+i*step,cardWidth,116);}
+   result.Extent=split?36+6*step:2*(36+6*step+20);return result;
   }
  }
 }

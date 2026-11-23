@@ -19,8 +19,11 @@ namespace DeadlockOverlay {
   void SetupAccount(){
    steamAccount=new SteamAccountClient(Environment.GetEnvironmentVariable("DEADLOCK_STEAM_AUTH_ORIGIN"),SettingsManager.Folder);
    if(steamAccount.Ready)playerSearch.ResolveVanity=steamAccount.ResolveVanity;
-   window.SteamMenu+=ShowAccountMenu;
+   window.SteamMenu+=()=>{if(steamAccount.Ready&&accountPerson==null&&!steamBusy)SignIn();else ShowAccountMenu();};
    archiveWorkspace.AccountMenu+=ShowAccountMenu;
+   archiveWorkspace.ChooseLocalAccount+=ChooseSteamId;
+   archiveWorkspace.FindAccount+=()=>window.SelectPage(9);
+   if(steamAccount.Ready)archiveWorkspace.SignInAccount+=SignIn;
    archiveWorkspace.LinkRequested+=LinkProfile;
    UpdateAccount();
    window.Shown+=(s,e)=>{if(!accountInitialized){accountInitialized=true;RestoreAccount();}};
@@ -33,7 +36,8 @@ namespace DeadlockOverlay {
     accountPerson=id>0?new SteamPerson{Account=id,Name=name}:null;
    }
    var status=confirmedSteam!=null?AccountText("Steam Verified","Подтверждено Steam"):accountPerson!=null?AccountText("Local Linked Profile","Локально выбранный профиль"):AccountText("Guest","Гость");
-   window.SetSteamCaption(accountPerson==null?"Steam ▾":SteamPerson.ShortName(accountPerson.Name)+" ▾",SteamAccountImages.Icon());
+   var official=accountPerson==null&&steamAccount.Ready&&!steamBusy?SteamAccountImages.SignIn():null;
+   window.SetSteamCaption(official!=null?"":accountPerson==null?"Steam ▾":SteamPerson.ShortName(accountPerson.Name)+" ▾",official);
    archiveWorkspace.SetAccount(accountPerson,status);
   }
   void ShowAccountMenu(){
@@ -94,7 +98,7 @@ namespace DeadlockOverlay {
   }
   async void SignIn(){
    if(steamBusy||!steamAccount.Ready)return;
-   CancelSteam();steamBusy=true;accountNotice="";
+   CancelSteam();steamBusy=true;accountNotice="";UpdateAccount();
    var job=new CancellationTokenSource();steamAction=job;var token=job.Token;
    try{
     var verified=await steamAccount.SignIn(url=>Process.Start(url),token);
@@ -102,10 +106,10 @@ namespace DeadlockOverlay {
     if(verified==null){accountNotice=AccountText("Sign-in cancelled or expired","Вход отменён или время истекло");return;}
     confirmedSteam=verified;
     try{steamAccount.Remember(verified);}catch(Exception){accountNotice=AccountText("Confirmed for this run. Session could not be saved.","Вход подтверждён до закрытия программы. Сохранить сеанс не удалось.");}
-    UpdateAccount();RefreshAccountPerson();
+    UpdateAccount();window.SelectPage(10);RefreshAccountPerson();
    }catch(OperationCanceledException){}catch(Exception){
     if(!closing&&steamAction==job)accountNotice=AccountText("Steam confirmation failed · retry from this menu","Подтверждение Steam не удалось · повторите из этого меню");
-   }finally{if(steamAction==job){steamAction=null;steamBusy=false;job.Dispose();}}
+   }finally{if(steamAction==job){steamAction=null;steamBusy=false;job.Dispose();if(!closing)UpdateAccount();}}
   }
   async void SignOut(){
    CancelSteam();
@@ -146,13 +150,9 @@ namespace DeadlockOverlay {
    }
    return bmp;
   }
-  public static Bitmap Icon(){
-   var bmp=new Bitmap(29,29);
-   using(var g=Graphics.FromImage(bmp))using(var fill=new SolidBrush(Color.FromArgb(38,73,92)))using(var line=new Pen(Theme.Ink,2)){
-    g.SmoothingMode=SmoothingMode.AntiAlias;g.FillEllipse(fill,0,0,29,29);g.DrawEllipse(line,16,5,9,9);
-    g.DrawEllipse(line,8,16,8,7);g.DrawLine(line,15,17,18,13);g.DrawLine(line,6,16,11,19);
-   }
-   return bmp;
+  public static Bitmap SignIn(){
+   try{using(var image=Image.FromFile(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"assets","brand","steam-signin.png")))return new Bitmap(image);}
+   catch(System.IO.IOException){return null;}catch(ArgumentException){return null;}
   }
  }
 }

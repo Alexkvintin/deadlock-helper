@@ -12,6 +12,31 @@ namespace DeadlockOverlay {
   public static int Revision{get;private set;}
   static readonly object gate=new object();static readonly HashSet<int> attempted=new HashSet<int>();static Task pending=Task.FromResult(0);
   static bool teamsRequested;
+  static readonly HashSet<int> artRequested=new HashSet<int>();
+  public static void EnsureHeroArt(int hero){
+   if(UiReview.Active||hero<=0||string.IsNullOrEmpty(HeroCatalog.Art(hero)))return;
+   string relative=Path.Combine("local-art","hero-"+hero+".png");
+   if(File.Exists(Resolve(relative)))return;
+   lock(gate){
+    if(!artRequested.Add(hero))return;
+    pending=pending.ContinueWith(_=>{
+     string path=Path.Combine(Folder,relative),temporary=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+     try{
+      if(File.Exists(Resolve(relative)))return;
+      byte[] raw=ArchiveTransport.Download(new Uri(HeroCatalog.Art(hero)),System.Threading.CancellationToken.None,8*1024*1024);
+      using(var bytes=new MemoryStream(raw))using(var image=Image.FromStream(bytes)){
+       if(image.Width<256||image.Height<256||image.Width>4096||image.Height>4096)return;
+       float scale=Math.Min(1,780f/Math.Max(image.Width,image.Height));
+       Directory.CreateDirectory(Path.GetDirectoryName(path));
+       using(var bitmap=new Bitmap(image,(int)(image.Width*scale),(int)(image.Height*scale)))bitmap.Save(temporary,System.Drawing.Imaging.ImageFormat.Png);
+      }
+      if(!File.Exists(path))File.Move(temporary,path);
+      lock(gate)Revision++;
+     }catch(Exception e){Log.Write("Profile hero art",e);}
+     finally{try{if(File.Exists(temporary))File.Delete(temporary);}catch(IOException){}}
+    });
+   }
+  }
   public static void EnsureTeamIcons(){if(UiReview.Active)return;lock(gate){if(teamsRequested)return;teamsRequested=true;pending=pending.ContinueWith(_=>{foreach(int team in new[]{2,3})try{string relative=Path.Combine("ui","patron-"+team+".png");if(File.Exists(Resolve(relative)))continue;ServicePointManager.SecurityProtocol|=SecurityProtocolType.Tls12;var request=(HttpWebRequest)WebRequest.Create("https://media.githubusercontent.com/media/0xThiagoAmaral/deadlock-open-assets/main/images/deadlock/ui/hud/core/team"+(team-1)+"_icon_png.png");request.Timeout=8000;request.ReadWriteTimeout=8000;request.AllowAutoRedirect=false;using(var response=request.GetResponse())using(var stream=response.GetResponseStream())using(var memory=new MemoryStream()){byte[] b=new byte[8192];int n;while((n=stream.Read(b,0,b.Length))>0){if(memory.Length+n>2*1024*1024)throw new InvalidDataException();memory.Write(b,0,n);}memory.Position=0;using(var image=Image.FromStream(memory))using(var bitmap=new Bitmap(image,96,96)){Directory.CreateDirectory(Path.Combine(Folder,"ui"));bitmap.Save(Path.Combine(Folder,relative),System.Drawing.Imaging.ImageFormat.Png);}}lock(gate)Revision++;}catch(Exception e){Log.Write("Runtime team icon",e);}});}}
   // Runtime portraits are not repackaged as software-owned artwork. One queued worker,
   // at most one attempt per hero per process, reusing the user's existing asset cache.

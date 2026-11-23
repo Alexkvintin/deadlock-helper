@@ -27,9 +27,7 @@ namespace DeadlockOverlay {
   public void Dispose(){lock(gate){disposed=true;timer.Dispose();Stop();}}
  }
  public static class LocalSnapshot {
-  static readonly Dictionary<int,string> heroes=LoadHeroes();
-  public static string HeroName(int id){string name;return heroes.TryGetValue(id,out name)?name:"Hero #"+id;}
-  static Dictionary<int,string> LoadHeroes(){var names=new Dictionary<int,string>();try{foreach(var raw in Json.Serializer().DeserializeObject(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"assets","sources.json"))) as object[]??new object[0]){var h=Json.Obj(raw);names[(int)(Json.Number(h,"id")??0)]=Json.Str(h,"name");}}catch(Exception e){Log.Write("Local hero names",e);}return names;}
+  public static string HeroName(int id){return HeroCatalog.Name(id);}
   public static double? Number(Dictionary<string,object> d,string key){double n;return double.TryParse(Json.Str(d,key),NumberStyles.Float,CultureInfo.InvariantCulture,out n)&&!double.IsNaN(n)&&!double.IsInfinity(n)?(double?)n:null;}
   public static Dictionary<string,object> Packet(Dictionary<string,object> d){
    if(Json.Str(d,"kind")!="snapshot"||(Json.Number(d,"match_id")??0)<=0)return null;
@@ -38,7 +36,7 @@ namespace DeadlockOverlay {
    foreach(var raw in Json.Get(d,"players") as object[]??new object[0]){
     var p=Json.Obj(raw);long team=Json.Number(p,"team")??0,slot=Json.Number(p,"slot")??-1;
     if((team!=2&&team!=3)||slot<0||!slots.Add(slot)||index>=12)return null;
-    int hero=(int)(Json.Number(p,"hero_id")??0);string name;if(!heroes.TryGetValue(hero,out name))name="Hero "+hero;
+    int hero=HeroCatalog.ParseId(Json.Number(p,"hero_id"));string name=HeroName(hero);
     var row=new Dictionary<string,object>{{"player_name",Json.Get(p,"name")},{"hero_name",name},{"hero_id",hero},{"steam_id",Json.Get(p,"steam_id")},{"is_local",Json.Get(p,"is_local")},{"team_id",team},{"lobby_slot",Json.Get(p,"lobby_slot")},
      {"hero_damage",Json.Get(p,"hero_damage")},{"object_damage",Json.Get(p,"objective_damage")},{"hero_healing",Json.Get(p,"healing")},{"kills",Json.Get(p,"kills")},{"deaths",Json.Get(p,"deaths")},{"assists",Json.Get(p,"assists")},{"souls",Json.Get(p,"net_worth")},
      {"rejuvenator",Json.Get(p,"rejuvenator")},{"rebirth",Json.Get(p,"rebirth")},{"unspent_souls",Json.Get(p,"unspent_souls")},{"lane",Json.Get(p,"lane")}};

@@ -67,7 +67,8 @@ namespace DeadlockOverlay {
         protected override bool ShowWithoutActivation{get{return true;}}
         readonly PlayerMemory memory;
         readonly Action<SummaryWindow,Player> openProfile;
-        Panel scroll,detailPane;
+        ReviewScroll scroll;
+        Panel detailPane;
         FlowLayoutPanel tabs;
         Button footer;
         ReviewDashboard canvas;
@@ -82,29 +83,28 @@ namespace DeadlockOverlay {
             bool same=current!=null&&current.MatchId==summary.MatchId;
             var previous=same?canvas:null;
             var player=same&&detailPlayer!=null?summary.Players.FirstOrDefault(p=>p.Slot==detailPlayer.Slot&&p.Team==detailPlayer.Team&&p.AccountId==detailPlayer.AccountId&&p.Hero==detailPlayer.Hero):null;
-            var priorScroll=same?new Point(-scroll.AutoScrollPosition.X,-scroll.AutoScrollPosition.Y):Point.Empty;
+            int priorScroll=same?scroll.Position:0;
             var next=new ReviewDashboard(summary){Location=new Point(0,0)};
             if(previous!=null)next.KeepSelection(previous);
             SuspendLayout();while(Controls.Count>0){var old=Controls[0];Controls.Remove(old);old.Dispose();}
             detailPane=null;detailPlayer=null;current=summary;canvas=next;
             Text=L.T("Deadlock · Разбор матча ")+summary.MatchId;TopMost=true;if(!same&&!Visible)Size=new Size(1200,930);MinimumSize=new Size(800,560);StartPosition=FormStartPosition.CenterScreen;BackColor=Theme.Background;
-            scroll=new Panel{Dock=DockStyle.Fill,AutoScroll=true};Controls.Add(scroll);
-            scroll.Controls.Add(canvas);scroll.Resize+=(s,e)=>{canvas.Width=Math.Max(760,scroll.ClientSize.Width-22);};canvas.Width=1160;
+            scroll=new ReviewScroll(canvas);Controls.Add(scroll);
             canvas.PlayerSelected+=OpenPlayer;
-            tabs=new FlowLayoutPanel{Dock=DockStyle.Top,Height=50,Padding=new Padding(12,5,0,0),BackColor=Theme.Card,AutoScroll=true,WrapContents=false};
+            tabs=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,Padding=new Padding(12,5,0,0),BackColor=Theme.Card,WrapContents=true};
             for(int i=0;i<ReviewDashboard.Tabs.Length;i++){int metric=i;var tab=new Button{Text=ReviewDashboard.Tabs[i],Width=100,Height=36};tab.Click+=(a,e)=>{canvas.Metric=metric;SelectTab();};tabs.Controls.Add(tab);}Theme.Skin(tabs);Controls.Add(tabs);SelectTab();
             footer=new Button{Text=L.T("Открыть полный отчёт · сравнение команд и методика"),Dock=DockStyle.Bottom,Height=48};footer.Click+=(s,e)=>{if(string.IsNullOrEmpty(summary.SavedPath)||!System.IO.File.Exists(summary.SavedPath))summary.Save();System.Diagnostics.Process.Start(summary.SavedPath);};Controls.Add(footer);Theme.Skin(footer);
-            ResumeLayout();scroll.AutoScrollPosition=priorScroll;
+            ResumeLayout();scroll.ScrollTo(priorScroll);
             if(player!=null)OpenPlayer(player);
             Invalidate(true);
         }
-        void SelectTab(){for(int i=0;i<tabs.Controls.Count;i++)tabs.Controls[i].BackColor=i==canvas.Metric?Color.FromArgb(28,66,60):Theme.Card;}
+        void SelectTab(){for(int i=0;i<tabs.Controls.Count;i++){tabs.Controls[i].BackColor=i==canvas.Metric?Theme.SurfaceRaised:Theme.Card;tabs.Controls[i].ForeColor=i==canvas.Metric?Theme.Gold:Theme.Ink;}}
         public void OpenPlayer(Player player){
             if(player==null||!current.Players.Contains(player))return;
             if(detailPane!=null)ReturnToMatch();
             detailPlayer=player;scroll.Hide();tabs.Hide();footer.Hide();
             detailPane=new Panel{Dock=DockStyle.Fill,BackColor=Theme.Background};
-            var bar=new FlowLayoutPanel{Dock=DockStyle.Top,Height=48,AutoScroll=true,WrapContents=false,BackColor=Theme.Card};
+            var bar=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,WrapContents=true,BackColor=Theme.Card};
             var detail=new PlayerDetailCanvas(current,player){Dock=DockStyle.Fill};
             detailPane.Controls.Add(detail);detailPane.Controls.Add(bar);
             Action<string,Action> button=(label,click)=>{var item=new Button{Text=label,AutoSize=true,Height=38};item.Click+=(s,e)=>click();bar.Controls.Add(item);};

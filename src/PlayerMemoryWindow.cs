@@ -64,8 +64,7 @@ namespace DeadlockOverlay {
    PersonalNote chosen=null;
    using(var form=Window(T("Personal notes","Личные заметки"),780,535)){
     var search=new TextBox{Dock=DockStyle.Top,AccessibleName=T("Find note","Поиск заметки"),BackColor=Theme.Card,ForeColor=Theme.Ink};
-    var list=new ListView{Dock=DockStyle.Fill,View=View.Details,FullRowSelect=true,MultiSelect=false,BackColor=Theme.Card,ForeColor=Theme.Ink};
-    list.Columns.Add(T("Player","Игрок"),180);list.Columns.Add(T("Personal tags","Личные метки"),220);list.Columns.Add(T("Modified","Изменена"),150);
+    var list=new ArchiveList{EmptyText=T("No matching personal notes.","Нет подходящих личных заметок.")};
     Action reload=()=>{
      string query=search.Text.Trim();list.BeginUpdate();
      try{
@@ -76,11 +75,11 @@ namespace DeadlockOverlay {
       }
      }finally{list.EndUpdate();}
     };
-    Action open=()=>{if(list.SelectedItems.Count!=1)return;chosen=(PersonalNote)list.SelectedItems[0].Tag;form.DialogResult=DialogResult.OK;};
-    search.TextChanged+=(s,e)=>reload();list.DoubleClick+=(s,e)=>open();
+    Action open=()=>{if(list.SelectedItem==null)return;chosen=(PersonalNote)list.SelectedItem.Tag;form.DialogResult=DialogResult.OK;};
+    search.TextChanged+=(s,e)=>reload();list.Primary=_=>open();
     var bar=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=52};
     bar.Controls.Add(Button(T("Open profile","Открыть профиль"),open));
-    bar.Controls.Add(Button(T("Edit","Редактировать"),()=>{if(list.SelectedItems.Count!=1)return;var n=(PersonalNote)list.SelectedItems[0].Tag;Edit(form,store,n.Account,n.Name);reload();}));
+    bar.Controls.Add(Button(T("Edit","Редактировать"),()=>{if(list.SelectedItem==null)return;var n=(PersonalNote)list.SelectedItem.Tag;Edit(form,store,n.Account,n.Name);reload();}));
     bar.Controls.Add(Button(T("Import notes","Импорт"),()=>Attempt(form,()=>{
      using(var dialog=new OpenFileDialog{Filter="JSON (*.json)|*.json"})if(dialog.ShowDialog(form)==DialogResult.OK){
       store.ImportNotes(dialog.FileName);reload();

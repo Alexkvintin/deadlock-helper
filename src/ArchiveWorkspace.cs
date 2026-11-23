@@ -17,12 +17,15 @@ namespace DeadlockOverlay {
   readonly Action<MatchSummary> review;
   readonly HeroImages heroes=new HeroImages();
   readonly Panel history=new Panel(),people=new Panel(),own=new Panel(),roster=new Panel();
+  readonly Panel guest=new Panel{Dock=DockStyle.Fill,BackColor=Theme.Background};
+  readonly ProfilePulse pulseView=new ProfilePulse();
   readonly Label historyStatus=Status(),peopleStatus=Status(),ownStatus=Status(),rosterStatus=Status();
-  readonly ListView historyList=List(),peopleList=List(),ownList=List(),rosterList=List(),encounterList=List();
+  readonly ArchiveList historyList=new ArchiveList(),peopleList=new ArchiveList(),ownList=new ArchiveList(),rosterList=new ArchiveList(),encounterList=new ArchiveList{Compact=true};
   readonly ImageList pictures=new ImageList{ColorDepth=ColorDepth.Depth32Bit,ImageSize=new Size(36,36)};
   readonly System.Windows.Forms.Timer debounce=new System.Windows.Forms.Timer{Interval=420};
   readonly TextBox query=Input(),matchId=Input();
-  readonly CheckBox inactive=new CheckBox{AutoSize=true};
+  bool includeInactive;
+  readonly ArchiveFilter sortPeople=new ArchiveFilter(),searchOptions=new ArchiveFilter();
   readonly ArchiveFilter heroFilter=new ArchiveFilter(),modeFilter=new ArchiveFilter(),resultFilter=new ArchiveFilter(),periodFilter=new ArchiveFilter();
   readonly Button more;
   readonly Button ownStats;
@@ -40,6 +43,7 @@ namespace DeadlockOverlay {
   CancellationTokenSource searchCancel,historyCancel,rosterCancel;
   public event Action<SteamPerson> LinkRequested;
   public event Action AccountMenu;
+  public event Action ChooseLocalAccount,FindAccount,SignInAccount;
   public event Action<MatchArchive.HistoryCache> ReuseHistory;
   public int Page{get{return page;}}
   static string T(string en,string ru){return L.Choose(en,ru);}
@@ -50,39 +54,43 @@ namespace DeadlockOverlay {
   }
   static Label Status(){return new Label{Dock=DockStyle.Top,Height=32,Padding=new Padding(8,6,4,0),ForeColor=Theme.Muted,AutoEllipsis=true};}
   static TextBox Input(){return new TextBox{Width=258,BackColor=Theme.Card,ForeColor=Theme.Ink,BorderStyle=BorderStyle.FixedSingle};}
-  static ListView List(){return new ArchiveList();}
   static FlowLayoutPanel Bar(){return new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,MinimumSize=new Size(0,36),Padding=new Padding(5,3,2,3),BackColor=Theme.Card};}
-  static TRow Chosen<TRow>(ListView list) where TRow:class{return list.SelectedItems.Count==1?list.SelectedItems[0].Tag as TRow:null;}
+  static TRow Chosen<TRow>(ArchiveList list) where TRow:class{return list.SelectedItem==null?null:list.SelectedItem.Tag as TRow;}
   static void FillCombo(ArchiveFilter combo,int selected,params string[] names){combo.Fill(selected,names);}
   public ArchiveWorkspace(MatchArchive archive,PlayerSearchService search,PlayerMemory memory,Func<bool> online,
    Action<long,string,int,Action> profile,Action<MatchSummary> review){
    this.archive=archive;this.search=search;this.memory=memory;this.online=online;this.profile=profile;this.review=review;
    BackColor=Theme.Background;ForeColor=Theme.Ink;DoubleBuffered=true;Dock=DockStyle.Fill;
-   historyList.ShowItemToolTips=true;ownList.ShowItemToolTips=true;
-   foreach(var panel in new[]{history,people,own,roster}){panel.Dock=DockStyle.Fill;Controls.Add(panel);}
+   foreach(var panel in new[]{history,people,own,roster,guest}){panel.Dock=DockStyle.Fill;Controls.Add(panel);}
    foreach(var list in new[]{historyList,peopleList,ownList,rosterList,encounterList})list.SmallImageList=pictures;
    var filters=Bar();
    var matchLabel=new Label{Text="Match ID",AutoSize=true,Margin=new Padding(6,5,1,0)};
    matchId.Width=125;filters.Controls.AddRange(new Control[]{heroFilter,modeFilter,resultFilter,periodFilter,matchLabel,matchId,Button("Refresh","Обновить",()=>RefreshHistory(true))});
    var historyActions=Bar();
    historyActions.Controls.Add(Button("Open match","Открыть матч",()=>OpenChosen(historyList)));
+   var density=Button("Density","Плотность",()=>{historyList.Compact=!historyList.Compact;ownList.Compact=historyList.Compact;});
+   historyActions.Controls.Add(density);
    more=Button("Show older matches","Показать более старые",()=>{limit+=30;RenderHistory();});historyActions.Controls.Add(more);
    history.Controls.Add(historyList);history.Controls.Add(historyActions);history.Controls.Add(historyStatus);history.Controls.Add(filters);
-   historyList.DoubleClick+=(s,e)=>OpenChosen(historyList);
+   historyList.Primary=_=>OpenChosen(historyList);
    foreach(var combo in new[]{heroFilter,modeFilter,resultFilter,periodFilter})combo.SelectedIndexChanged+=(s,e)=>{if(!selecting){limit=30;RenderHistory();}};
    matchId.TextChanged+=(s,e)=>{limit=30;RenderHistory();};
-   var queryLabel=new Label{AutoSize=true,Margin=new Padding(6,5,1,0)};
-   localization.Add(()=>queryLabel.Text=T("Nickname, URL or ID","Ник, ссылка или ID"));
-   var searchBar=Bar();searchBar.Controls.AddRange(new Control[]{queryLabel,query,inactive,Button("Search","Найти",()=>SearchNow())});
-   query.TextChanged+=(s,e)=>ScheduleSearch();inactive.CheckedChanged+=(s,e)=>ScheduleSearch();
+   var queryLabel=new Label{Text="⌕",Width=30,Height=36,TextAlign=ContentAlignment.MiddleCenter,ForeColor=Theme.Gold};
+   var searchBar=Bar();searchBar.Controls.AddRange(new Control[]{queryLabel,query,Button("Search","Найти",()=>SearchNow())});
+   query.Margin=new Padding(2,8,3,4);searchBar.SizeChanged+=(s,e)=>query.Width=Math.Max(140,searchBar.ClientSize.Width-171);
+   query.TextChanged+=(s,e)=>ScheduleSearch();
+   searchOptions.SelectedIndexChanged+=(s,e)=>{includeInactive=searchOptions.SelectedIndex==1;if(!selecting)ScheduleSearch();};
+   sortPeople.SelectedIndexChanged+=(s,e)=>{if(!selecting)RenderPeople();};
    query.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Enter){SearchNow();e.SuppressKeyPress=true;}};
    debounce.Tick+=(s,e)=>{debounce.Stop();SearchNow();};
    var playerActions=Bar();
+   playerActions.Controls.Add(sortPeople);playerActions.Controls.Add(searchOptions);
    playerActions.Controls.Add(Button("Open profile","Открыть профиль",OpenPerson));
    playerActions.Controls.Add(Button("Open Steam","Открыть Steam",()=>{var item=Chosen<SteamPerson>(peopleList);if(item!=null)System.Diagnostics.Process.Start(item.ProfileUrl);}));
    playerActions.Controls.Add(Button("Use as my profile","Выбрать моим профилем",()=>{var item=Chosen<SteamPerson>(peopleList);if(item!=null&&LinkRequested!=null)LinkRequested(item);}));
    people.Controls.Add(peopleList);people.Controls.Add(playerActions);people.Controls.Add(peopleStatus);people.Controls.Add(searchBar);
-   peopleList.DoubleClick+=(s,e)=>OpenPerson();
+   peopleList.Primary=_=>OpenPerson();
+   peopleList.Secondary=row=>System.Diagnostics.Process.Start(((SteamPerson)row.Tag).ProfileUrl);
    var ownActions=Bar();
    ownActions.Controls.Add(Button("Steam account","Аккаунт Steam",()=>{if(AccountMenu!=null)AccountMenu();}));
    ownStats=Button("Statistics and graphs","Статистика и графики",()=>{if(selectedAccount!=null)ShowProfile(selectedAccount.Account,selectedAccount.Name,0,10);});ownActions.Controls.Add(ownStats);
@@ -105,16 +113,30 @@ namespace DeadlockOverlay {
    own.Resize+=(s,e)=>sizeOwn();
    own.VisibleChanged+=(s,e)=>{if(own.Visible)sizeOwn();};
    recent.Controls.Add(encounterList);recent.Controls.Add(encounterHeader);
-   own.Controls.Add(ownList);own.Controls.Add(recent);own.Controls.Add(ownStatus);own.Controls.Add(ownHeader);own.Controls.Add(ownActions);
-   ownList.DoubleClick+=(s,e)=>OpenChosen(ownList);
-   encounterList.DoubleClick+=(s,e)=>{var contact=Chosen<PlayerContact>(encounterList);if(contact!=null)ShowProfile(contact.Account,contact.Name,contact.Hero,10);};
+   own.Controls.Add(ownList);own.Controls.Add(recent);own.Controls.Add(ownStatus);own.Controls.Add(pulseView);own.Controls.Add(ownHeader);own.Controls.Add(ownActions);
+   own.Resize+=(s,e)=>{pulseView.Height=Math.Min(92*DeviceDpi/96,Math.Max(1,own.ClientSize.Height/5));pulseView.Visible=rows.Length>0&&own.ClientSize.Height>=460*DeviceDpi/96;};
+   var guestActions=Bar();guestActions.Padding=new Padding(21,6,12,9);
+   var sign=Button("Sign in through Steam","Войти через Steam",()=>{if(SignInAccount!=null)SignInAccount();});
+   var choose=Button("Choose local profile","Выбрать локальный профиль",()=>{if(ChooseLocalAccount!=null)ChooseLocalAccount();});
+   var find=Button("Find profile","Найти профиль",()=>{if(FindAccount!=null)FindAccount();});
+   guestActions.Controls.AddRange(new Control[]{sign,choose,find});
+   var guestHero=new ProfileHeader{Height=130};
+   Action guestText=()=>{
+    sign.Enabled=SignInAccount!=null;
+    guestHero.UpdateIdentity(null,0,sign.Enabled?T("Connect a Steam account or select a local profile.","Подключите аккаунт Steam или выберите локальный профиль."):
+     T("Steam sign-in is unavailable. You can choose a local profile.","Steam-вход пока недоступен. Можно выбрать локальный профиль."));
+   };
+   localization.Add(guestText);guest.VisibleChanged+=(s,e)=>guestText();
+   guest.Controls.Add(guestActions);guest.Controls.Add(guestHero);
+   ownList.Primary=_=>OpenChosen(ownList);
+   encounterList.Primary=_=>{var contact=Chosen<PlayerContact>(encounterList);if(contact!=null)ShowProfile(contact.Account,contact.Name,contact.Hero,10);};
    var rosterActions=Bar();
    archiveBack=Button("← History","← История",()=>{Cancel(ref rosterCancel);selectedId=0;selectedRoster=null;LayoutPage();var back=returnFromArchive;returnFromArchive=null;if(back!=null)back();});rosterActions.Controls.Add(archiveBack);
    rosterActions.Controls.Add(Button("Player profile","Профиль игрока",OpenRosterPlayer));
    rosterActions.Controls.Add(Button("Personal note","Личная заметка",EditRosterNote));
    rosterActions.Controls.Add(Button("Match Review","Разбор матча",()=>{if(selectedRoster!=null&&review!=null)review(selectedRoster.Summary);}));
    roster.Controls.Add(rosterList);roster.Controls.Add(rosterStatus);roster.Controls.Add(rosterActions);
-   rosterList.DoubleClick+=(s,e)=>OpenRosterPlayer();
+   rosterList.Primary=_=>OpenRosterPlayer();
    Translate();LayoutPage();
   }
   public void Translate(){
@@ -124,8 +146,11 @@ namespace DeadlockOverlay {
    Columns(peopleList,new[]{T("Player","Игрок"),"Steam Account ID",T("Last team rank","Ранг последней команды"),T("Games · 30 days","Матчи · 30 дней")});
    Columns(rosterList,new[]{T("Player","Игрок"),T("Hero","Герой"),T("Rank","Ранг"),"K / D / A",T("Souls","Души"),T("Damage","Урон"),T("Objectives","Строения"),T("Healing","Лечение"),T("Note","Заметка"),T("At match start","На начало матча")});
    Columns(encounterList,new[]{T("Player","Игрок"),T("Hero","Герой"),T("Last seen","Последняя встреча"),T("Team","Команда"),T("Encounters","Встречи"),T("Note","Заметка")});
-   inactive.Text=T("Include inactive players","Включая малоактивных");
+   FillCombo(sortPeople,sortPeople.SelectedIndex,T("Closest match","Точность"),T("Most active","Активность"),T("Team rank","Ранг команды"));
+   FillCombo(searchOptions,searchOptions.SelectedIndex,T("Active profiles","Активные профили"),T("All profiles","Все профили"));
    query.AccessibleName=T("Nickname, Steam URL or ID","Ник, ссылка Steam или ID");
+   query.HandleCreated+=(s,e)=>SetCue(query,T("Nickname, SteamID or profile link","Никнейм, SteamID или ссылка на профиль"));
+   if(query.IsHandleCreated)SetCue(query,T("Nickname, SteamID or profile link","Никнейм, SteamID или ссылка на профиль"));
    matchId.AccessibleName=T("Search by Match ID","Поиск по Match ID");
    FillCombo(modeFilter,modeFilter.SelectedIndex,T("All modes","Все режимы"),"Ranked","Unranked");
    FillCombo(resultFilter,resultFilter.SelectedIndex,T("All results","Все результаты"),T("Wins","Победы"),T("Losses","Поражения"));
@@ -134,18 +159,19 @@ namespace DeadlockOverlay {
   }
   string[] MatchColumns(){return new[]{T("Hero","Герой"),"Match ID",T("Date","Дата"),T("Result","Результат"),T("Duration","Длительность"),
    T("Mode","Режим"),"K / D / A",T("Souls","Души"),T("Rank / change","Ранг / изменение"),T("Sources","Источники"),T("Coverage","Полнота")};}
-  static void Columns(ListView list,string[] titles){
-   if(list.Columns.Count==titles.Length){for(int i=0;i<titles.Length;i++)list.Columns[i].Text=titles[i];return;}
-   for(int i=0;i<titles.Length;i++)list.Columns.Add(titles[i],i==0?150:i==2?113:i==9?107:86);
-  }
+  static void Columns(ArchiveList list,string[] titles){list.Columns=titles;}
+  [System.Runtime.InteropServices.DllImport("user32",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+  static extern IntPtr SendMessage(IntPtr h,int message,IntPtr flags,string text);
+  static void SetCue(TextBox input,string text){SendMessage(input.Handle,0x1501,IntPtr.Zero,text);}
   public void Select(int index){
    page=index;LayoutPage();
    if(index==8||index==10){if(!ready)RefreshHistory(false);else RenderHistory();}
   }
   void LayoutPage(){
    bool match=selectedId>0&&(page==8||page==10)&&page==rosterPage;
-   history.Visible=page==8&&!match;people.Visible=page==9;own.Visible=page==10&&!match;roster.Visible=match;
-   foreach(var c in new[]{history,people,own,roster})if(c.Visible)c.BringToFront();
+   history.Visible=page==8&&!match;people.Visible=page==9;own.Visible=page==10&&!match&&selectedAccount!=null;
+   guest.Visible=page==10&&!match&&selectedAccount==null;roster.Visible=match;
+   foreach(var c in new[]{history,people,own,roster,guest})if(c.Visible)c.BringToFront();
   }
   public void SetAccount(SteamPerson account,string status){
    bool changed=selectedAccount==null||account==null||selectedAccount.Account!=account.Account;

@@ -2,162 +2,226 @@
   {
     "id": 1,
     "name": "Infernus",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/inferno_sm.png"
+    "class_name": "hero_inferno",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/inferno_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/inferno_card.png"
   },
   {
     "id": 2,
     "name": "Seven",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/gigawatt_sm.png"
+    "class_name": "hero_gigawatt",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/gigawatt_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/gigawatt_card.png"
   },
   {
     "id": 3,
     "name": "Vindicta",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/hornet_sm.png"
+    "class_name": "hero_hornet",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/hornet_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/hornet_card.png"
   },
   {
     "id": 4,
     "name": "Lady Geist",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/spectre_sm.png"
+    "class_name": "hero_ghost",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/spectre_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/spectre_card.png"
   },
   {
     "id": 6,
     "name": "Abrams",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/bull_sm.png"
+    "class_name": "hero_atlas",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/bull_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/bull_card.png"
   },
   {
     "id": 7,
     "name": "Wraith",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/wraith_sm.png"
+    "class_name": "hero_wraith",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/wraith_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/wraith_card.png"
   },
   {
     "id": 8,
     "name": "McGinnis",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/engineer_sm.png"
+    "class_name": "hero_forge",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/engineer_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/engineer_card.png"
   },
   {
     "id": 10,
     "name": "Paradox",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/chrono_sm.png"
+    "class_name": "hero_chrono",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/chrono_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/chrono_card.png"
   },
   {
     "id": 11,
     "name": "Dynamo",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/sumo_sm.png"
+    "class_name": "hero_dynamo",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/sumo_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/sumo_card.png"
   },
   {
     "id": 12,
     "name": "Kelvin",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/kelvin_sm.png"
+    "class_name": "hero_kelvin",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/kelvin_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/kelvin_card.png"
   },
   {
     "id": 13,
     "name": "Haze",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/haze_sm.png"
+    "class_name": "hero_haze",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/haze_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/haze_card.png"
   },
   {
     "id": 14,
     "name": "Holliday",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/astro_sm.png"
+    "class_name": "hero_astro",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/astro_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/astro_card.png"
   },
   {
     "id": 15,
     "name": "Bebop",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/bebop_sm.png"
+    "class_name": "hero_bebop",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/bebop_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/bebop_card.png"
   },
   {
     "id": 16,
     "name": "Calico",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/nano_sm.png"
+    "class_name": "hero_nano",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/nano_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/nano_card.png"
   },
   {
     "id": 17,
     "name": "Grey Talon",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/archer_sm.png"
+    "class_name": "hero_orion",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/archer_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/archer_card.png"
   },
   {
     "id": 18,
     "name": "Mo & Krill",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/digger_sm.png"
+    "class_name": "hero_krill",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/digger_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/digger_card.png"
   },
   {
     "id": 19,
     "name": "Shiv",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/shiv_sm.png"
+    "class_name": "hero_shiv",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/shiv_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/shiv_card.png"
   },
   {
     "id": 20,
     "name": "Ivy",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/tengu_sm.png"
+    "class_name": "hero_tengu",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/tengu_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/tengu_card.png"
   },
   {
     "id": 21,
     "name": "Kali",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/kali_sm.png"
+    "class_name": "hero_kali",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/kali_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/kali_card.png"
   },
   {
     "id": 25,
     "name": "Warden",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/warden_sm.png"
+    "class_name": "hero_warden",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/warden_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/warden_card.png"
   },
   {
     "id": 27,
     "name": "Yamato",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/yamato_sm.png"
+    "class_name": "hero_yamato",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/yamato_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/yamato_card.png"
   },
   {
     "id": 31,
     "name": "Lash",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/lash_sm.png"
+    "class_name": "hero_lash",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/lash_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/lash_card.png"
   },
   {
     "id": 35,
     "name": "Viscous",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/viscous_sm.png"
+    "class_name": "hero_viscous",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/viscous_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/viscous_card.png"
   },
   {
     "id": 38,
     "name": "Gunslinger",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/gunslinger_sm.png"
+    "class_name": "hero_gunslinger",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/gunslinger_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/gunslinger_sm.png"
   },
   {
     "id": 39,
     "name": "The Boss",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/yakuza_sm.png"
+    "class_name": "hero_yakuza",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/yakuza_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/yakuza_sm.png"
   },
   {
     "id": 48,
     "name": "Wrecker",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/wrecker_sm.png"
+    "class_name": "hero_wrecker",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/wrecker_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/wrecker_card.png"
   },
   {
     "id": 49,
     "name": "Rutger",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/rutger_sm.png"
+    "class_name": "hero_rutger",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/rutger_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/rutger_card.png"
   },
   {
     "id": 50,
     "name": "Pocket",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/synth_sm.png"
+    "class_name": "hero_synth",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/synth_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/synth_card.png"
   },
   {
     "id": 51,
     "name": "Thumper",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/thumper_sm.png"
+    "class_name": "hero_thumper",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/thumper_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/thumper_sm.png"
   },
   {
     "id": 52,
     "name": "Mirage",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/mirage_sm.png"
+    "class_name": "hero_mirage",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/mirage_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/mirage_card.png"
   },
   {
     "id": 53,
     "name": "Fathom",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/slork_sm.png"
+    "class_name": "hero_slork",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/slork_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/slork_card.png"
   },
   {
     "id": 54,
     "name": "Cadence",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/cadence_sm.png"
+    "class_name": "hero_cadence",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/cadence_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/cadence_sm.png"
   },
   {
     "id": 56,
@@ -172,122 +236,170 @@
   {
     "id": 58,
     "name": "Vyper",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/kali_sm.png"
+    "class_name": "hero_viper",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/kali_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/kali_card.png"
   },
   {
     "id": 59,
     "name": "Vandal",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/vandal_sm.png"
+    "class_name": "hero_vandal",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/vandal_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/vandal_card.png"
   },
   {
     "id": 60,
     "name": "Sinclair",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/magician_sm.png"
+    "class_name": "hero_magician",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/magician_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/magician_card.png"
   },
   {
     "id": 61,
     "name": "Trapper",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/trapper_sm.png"
+    "class_name": "hero_trapper",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/trapper_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/trapper_card.png"
   },
   {
     "id": 62,
     "name": "Raven",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/operative_sm.png"
+    "class_name": "hero_operative",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/operative_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/operative_card.png"
   },
   {
     "id": 63,
     "name": "Mina",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/vampirebat_sm.png"
+    "class_name": "hero_vampirebat",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/vampirebat_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/vampirebat_card.png"
   },
   {
     "id": 64,
     "name": "Drifter",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/drifter_sm.png"
+    "class_name": "hero_drifter",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/drifter_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/drifter_card.png"
   },
   {
     "id": 65,
     "name": "Venator",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/priest_sm.png"
+    "class_name": "hero_priest",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/priest_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/priest_card.png"
   },
   {
     "id": 66,
     "name": "Victor",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/frank_sm.png"
+    "class_name": "hero_frank",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/frank_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/frank_card.png"
   },
   {
     "id": 67,
     "name": "Paige",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/bookworm_sm.png"
+    "class_name": "hero_bookworm",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/bookworm_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/bookworm_card.png"
   },
   {
     "id": 68,
     "name": "Boho",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/hornet_sm.png"
+    "class_name": "hero_boho",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/hornet_sm.png",
+    "art": null
   },
   {
     "id": 69,
     "name": "The Doorman",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/doorman_sm.png"
+    "class_name": "hero_doorman",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/doorman_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/doorman_card.png"
   },
   {
     "id": 70,
     "name": "Skyrunner",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/skyrunner_sm.png"
+    "class_name": "hero_skyrunner",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/skyrunner_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/skyrunner_card.png"
   },
   {
     "id": 71,
     "name": "Swan",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/swan_sm.png"
+    "class_name": "hero_swan",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/swan_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/swan_card.png"
   },
   {
     "id": 72,
     "name": "Billy",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/punkgoat_sm.png"
+    "class_name": "hero_punkgoat",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/punkgoat_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/punkgoat_card.png"
   },
   {
     "id": 73,
     "name": "Druid",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/druid_sm.png"
+    "class_name": "hero_druid",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/druid_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/druid_card.png"
   },
   {
     "id": 74,
     "name": "Graf",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/graf_sm.png"
+    "class_name": "hero_graf",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/graf_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/graf_card.png"
   },
   {
     "id": 75,
     "name": "Fortuna",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/fortuna_sm.png"
+    "class_name": "hero_fortuna",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/fortuna_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/fortuna_card.png"
   },
   {
     "id": 76,
     "name": "Graves",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/necro_sm.png"
+    "class_name": "hero_necro",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/necro_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/necro_card.png"
   },
   {
     "id": 77,
     "name": "Apollo",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/fencer_sm.png"
+    "class_name": "hero_fencer",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/fencer_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/fencer_card.png"
   },
   {
     "id": 78,
     "name": "Deadman Danny",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/deadpack_sm.png"
+    "class_name": "hero_deadpack",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/deadpack_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/deadpack_card.png"
   },
   {
     "id": 79,
     "name": "Rem",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/familiar_sm.png"
+    "class_name": "hero_familiar",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/familiar_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/familiar_card.png"
   },
   {
     "id": 80,
     "name": "Silver",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/werewolf_sm.png"
+    "class_name": "hero_werewolf",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/werewolf_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/werewolf_card.png"
   },
   {
     "id": 81,
     "name": "Celeste",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/unicorn_sm.png"
+    "class_name": "hero_unicorn",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/unicorn_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/unicorn_card.png"
   },
   {
     "id": 82,
@@ -297,31 +409,43 @@
   {
     "id": 83,
     "name": "hero_testhero",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/nano_sm.png"
+    "class_name": "hero_testhero",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/nano_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/nano_card.png"
   },
   {
     "id": 84,
     "name": "Rat King",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/ratking_sm.png"
+    "class_name": "hero_ratking",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/ratking_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/ratking_card.png"
   },
   {
     "id": 85,
     "name": "Solomon",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/chessmaster_sm.png"
+    "class_name": "hero_chessmaster",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/chessmaster_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/chessmaster_card.png"
   },
   {
     "id": 86,
     "name": "Violet",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/artist_sm.png"
+    "class_name": "hero_artist",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/artist_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/artist_card.png"
   },
   {
     "id": 87,
     "name": "Nurse Harrow",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/nurse_sm.png"
+    "class_name": "hero_nurse",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/nurse_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/nurse_card.png"
   },
   {
     "id": 88,
     "name": "Baba",
-    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/baba_sm.png"
+    "class_name": "hero_baba",
+    "url": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/baba_sm.png",
+    "art": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/baba_card.png"
   }
 ]

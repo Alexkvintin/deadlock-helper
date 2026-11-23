@@ -99,7 +99,14 @@ namespace DeadlockOverlay {
    Notify(job);if(!network||!Current(job))return;
    try{if(!Fresh(Avatar(id),7)){var raw=Fetch("https://api.deadlock-api.com/v1/players/steam?account_ids="+id,token) as object[];var profile=(raw??new object[0]).Select(Json.Obj).FirstOrDefault(p=>Json.Number(p,"account_id")==id);if(profile!=null)ImageFile(Json.Str(profile,"avatarfull"),Avatar(id),true,token);}}catch(OperationCanceledException){throw;}catch{/* Optional avatar: use placeholder. */}
    Notify(job);if(!Current(job))return;
-   try{if(hero>0&&!Fresh(Art(hero),30)){var asset=Json.Obj(Fetch("https://api.deadlock-api.com/v1/assets/heroes/"+hero,token));ImageFile(Json.Str(Json.Obj(Json.Get(asset,"images")),"icon_hero_card"),Art(hero),false,token);}}catch(OperationCanceledException){throw;}catch{/* Local high-resolution art or placeholder remains available. */}
+   try{if(hero>0&&!Fresh(Art(hero),30)&&!File.Exists(AssetLibrary.Resolve(Path.Combine("local-art","hero-"+hero+".png")))){
+    string art=HeroCatalog.Art(hero);
+    if(string.IsNullOrEmpty(art)){
+     var asset=Json.Obj(Fetch("https://api.deadlock-api.com/v1/assets/heroes/"+hero,token));
+     if(Json.Number(asset,"id")==hero)art=Json.Str(Json.Obj(Json.Get(asset,"images")),"icon_hero_card");
+    }
+    ImageFile(art,Art(hero),false,token);
+   }}catch(OperationCanceledException){throw;}catch{/* Local high-resolution art or placeholder remains available. */}
    Notify(job);int completed=0;
    foreach(var m in history){token.ThrowIfCancellationRequested();if(!Current(job))return;string key=Key(id,m.Id);
     var cached=Get(id,m.Id);if(!Valid(cached,id,m))cached=null;DateTime retry;bool delayed;lock(gate)delayed=retryAfter.TryGetValue(key,out retry)&&retry>DateTime.UtcNow;

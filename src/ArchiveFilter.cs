@@ -15,6 +15,7 @@ namespace DeadlockOverlay {
    this.values=values;
    Select(Math.Max(0,Math.Min(index,values.Length-1)));
   }
+  public void SetSelection(int index){if(index>=0&&index<values.Length)Select(index);}
   void Select(int index){
    bool changed=SelectedIndex!=index;
    SelectedIndex=index;

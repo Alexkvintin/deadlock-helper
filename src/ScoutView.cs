@@ -30,6 +30,7 @@ namespace DeadlockOverlay {
    public ScoutMatch[] History,Recent;
    public PlayerInsight[] Tags;
    public int Main,OnHero;
+   public HeroPreference Preference;
   }
   long selected;int offset,extent;string tip="";float dpiOverride;
   // Deterministic renderer seam for offscreen DPI regression tests. Production uses DeviceDpi.
@@ -43,13 +44,15 @@ namespace DeadlockOverlay {
   public static string Rank(int badge){string[] names={"Unranked","Initiate","Seeker","Alchemist","Arcanist","Ritualist","Emissary","Archon","Oracle","Phantom","Ascendant","Eternus"};return ScoutProfileData.RankStep(badge).HasValue?names[badge/10]+" "+badge%10:"—";}
   RowData Data(ScoutRow row){
    var profile=Service.Get(row.Account);RowData data;var o=Options??new ScoutOptions();
-   string key=row.Hero+":"+L.Language+":"+o.Sample+":"+o.SmurfPercent+":"+o.Leaves+":"+o.DisabledTags;
+   int limit=historical!=null&&historical.Account==row.Account?profileHistoryLimit:20;
+   string key=row.Hero+":"+limit+":"+L.Language+":"+o.Sample+":"+o.SmurfPercent+":"+o.Leaves+":"+o.DisabledTags;
    if(summaries.TryGetValue(row.Account,out data)&&ReferenceEquals(data.Profile,profile)&&data.Key==key)return data;
    var history=ScoutStatistics.History(profile);
    var recent=history.Take(20).ToArray();
    var onHero=recent.Where(m=>row.Hero>0&&m.Hero==row.Hero).ToArray();
+   var preference=HeroPreference.Measure(history,limit);
    data=new RowData{Profile=profile,Key=key,History=history,Recent=recent,WinRate=ScoutStatistics.Rate(recent),
-    Tags=PlayerInsightEngine.Ordered(PlayerInsightEngine.Analyze(profile,row.Hero,o)),Main=ScoutStatistics.MainHero(profile),OnHero=onHero.Length,
+    Tags=PlayerInsightEngine.Ordered(PlayerInsightEngine.Analyze(profile,row.Hero,o)),Main=preference.MostPlayed.FirstOrDefault(),Preference=preference,OnHero=onHero.Length,
     HeroRate=onHero.Count(m=>m.Won.HasValue)>=5?ScoutStatistics.Rate(onHero):""};
    summaries[row.Account]=data;
    return data;
@@ -68,15 +71,25 @@ namespace DeadlockOverlay {
    if(Rows.Length==0){ScrollRange(0,H);TextAt(g,T("Waiting for roster…\nValid player IDs are needed. No rank or party is guessed.","Ожидание состава…\nНужны ID участников. Ранги и пати не подставляются."),15,Theme.Muted,new RectangleF(16,top,W-32,110));return;}
    var layout=ScoutLayout.Create(W);ScrollRange(layout.Extent,H-top);var saved=g.Save();g.SetClip(new RectangleF(0,top,W,Math.Max(1,H-top)));g.TranslateTransform(0,top-offset);
    for(int t=0;t<2;t++){int team=t==0?3:2;var roster=Rows.Where(r=>r.Team==team&&MatchesSearch(r)).OrderBy(r=>r.Slot).Take(6).ToArray();var header=layout.Headers[t];Color accent=team==3?Color.FromArgb(104,191,245):Theme.Gold;int known=roster.Count(r=>Service.Get(r.Account).Badge>0);
-    TextAt(g,(team==3?"ARCHMOTHER":"HIDDEN KING")+"   ·   "+T("ranks ","ранги ")+known+"/"+roster.Length,14,accent,header);
+    Theme.Fill(g,Color.FromArgb(43,accent),header,6);
+    TextAt(g,(team==3?"ARCHMOTHER":"HIDDEN KING"),14,accent,new RectangleF(header.X+9,header.Y+5,header.Width-110,20));
+    TextAt(g,T("ranks ","ранги ")+known+"/"+roster.Length,11,accent,new RectangleF(header.Right-83,header.Y+7,77,18));
     for(int i=0;i<6;i++){var box=layout.Cards[t*6+i];if(box.Bottom<offset||box.Top>offset+H-top)continue;if(i>=roster.Length){Theme.Fill(g,Color.FromArgb(18,29,34),box,10);TextAt(g,(search.Text.Length>0?T("No matching player","Нет подходящего игрока"):T("Waiting for player","Ожидание игрока")),14,Theme.Muted,new RectangleF(box.X+14,box.Y+15,box.Width-28,25));continue;}
      var row=roster[i];DrawRow(g,row,box,accent);var hit=new RectangleF(box.X,box.Y+top-offset,box.Width,box.Height);hits.Add(new KeyValuePair<RectangleF,ScoutRow>(hit,row));
     }
    }g.Restore(saved);
   }
-  void DrawRow(Graphics g,ScoutRow row,Rectangle box,Color accent){var data=Data(row);var p=data.Profile;int x=box.X,y=box.Y,w=box.Width;Theme.Fill(g,Color.FromArgb(23,35,40),box,10);PartyInfo party;if(!Parties.TryGetValue(row.Account,out party))party=PartyInfo.Unknown();
-   if(Options.HighlightParty&&ScoutDecorations.VisibleParty(party,Options)){using(var pen=new Pen(Color.FromArgb(255*Options.PartyIntensity/100,party.Color),1.6f)){if(party.Confidence==PartyConfidence.Likely)pen.DashStyle=DashStyle.Dash;using(var path=Theme.Round(new RectangleF(x+1,y+1,w-2,box.Height-2),10))g.DrawPath(pen,path);}ScoutGlyphs.Draw(g,"party",new RectangleF(x+w-98,y+82,18,18),party.Color);tips.Add(new KeyValuePair<RectangleF,string>(new RectangleF(x+w-98,y+82+rosterTop-offset,86,22),party.Reason));TextAt(g,party.Group+(party.Confidence==PartyConfidence.Likely?"?":""),12,party.Color,new RectangleF(x+w-76,y+82,64,20));}
-   var portrait=portraits.Get(row.Hero);if(portrait!=null)g.DrawImage(portrait,x+12,y+11,40,40);
+  void DrawRow(Graphics g,ScoutRow row,Rectangle box,Color accent){var data=Data(row);var p=data.Profile;int x=box.X,y=box.Y,w=box.Width;
+   Theme.Fill(g,quickAccount==row.Account?Theme.SurfaceRaised:Theme.Card,box,8);
+   Theme.Fill(g,accent,new RectangleF(x+2,y+15,3,box.Height-30),1);
+   PartyInfo party;if(!Parties.TryGetValue(row.Account,out party))party=PartyInfo.Unknown();
+   if(Options.HighlightParty&&ScoutDecorations.VisibleParty(party,Options)){
+    using(var pen=new Pen(Color.FromArgb(255*Options.PartyIntensity/100,party.Color),1.2f)){if(party.Confidence==PartyConfidence.Likely)pen.DashStyle=DashStyle.Dash;using(var path=Theme.Round(new RectangleF(x+1,y+1,w-2,box.Height-2),8))g.DrawPath(pen,path);}
+    ScoutGlyphs.Draw(g,"party",new RectangleF(x+w-59,y+76,17,17),party.Color);
+    tips.Add(new KeyValuePair<RectangleF,string>(new RectangleF(x+w-59,y+76+rosterTop-offset,51,19),ScoutProfileData.Tip(party.Confidence==PartyConfidence.Likely?"likely":"party")));
+    TextAt(g,party.Group+(party.Confidence==PartyConfidence.Likely?"?":""),11,party.Color,new RectangleF(x+w-38,y+77,32,18));
+   }
+   ProfileVisuals.Portrait(g,portraits.Get(row.Hero),new RectangleF(x+12,y+11,40,40),LocalSnapshot.HeroName(row.Hero));
    var rank=ranks.Get(Service.RankImage(p.Badge));if(rank!=null)g.DrawImage(rank,x+w-40,y+9,28,28);
    TextAt(g,string.IsNullOrEmpty(row.Name)?"Account "+row.Account:row.Name,15,Theme.Ink,new RectangleF(x+62,y+9,Math.Max(10,w-116),22));
    float rankWidth=rank==null?103:88;
@@ -84,15 +97,13 @@ namespace DeadlockOverlay {
    TextAt(g,Rank(p.Badge),13,accent,new RectangleF(x+w-rankWidth-10,y+37,rankWidth,19));
    if(!string.IsNullOrEmpty(row.Name))tips.Add(new KeyValuePair<RectangleF,string>(new RectangleF(x+62,y+9+rosterTop-offset,Math.Max(10,w-116),22),row.Name));
    DrawRowMemory(g,row,x,y,w);
-   if(!p.Loaded){TextAt(g,!Options.Network?T("Network analysis off","Сетевой анализ выключен"):p.Error.Length>0?T("Source unavailable — retry scheduled","Источник недоступен — повтор запланирован"):T("Loading public statistics…","Загрузка публичной статистики…"),13,Theme.Muted,new RectangleF(x+12,y+62,w-24,42));return;}
+   if(!p.Loaded){TextAt(g,!Options.Network?T("Offline","Офлайн"):p.Error.Length>0?T("Source unavailable","Источник недоступен"):T("Loading…","Загрузка…"),13,Theme.Muted,new RectangleF(x+12,y+61,w-24,24));return;}
    var recent=data.Recent;TextAt(g,"WR "+data.WinRate,13,Theme.Ink,new RectangleF(x+12,y+57,w*.48f-12,20));
-   int at=x+12;foreach(var match in recent.Take(5)){var img=portraits.Get(match.Hero);if(img!=null)g.DrawImage(img,at,y+82,21,21);using(var ink=new SolidBrush(match.Won==true?Theme.Green:match.Won==false?Color.FromArgb(236,116,112):Theme.Muted))g.FillRectangle(ink,at,y+105,21,2);at+=27;}
-   int tagX=x+12;var ordered=data.Tags.Where(t=>t.Key=="main"?Options.HighlightMain:t.Key=="new"?Options.HighlightNew:Options.HighlightTags).ToArray();foreach(var tag in ordered.Take(4)){var rect=new RectangleF(tagX,y+114,19,19);ScoutGlyphs.Draw(g,tag.Key,rect,Theme.Green);tips.Add(new KeyValuePair<RectangleF,string>(new RectangleF(rect.X,rect.Y+rosterTop-offset,rect.Width,rect.Height),ScoutProfileData.Tip(tag.Key)));tagX+=25;}
-   if(ordered.Length>4){var more=new RectangleF(tagX,y+114,38,20);TextAt(g,"+"+(ordered.Length-4),13,Theme.Green,more);tips.Add(new KeyValuePair<RectangleF,string>(new RectangleF(more.X,more.Y+rosterTop-offset,more.Width,more.Height),string.Join("\n",ordered.Skip(4).Select(t=>ScoutProfileData.Tip(t.Key)))));}
+   int tagX=x+12;var ordered=data.Tags.Where(t=>t.Key=="main"?Options.HighlightMain:t.Key=="new"?Options.HighlightNew:Options.HighlightTags).ToArray();foreach(var tag in ordered.Take(5)){var rect=new RectangleF(tagX,y+88,18,18);ScoutGlyphs.Draw(g,tag.Key,rect,tag.Key=="leaver"?Theme.Loss:Theme.Gold);tips.Add(new KeyValuePair<RectangleF,string>(new RectangleF(rect.X,rect.Y+rosterTop-offset,rect.Width,rect.Height),ScoutProfileData.Tip(tag.Key)));tagX+=23;}
    string main=data.Main==0?"—":LocalSnapshot.HeroName(data.Main);bool stale=(DateTime.UtcNow-p.Fetched).TotalMinutes>=30;
-   TextAt(g,T("Main ","Мейн ")+main,12,stale?Theme.Gold:Theme.Muted,new RectangleF(x+w*.48f,y+57,w*.52f-12,20));
+   TextAt(g,T("Most played ","Чаще всего ")+main,12,stale?Theme.Gold:Theme.Muted,new RectangleF(x+w*.48f,y+57,w*.52f-12,20));
    if(w>=230){
-    var experience=new RectangleF(x+w-105,y+123,93,17);
+    var experience=new RectangleF(x+w-199,y+78,126,17);
     TextAt(g,T("Hero ","Герой ")+data.OnHero+"/"+recent.Length,11,Theme.Muted,experience);
     if(data.HeroRate.Length>0){experience.Y+=rosterTop-offset;tips.Add(new KeyValuePair<RectangleF,string>(experience,T("Current hero WR ","Винрейт на герое ")+data.HeroRate));}
    }

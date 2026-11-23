@@ -41,7 +41,8 @@ namespace DeadlockOverlay {
             long owner=!state.Spectator&&owners.Length==1?owners[0].AccountId:0;
             return new MatchSummary {MatchId=state.MatchId,Reason=reason,WinningTeam=state.WinningTeam,DurationSeconds=state.DurationSeconds,
                 OwnerAccount=owner,RecordedPhase=state.Phase,Captured=DateTime.UtcNow,Fresh=state.Healthy&&state.Connected(DateTime.UtcNow)&&players.All(p=>(DateTime.UtcNow-p.Updated).TotalSeconds<15),
-                Players=players.Select(p=>new Player{SteamId=p.SteamId,Slot=p.Slot,Team=p.Team,Hero=p.Hero,Name=p.Name,HeroName=p.HeroName,Damage=p.Damage,ObjectDamage=p.ObjectDamage,Healing=p.Healing,Kills=p.Kills,Deaths=p.Deaths,Assists=p.Assists,Souls=p.Souls,UnspentSouls=p.UnspentSouls,Updated=p.Updated}).ToArray()};
+                Players=players.Select(p=>new Player{SteamId=p.SteamId,Slot=p.Slot,Team=p.Team,Hero=p.Hero,HeroSource=p.HeroSource,HeroObserved=p.HeroObserved,
+                    Name=p.Name,HeroName=p.HeroName,Damage=p.Damage,ObjectDamage=p.ObjectDamage,Healing=p.Healing,Kills=p.Kills,Deaths=p.Deaths,Assists=p.Assists,Souls=p.Souls,UnspentSouls=p.UnspentSouls,Updated=p.Updated}).ToArray()};
         }
         public ImpactRow[] Rank(){return ImpactProcessor.Rank(Players);}
         public static MatchSummary LoadSaved(long match){

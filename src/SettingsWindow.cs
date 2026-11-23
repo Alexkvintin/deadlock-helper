@@ -26,20 +26,38 @@ namespace DeadlockOverlay {
 #endif
         protected override bool ShowWithoutActivation{get{return true;}}
         readonly Panel pageHost=new Panel();
-        readonly SettingsPage[] pages=new SettingsPage[11];
+        readonly SettingsPage[] pages=new SettingsPage[15];
         bool starting=true; int page=0,selectedPage=0;
         readonly FlowLayoutPanel navigation=new FlowLayoutPanel();
         readonly Label pageTitle=new Label();
         readonly Panel header=new Panel();
+        readonly FlowLayoutPanel categories=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,WrapContents=true,Padding=new Padding(16,0,8,5),BackColor=Theme.Background};
+        int settingCategory=7;
         OverlayPreview preview;readonly System.Collections.Generic.Dictionary<int,CheckBox> partChecks=new System.Collections.Generic.Dictionary<int,CheckBox>();
         readonly ArtCache art=new ArtCache();Bitmap background;int backgroundRevision;
-        string[] PageNames{get{return new[]{L.Choose("General","Общие"),L.Choose("Overlay","Оверлей"),L.Choose("Statistics","Статистика"),L.Choose("Appearance","Внешний вид"),L.Choose("Hotkeys","Горячие клавиши"),L.Choose("About","О программе"),"Scout",L.Choose("Scout Settings","Настройки Scout"),L.Choose("Match History","История матчей"),L.Choose("Player Search","Поиск игроков"),L.Choose("My Profile","Мой профиль")};}}
+        string[] PageNames{get{return new[]{L.Choose("General","Общие"),L.Choose("Overlay","Оверлей"),L.Choose("Statistics","Статистика"),L.Choose("Appearance","Внешний вид"),L.Choose("Hotkeys","Горячие клавиши"),L.Choose("About","О программе"),"Scout",L.Choose("Settings","Настройки"),L.Choose("Match History","История матчей"),L.Choose("Player Search","Поиск игроков"),L.Choose("My Profile","Мой профиль"),L.Choose("Player tags","Метки игроков"),L.Choose("Party detection","Определение пати"),L.Choose("Privacy & data","Данные и приватность"),L.Choose("Performance","Производительность")};}}
         void Add(Control c){pages[page].AddSetting(c);}
-        public void SelectPage(int index){if(index==3)index=1;if(index<0||index>=pages.Length)return;SuspendLayout();selectedPage=index;pageTitle.Visible=index!=6;pageHost.SuspendLayout();int host=index>=8?8:index;for(int i=0;i<pages.Length;i++)pages[i].Visible=i==host;pages[host].BringToFront();pages[host].PerformLayout();if(index>=8&&Archive!=null)Archive.Select(index);pageHost.ResumeLayout(true);pageHost.Invalidate(true);pageTitle.Text=PageNames[index];foreach(Control c in navigation.Controls){int target=(int)c.Tag;c.Text=PageNames[target];c.BackColor=target==index?Color.FromArgb(27,64,61):Theme.Background;}if(preview!=null){preview.Visible=index==1;preview.Width=Math.Max(360,Math.Min(700,ClientSize.Width/2));preview.Invalidate();}ResumeLayout(true);FitNavigation();}
+        public void SelectPage(int index){
+            if(index==3)index=1;
+            if(index<0||index>=pages.Length)return;
+            bool archive=index>=8&&index<=10;
+            bool config=index==7||index>=11;
+            if(config)settingCategory=index;
+            int host=archive?8:index;
+            SuspendLayout();selectedPage=index;pageTitle.Visible=index!=6;categories.Visible=config;
+            pageHost.SuspendLayout();
+            for(int i=0;i<pages.Length;i++)pages[i].Visible=i==host;
+            pages[host].BringToFront();pages[host].PerformLayout();if(archive&&Archive!=null)Archive.Select(index);
+            pageHost.ResumeLayout(true);pageHost.Invalidate(true);pageTitle.Text=config?PageNames[7]:PageNames[index];
+            foreach(Control c in navigation.Controls){int target=(int)c.Tag;c.Text=PageNames[target];c.BackColor=target==index||target==7&&config?Theme.SurfaceRaised:Theme.Background;c.ForeColor=target==index||target==7&&config?Theme.Gold:Theme.Muted;}
+            foreach(Control c in categories.Controls){int target=(int)c.Tag;c.Text=target==7?"Scout":PageNames[target];c.BackColor=target==index?Theme.SurfaceRaised:Theme.Card;c.ForeColor=target==index?Theme.Gold:Theme.Ink;}
+            if(preview!=null){preview.Visible=index==1;preview.Width=Math.Max(300,Math.Min(700,ClientSize.Width/2));preview.Invalidate();}
+            ResumeLayout(true);FitNavigation();
+        }
         public void AttachArchive(ArchiveWorkspace archive){Archive=archive;pages[8].Controls.Add(archive);archive.BringToFront();}
-        public void SetSteamCaption(string caption,Image image){var old=steamButton.Image;steamButton.Image=image;steamButton.Text=caption;steamButton.ImageAlign=ContentAlignment.MiddleLeft;if(old!=null)old.Dispose();}
+        public void SetSteamCaption(string caption,Image image){var old=steamButton.Image;steamButton.Image=image;steamButton.Text=caption;steamButton.ImageAlign=caption.Length==0?ContentAlignment.MiddleCenter:ContentAlignment.MiddleLeft;steamButton.AccessibleName=caption.Length==0?L.Choose("Sign in through Steam","Войти через Steam"):caption;if(old!=null)old.Dispose();}
         public void ShowSteamMenu(ContextMenuStrip menu){menu.Closed+=(s,e)=>menu.Dispose();menu.Show(steamButton,0,steamButton.Height);}
-        void FitNavigation(){if(navigation==null)return;float dpi=DeviceDpi/96f;var buttons=navigation.Controls.Cast<Control>().Where(c=>c.Visible).ToArray();if(buttons.Length==0)return;int available=Math.Max(1,navigation.ClientSize.Height-navigation.Padding.Vertical);int height=Math.Min((int)(46*dpi),Math.Max((int)(29*dpi),available/buttons.Length-(int)(4*dpi)));foreach(var button in buttons){button.Height=height;button.Margin=new Padding(0,0,0,(int)(4*dpi));}}
+        void FitNavigation(){if(navigation==null)return;float dpi=DeviceDpi/96f;var buttons=navigation.Controls.Cast<Control>().ToArray();if(buttons.Length==0)return;int available=Math.Max(1,navigation.ClientSize.Height-navigation.Padding.Vertical);int gap=Math.Min((int)(4*dpi),available/(buttons.Length*6));int height=Math.Max(1,Math.Min((int)(43*dpi),available/buttons.Length-gap));foreach(var button in buttons){button.Height=height;button.Width=Math.Max(1,navigation.ClientSize.Width-navigation.Padding.Horizontal);button.Margin=new Padding(0,0,0,gap);}}
         protected override void OnShown(EventArgs e){base.OnShown(e);Design.Fit(this);FitNavigation();}
         protected override void Dispose(bool disposing){if(disposing){art.Dispose();if(background!=null)background.Dispose();if(steamButton.Image!=null)steamButton.Image.Dispose();}base.Dispose(disposing);}
         protected override void OnPaintBackground(PaintEventArgs e){
@@ -60,14 +78,15 @@ namespace DeadlockOverlay {
             var title=new Label{Text="DEADLOCK HELPER",Font=new Font("Palatino Linotype",23,FontStyle.Regular),ForeColor=Theme.Gold,AutoSize=true,Location=new Point(26,18),BackColor=Color.Transparent};header.Controls.Add(title);
             header.Controls.Add(new Label{Text="by kvintin",Font=new Font("Bahnschrift",10),ForeColor=Theme.Green,AutoSize=true,Location=new Point(29,54),BackColor=Color.Transparent});
             steamButton.Anchor=AnchorStyles.Right|AnchorStyles.Top;steamButton.Location=new Point(Math.Max(0,header.Width-224),22);steamButton.Text="Steam ▾";steamButton.Click+=(s,e)=>{if(SteamMenu!=null)SteamMenu();};header.Controls.Add(steamButton);header.Resize+=(s,e)=>steamButton.Left=Math.Max(0,header.ClientSize.Width-steamButton.Width-20);Theme.Skin(steamButton);
-            navigation.Dock=DockStyle.Left;navigation.Width=185;navigation.FlowDirection=FlowDirection.TopDown;navigation.WrapContents=false;navigation.AutoScroll=true;navigation.Padding=new Padding(12,18,10,0);navigation.BackColor=Theme.Background;
-            foreach(int target in new[]{0,1,2,4,6,8,9,10,7,5}){var b=new Button{Text=PageNames[target],Tag=target,Width=155,Height=46,TextAlign=ContentAlignment.MiddleLeft,Margin=new Padding(0,0,0,8)};b.Click+=(a,e)=>SelectPage(target);navigation.Controls.Add(b);}
+            navigation.Dock=DockStyle.Left;navigation.Width=168;navigation.FlowDirection=FlowDirection.TopDown;navigation.WrapContents=false;navigation.Padding=new Padding(12,13,10,0);navigation.BackColor=Theme.Background;
+            foreach(int target in new[]{6,8,9,10,0,1,2,4,7,5}){var b=new Button{Text=PageNames[target],Tag=target,Width=146,Height=43,AutoEllipsis=true,TextAlign=ContentAlignment.MiddleLeft,Margin=new Padding(0,0,0,6)};b.Click+=(a,e)=>SelectPage(target==7?settingCategory:target);navigation.Controls.Add(b);}
+            foreach(int target in new[]{7,11,12,13,14}){var b=new Button{Tag=target,AutoSize=true,Height=35};b.Click+=(s,e)=>SelectPage(target);Theme.Skin(b);categories.Controls.Add(b);}
             preview=new OverlayPreview(settings){Dock=DockStyle.Right,Width=530};
             pageTitle.BackColor=Color.FromArgb(16,24,29);pageTitle.Dock=DockStyle.Top;pageTitle.Height=62;pageTitle.Font=new Font("Bahnschrift",21,FontStyle.Regular);pageTitle.Padding=new Padding(24,18,0,0);pageTitle.ForeColor=Theme.Ink;
-            var content=new Panel{Dock=DockStyle.Fill,BackColor=Color.FromArgb(16,24,29)};content.Controls.Add(pageHost);content.Controls.Add(pageTitle);Controls.Add(content);Controls.Add(preview);Controls.Add(navigation);Controls.Add(header);
+            var content=new Panel{Dock=DockStyle.Fill,BackColor=Theme.Background};content.Controls.Add(pageHost);content.Controls.Add(categories);content.Controls.Add(pageTitle);Controls.Add(content);Controls.Add(preview);Controls.Add(navigation);Controls.Add(header);
             Resize+=(a,e)=>{FitNavigation();preview.Visible=selectedPage==1;preview.Width=Math.Max(340,Math.Min(700,ClientSize.Width/2));};
             status.AutoSize=false; status.Size=new Size(405,58); status.ForeColor=Color.FromArgb(100,220,192); Add(status);
-            var language=new ScrollSafeComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=400};language.Items.AddRange(new object[]{"English (EN)",L.T("Русский (RU)")});language.SelectedIndex=settings.Language=="ru"?1:0;
+            var language=new ArchiveFilter();language.Fill(settings.Language=="ru"?1:0,new[]{"English (EN)","Русский (RU)"});
             language.SelectedIndexChanged+=(a,b)=>{settings.Language=language.SelectedIndex==1?"ru":"en";L.Language=settings.Language;L.Apply(this);foreach(var translate in scoutTranslations)translate();if(Archive!=null)Archive.Translate();SelectPage(selectedPage);Save();};Add(language);
             var automatic=Check(L.T("Автоматически определять активный матч"),settings.AutoMatch,v=>settings.AutoMatch=v);
             Check(L.Choose("Screen recognition (match, hero, clock)","Распознавание экрана (матч, герой, время)"),settings.ScreenRecognition,v=>settings.ScreenRecognition=v);
@@ -103,11 +122,20 @@ namespace DeadlockOverlay {
             Check(L.T("Отобразить хилл (лечение героев)"),settings.ShowHealing,v=>settings.ShowHealing=v);
             Check(L.T("Показывать полосы урона"),settings.Bars,v=>settings.Bars=v);
             Check(L.T("Сокращать большие числа (12.5k)"),settings.Compact,v=>settings.Compact=v);
-            page=4;Section(L.Choose("ALL PANELS","ВСЕ ПАНЕЛИ"));var hk=new ScrollSafeComboBox { DropDownStyle=ComboBoxStyle.DropDownList, Width=400,Margin=new Padding(0,10,0,7) };
-            for(int i=1;i<=12;i++) hk.Items.Add(L.T("Скрыть / показать: Ctrl + Shift + F")+i);
-            hk.SelectedIndex=settings.Hotkey-112; hk.SelectedIndexChanged+=(a,b)=>{int key=112+hk.SelectedIndex;if(Array.IndexOf(settings.PartHotkeys,key)>=0){hk.SelectedIndex=settings.Hotkey-112;return;}settings.Hotkey=key;Save();}; Add(hk);
+            page=4;Section(L.Choose("ALL PANELS","ВСЕ ПАНЕЛИ"));var hk=new ArchiveFilter();
+            string[] shortcuts=Enumerable.Range(1,12).Select(i=>"Ctrl + Shift + F"+i).ToArray();
+            hk.Fill(settings.Hotkey-112,shortcuts);hk.SelectedIndexChanged+=(a,b)=>{int key=112+hk.SelectedIndex;if(Array.IndexOf(settings.PartHotkeys,key)>=0){hk.SetSelection(settings.Hotkey-112);return;}settings.Hotkey=key;Save();};Add(hk);
             Section(L.Choose("INDIVIDUAL PANELS · CTRL + SHIFT","ОТДЕЛЬНЫЕ ПАНЕЛИ · CTRL + SHIFT"));
-            for(int i=0;i<6;i++){int part=i;Add(new Label{Text=LayoutHandle.Names[i],AutoSize=true});var bind=new ScrollSafeComboBox{DropDownStyle=ComboBoxStyle.DropDownList};bind.Items.Add(L.Choose("Not assigned","Не назначено"));for(int n=1;n<=12;n++)bind.Items.Add("Ctrl + Shift + F"+n);bind.SelectedIndex=settings.PartHotkeys[i]==0?0:settings.PartHotkeys[i]-111;bind.SelectedIndexChanged+=(a,b)=>{int key=bind.SelectedIndex==0?0:bind.SelectedIndex+111;bool duplicate=key!=0&&(key==settings.Hotkey||Array.FindIndex(settings.PartHotkeys,k=>k==key)!=-1&&settings.PartHotkeys[part]!=key);if(duplicate){bind.SelectedIndex=settings.PartHotkeys[part]==0?0:settings.PartHotkeys[part]-111;return;}settings.PartHotkeys[part]=key;Save();};Add(bind);}
+            for(int i=0;i<6;i++){
+                int part=i;Add(new Label{Text=LayoutHandle.Names[i],AutoSize=true});var bind=new ArchiveFilter();
+                Action label=()=>bind.Fill(settings.PartHotkeys[part]==0?0:settings.PartHotkeys[part]-111,new[]{L.Choose("Not assigned","Не назначено")}.Concat(shortcuts).ToArray());
+                label();scoutTranslations.Add(label);
+                bind.SelectedIndexChanged+=(a,b)=>{int key=bind.SelectedIndex==0?0:bind.SelectedIndex+111;
+                    bool duplicate=key!=0&&(key==settings.Hotkey||Array.FindIndex(settings.PartHotkeys,k=>k==key)!=-1&&settings.PartHotkeys[part]!=key);
+                    if(duplicate){bind.SetSelection(settings.PartHotkeys[part]==0?0:settings.PartHotkeys[part]-111);return;}
+                    settings.PartHotkeys[part]=key;Save();};
+                Add(bind);
+            }
             Add(new Label{Text=L.Choose("Already assigned shortcuts cannot be reused. Each shortcut toggles only its own panel.","Занятое сочетание нельзя назначить повторно. Каждый бинд переключает только свой блок."),AutoSize=true});
             page=0;Check(L.T("Запускать с Windows (в трей)"),settings.Autostart,v=>{if(!UiReview.Active)SettingsManager.SetAutostart(v);settings.Autostart=v;});
             page=5;Section("DEADLOCK HELPER BY KVINTIN   v"+Application.ProductVersion);
@@ -119,9 +147,11 @@ namespace DeadlockOverlay {
             Button(L.Choose("Suggest an idea","Предложить идею"),()=>Process.Start("https://github.com/Alexkvintin/deadlock-helper/issues/new?template=idea.yml"));
             Button(L.Choose("Report an issue","Сообщить об ошибке"),()=>Process.Start("https://github.com/Alexkvintin/deadlock-helper/issues/new?template=bug.yml"));
             Add(new Label{Text=L.Choose("Independent companion. Not affiliated with Valve.\nGame artwork belongs to its respective owners.","Независимое приложение. Не связано с Valve.\nПрава на игровые материалы принадлежат их владельцам."),Width=400,Height=65,ForeColor=Theme.Muted});
-            Check(L.T("Диагностика ресурсов (раз в 30 секунд)"),settings.Diagnostics,v=>settings.Diagnostics=v);
-            Check(L.Choose("Live state diagnostic log (optional)","Журнал игрового состояния (по желанию)"),settings.LiveValidationDiagnostics,v=>settings.LiveValidationDiagnostics=v);
+            page=14;
+            ScoutCheck("Resource diagnostics (every 30 seconds)","Диагностика ресурсов (раз в 30 секунд)",settings.Diagnostics,v=>settings.Diagnostics=v);
+            ScoutCheck("Live state diagnostic log","Журнал игрового состояния",settings.LiveValidationDiagnostics,v=>settings.LiveValidationDiagnostics=v);
             Button(L.T("Открыть настройки и журнал"),()=>Process.Start("explorer.exe",SettingsManager.Folder));
+            page=5;
             Button(L.T("Завершить приложение"),()=>Application.Exit());
             var note=new Label { Text=L.T("Закрытие окна сворачивает приложение в трей.\nTab и Alt+Tab не скрывают панели.\nПосле настройки снимите галочку перемещения."),AutoSize=true,ForeColor=Color.FromArgb(146,156,170),Margin=new Padding(0,12,0,12) }; Add(note);
             FormClosing+=(a,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;EndLayoutEdit();Hide();}};
@@ -131,40 +161,61 @@ namespace DeadlockOverlay {
             Theme.Skin(pageHost);Theme.Skin(navigation);SelectPage(0);starting=false;
         }
         void ScoutSettings(){
-            page=7;Section("PLAYER SCOUT");
+            page=7;SettingIntro("Scout","Scout","Roster, rank and match context on your second screen.","Состав, ранги и контекст матча на втором экране.");
             ScoutCheck("Enable Scout","Включить Scout",settings.Scout.Enabled,v=>settings.Scout.Enabled=v);
-            ScoutCheck("Public API analysis (sends player Account IDs)","Анализ через публичный API (передаёт Account ID игроков)",settings.Scout.Network,v=>settings.Scout.Network=v);
             ScoutCheck("Open on another monitor without focus","Открывать на другом мониторе без фокуса",settings.Scout.AutoOpen,v=>settings.Scout.AutoOpen=v);
-            var monitors=new ScrollSafeComboBox{DropDownStyle=ComboBoxStyle.DropDownList};monitors.Items.Add(L.Choose("Automatic additional monitor","Автоматически другой монитор"));foreach(var screen in Screen.AllScreens)monitors.Items.Add(screen.DeviceName);monitors.SelectedIndex=Math.Max(0,monitors.Items.IndexOf(settings.Scout.Monitor));scoutTranslations.Add(()=>monitors.Items[0]=L.Choose("Automatic additional monitor","Автоматически другой монитор"));monitors.SelectedIndexChanged+=(a,e)=>{settings.Scout.Monitor=monitors.SelectedIndex==0?"":monitors.SelectedItem.ToString();Save();};Add(monitors);
+            var monitor=new ArchiveFilter();var screens=UiReview.Active?new string[0]:Screen.AllScreens.Select(s=>s.DeviceName).ToArray();
+            Action showMonitors=()=>monitor.Fill(Array.IndexOf(screens,settings.Scout.Monitor)+1,new[]{L.Choose("Automatic second monitor","Автоматически второй монитор")}.Concat(screens).ToArray());
+            showMonitors();scoutTranslations.Add(showMonitors);monitor.SelectedIndexChanged+=(a,e)=>{settings.Scout.Monitor=monitor.SelectedIndex==0?"":screens[monitor.SelectedIndex-1];Save();};Add(monitor);
+            ScoutCheck("Highlight personal notes and encounters","Выделять личные заметки и встречи",settings.Scout.HighlightNotes,v=>settings.Scout.HighlightNotes=v);
+            page=11;SettingIntro("Player tags","Метки игроков","Tags describe the available sample. Select which indicators appear in Scout.","Метки описывают доступную выборку. Выберите, какие индикаторы будут видны в Scout.");
             ScoutNumber("Ranked sample (20–30)","Рейтинговая выборка (20–30)",20,30,settings.Scout.Sample,v=>settings.Scout.Sample=v);
             ScoutNumber("SMURF win rate above (%)","СМУРФ: винрейт выше (%)",70,99,Math.Max(70,settings.Scout.SmurfPercent),v=>settings.Scout.SmurfPercent=v);
+            SettingHint("Minimum ranked win rate for the statistical SMURF indicator.","Минимальный процент побед в рейтинге для статистической метки СМУРФ.");
             ScoutNumber("Confirmed early departures","Подтверждённые выходы",1,20,settings.Scout.Leaves,v=>settings.Scout.Leaves=v);
-            ScoutNumber("Low efficiency percentile (reserved)","Процентиль низкой эффективности (резерв)",1,40,settings.Scout.LowPercentile,v=>settings.Scout.LowPercentile=v);
-            ScoutNumber("Low efficiency matches (reserved)","Матчей с низкой эффективностью (резерв)",10,20,settings.Scout.LowGames,v=>settings.Scout.LowGames=v);
+            page=12;SettingIntro("Party detection","Определение пати","Dashed borders show groups inferred from earlier matches.","Пунктир показывает группы, предположенные по прошлым матчам.");
             ScoutCheck("Show party groups","Показывать пати",settings.Scout.ShowParty,v=>settings.Scout.ShowParty=v);
             ScoutCheck("Include likely groups (dashed)","Вероятные пати (пунктир)",settings.Scout.ShowLikelyParty,v=>settings.Scout.ShowLikelyParty=v);
             ScoutCheck("Party marks in overlay","Метки пати в оверлее",settings.Scout.OverlayParty,v=>settings.Scout.OverlayParty=v);
             ScoutNumber("Party highlight intensity (%)","Интенсивность выделения пати (%)",15,100,settings.Scout.PartyIntensity,v=>settings.Scout.PartyIntensity=v);
-            ScoutCheck("Highlight personal notes and encounters","Выделять личные заметки и встречи",settings.Scout.HighlightNotes,v=>settings.Scout.HighlightNotes=v);
+            ScoutCheck("Highlight parties in Scout","Выделять пати в Scout",settings.Scout.HighlightParty,v=>settings.Scout.HighlightParty=v);
+            page=11;
             ScoutCheck("Highlight MAIN","Выделять MAIN",settings.Scout.HighlightMain,v=>settings.Scout.HighlightMain=v);
             ScoutCheck("Highlight other statistical tags","Выделять прочие статистические метки",settings.Scout.HighlightTags,v=>settings.Scout.HighlightTags=v);
-            ScoutCheck("Highlight parties in Scout","Выделять пати в Scout",settings.Scout.HighlightParty,v=>settings.Scout.HighlightParty=v);
             ScoutCheck("Highlight limited hero experience","Выделять малый опыт на герое",settings.Scout.HighlightNew,v=>settings.Scout.HighlightNew=v);
             string[] keys={"smurf","leaver","main","new","streak"};string[] en={"SMURF","LEAVER","MAIN","NEW TO HERO","WIN STREAK"};string[] ru={"СМУРФ","РУИНЕР","МЕЙНЕР","НОВИЧОК","ВИНСТРИК"};
             for(int i=0;i<keys.Length;i++){string key=keys[i];ScoutCheck(en[i],ru[i],!(settings.Scout.DisabledTags??"").Split(',').Contains(key),v=>{var list=(settings.Scout.DisabledTags??"").Split(',').Where(x=>x.Length>0&&x!=key).ToList();if(!v)list.Add(key);settings.Scout.DisabledTags=string.Join(",",list);});}
+            page=13;SettingIntro("Privacy & data","Данные и приватность","Personal notes and encounters stay on this device.","Личные заметки и встречи хранятся на этом устройстве.");
+            ScoutCheck("Public API analysis (sends player Account IDs)","Анализ через публичный API (передаёт Account ID игроков)",settings.Scout.Network,v=>settings.Scout.Network=v);
+            var notes=Button(L.Choose("Open personal notes","Открыть личные заметки"),()=>Scout.ShowNotes());
+            scoutTranslations.Add(()=>notes.Text=L.Choose("Open personal notes","Открыть личные заметки"));
+            page=14;SettingIntro("Advanced settings","Расширенные настройки","Local diagnostics for investigating match and performance issues.","Локальная диагностика подключения к матчу и производительности.");
+            ScoutNumber("Low efficiency percentile (reserved)","Процентиль низкой эффективности (резерв)",1,40,settings.Scout.LowPercentile,v=>settings.Scout.LowPercentile=v);
+            ScoutNumber("Low efficiency matches (reserved)","Матчей с низкой эффективностью (резерв)",10,20,settings.Scout.LowGames,v=>settings.Scout.LowGames=v);
         }
-        void ScoutNumber(string en,string ru,int min,int max,int value,Action<int> set){var label=new Label{Text=L.Choose(en,ru),AutoSize=true};Add(label);scoutTranslations.Add(()=>label.Text=L.Choose(en,ru));var number=new NumericUpDown{Minimum=min,Maximum=max,Value=Math.Max(min,Math.Min(max,value))};number.ValueChanged+=(a,e)=>{set((int)number.Value);Save();};Add(number);}
+        void SettingHint(string en,string ru){var label=new Label{AutoSize=true,Text=L.Choose(en,ru)};Add(label);label.ForeColor=Theme.Muted;scoutTranslations.Add(()=>label.Text=L.Choose(en,ru));}
+        void SettingIntro(string en,string ru,string detailEn,string detailRu){var title=new Label{AutoSize=true,Font=new Font("Georgia",19),Text=L.Choose(en,ru)};Add(title);scoutTranslations.Add(()=>title.Text=L.Choose(en,ru));SettingHint(detailEn,detailRu);}
+        void ScoutNumber(string en,string ru,int min,int max,int value,Action<int> set){
+            var slider=new RangeSlider{Minimum=min,Maximum=max,Value=value};
+            var label=new Label{Text=L.Choose(en,ru)+"  ·  "+slider.Value,AutoSize=true};
+            Action display=()=>label.Text=L.Choose(en,ru)+"  ·  "+slider.Value;
+            Add(label);Add(slider);scoutTranslations.Add(display);
+            slider.ValueChanged+=(a,e)=>{display();set(slider.Value);if(!slider.Capture)Save();};
+            slider.MouseCaptureChanged+=(a,e)=>{if(!slider.Capture)Save();};
+        }
         void ScoutCheck(string en,string ru,bool value,Action<bool> set){var c=Check(L.Choose(en,ru),value,set);scoutTranslations.Add(()=>c.Text=L.Choose(en,ru));}
         void PartCheck(int part){partChecks[part]=Check(L.Choose("Show ","Показывать ")+LayoutHandle.Names[part],settings.ShowHudPart(part),value=>{if(settings.ShowHudPart(part)!=value)settings.TogglePart(part);});}
         public void SyncVisibility(){bool was=starting;starting=true;foreach(var pair in partChecks)pair.Value.Checked=settings.ShowHudPart(pair.Key);starting=was;if(preview!=null)preview.Invalidate();}
         public void SetStatus(string text) { if(status.Text!=text) status.Text=L.ToLanguage(text); }
         void LayoutControls(){
             layoutCheck=Check(L.Choose("Move panels over the game","Перемещать панели поверх игры"),false,v=>settings.EditLayout=v);
-            var choose=new ScrollSafeComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=400};choose.Items.AddRange(LayoutHandle.Names);choose.SelectedIndex=0;Add(choose);
+            var choose=new ArchiveFilter();choose.Fill(0,LayoutHandle.Names);Add(choose);
+            scoutTranslations.Add(()=>choose.Fill(choose.SelectedIndex,LayoutHandle.Names));
             bool updating=false;
             var size=new RangeSlider{Minimum=50,Maximum=200,Width=400};var alpha=new RangeSlider{Minimum=20,Maximum=100,Width=400};var sizeLabel=new Label{AutoSize=true};var alphaLabel=new Label{AutoSize=true};
             Action load=()=>{updating=true;var p=settings.Placement(choose.SelectedIndex);size.Value=(int)(p.Scale*100);alpha.Value=(int)(p.Opacity*100);sizeLabel.Text=L.T("Размер блока: ")+size.Value+"%";alphaLabel.Text=L.T("Непрозрачность блока: ")+alpha.Value+"%";updating=false;};
-            choose.SelectedIndexChanged+=(a,b)=>{preview.Selected=choose.SelectedIndex;load();};preview.SelectionChanged+=index=>{choose.SelectedIndex=index;};preview.Edited+=()=>{load();Save();};size.ValueChanged+=(a,b)=>{if(updating)return;settings.Placement(choose.SelectedIndex).Scale=size.Value/100.0;sizeLabel.Text=L.T("Размер блока: ")+size.Value+"%";Save();};alpha.ValueChanged+=(a,b)=>{if(updating)return;settings.Placement(choose.SelectedIndex).Opacity=alpha.Value/100.0;alphaLabel.Text=L.T("Непрозрачность блока: ")+alpha.Value+"%";Save();};
+            choose.SelectedIndexChanged+=(a,b)=>{preview.Selected=choose.SelectedIndex;load();};preview.SelectionChanged+=index=>choose.SetSelection(index);preview.Edited+=()=>{load();Save();};size.ValueChanged+=(a,b)=>{if(updating)return;settings.Placement(choose.SelectedIndex).Scale=size.Value/100.0;sizeLabel.Text=L.T("Размер блока: ")+size.Value+"%";if(!size.Capture)Save();else preview.Invalidate();};alpha.ValueChanged+=(a,b)=>{if(updating)return;settings.Placement(choose.SelectedIndex).Opacity=alpha.Value/100.0;alphaLabel.Text=L.T("Непрозрачность блока: ")+alpha.Value+"%";if(!alpha.Capture)Save();else preview.Invalidate();};
+            size.MouseCaptureChanged+=(a,b)=>{if(!size.Capture)Save();};alpha.MouseCaptureChanged+=(a,b)=>{if(!alpha.Capture)Save();};
             Add(sizeLabel);Add(size);Add(alphaLabel);Add(alpha);load();
             Button(L.T("Сбросить расположение блоков"),()=>{settings.Layout=null;settings.Validate();load();Save();});
         }

@@ -235,7 +235,8 @@ namespace DeadlockOverlay {
    if(metric!=5||e.Button==MouseButtons.Right){if(PlayerSelected!=null)PlayerSelected(row.Player);return;}
    if(first==null||second!=null){first=row;second=null;pairExpanded=false;}else if(ReferenceEquals(first,row))first=null;else second=row;
    FitHeight();Invalidate();
-   if(second!=null&&Parent is ScrollableControl)((ScrollableControl)Parent).AutoScrollPosition=new Point(0,(int)(788*factor));
+   if(second!=null&&Parent is ReviewScroll)((ReviewScroll)Parent).ScrollTo((int)(788*factor));
+   else if(second!=null&&Parent is ScrollableControl)((ScrollableControl)Parent).AutoScrollPosition=new Point(0,(int)(788*factor));
   }
   protected override void Dispose(bool disposing){if(disposing){portraits.Dispose();art.Dispose();tooltip.Dispose();}base.Dispose(disposing);}
  }

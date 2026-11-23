@@ -234,7 +234,7 @@ static class PlayerIntelligenceTests {
    Check(ScoutAssessment.Filter(profiles[7].History,1,15).Length==19&&ScoutAssessment.Filter(profiles[7].History,2,15).Length==1&&
     ScoutAssessment.Filter(profiles[7].History,3,31).Length==0,"profile mode and hero filters share the same model");
    players[6]["hero_id"]=31;deliver(2,"GameInProgress");
-   Check(ScoutDecorations.Get(7).Hero==31&&!ScoutDecorations.Get(7).Tags.Any(t=>t.Key=="main")&&ScoutStatistics.MainHero(profiles[7])==15,"hero swap updates MAIN and preserves account history");
+   Check(ScoutDecorations.Get(7).Hero==31&&!ScoutDecorations.Get(7).Tags.Any(t=>t.Key=="main")&&ScoutStatistics.MostPlayedHero(profiles[7])==15,"hero swap updates MAIN and preserves account history");
    Check(!ScoutAssessment.Create(profiles[7].History,31,details,false).CheckAntiHeal&&advice.GetHistoricalAntiHeal(7,15).Length==0,"new hero context removes stale tactical advice");
    players[6]["hero_id"]=15;deliver(1,"GameInProgress");
    Check(state.KnownRoster.Single(p=>p.AccountId==7).Hero==31&&view.Rows.Single(p=>p.Account==7).Hero==31,"stale source cannot replace new Scout and live roster state");

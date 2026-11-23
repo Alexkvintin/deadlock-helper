@@ -28,6 +28,8 @@ namespace DeadlockOverlay {
         public int? LobbySlot;
         public int? HudOrder;
         public string SteamId;
+        public string HeroSource;
+        public DateTime HeroObserved;
         public long AccountId{get{return PlayerInsightEngine.AccountId(SteamId);}}
         public string BridgeBuff="?";
         public bool? Rejuvenator, Rebirth;
@@ -87,7 +89,7 @@ namespace DeadlockOverlay {
                 var p=Json.Obj(entry.Value); long? team=Json.Number(p,"team_id"), hero=Json.Number(p,"hero_id");
                 if (team != 2 && team != 3) continue;
                 long? age=Json.Number(ages,entry.Key);
-                fresh[slot]=new Player { Slot=slot, Team=(int)team.Value, Hero=(int)Math.Min(hero ?? 0,100000),
+                fresh[slot]=new Player { Slot=slot, Team=(int)team.Value, Hero=HeroCatalog.ParseId(hero),HeroSource=source,HeroObserved=now,
                     Name=Limit(Json.Str(p,"player_name"),64), HeroName=Limit(Json.Str(p,"hero_name"),40),
                     SteamId=Json.Str(p,"steam_id"),Local=Json.Bool(p,"is_local") || (steam.Length > 3 && steam == Json.Str(p,"steam_id")),
                     Lane=LaneNumber(p,"lane"),OriginalLane=LaneNumber(p,"original_lane"),ConfirmedLane=LaneNumber(p,"confirmed_lane"),HudOrder=(int?)Json.Number(p,"hud_order"),LobbySlot=HudOrder.DecodeSlot(Json.Str(p,"lobby_slot")),BridgeBuff=BridgeEffects.Name(Json.Get(p,"modifiers")),Rejuvenator=Json.Flag(p,"rejuvenator"),Rebirth=Json.Flag(p,"rebirth"),
