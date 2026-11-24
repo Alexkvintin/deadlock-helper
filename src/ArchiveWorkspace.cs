@@ -170,6 +170,7 @@ namespace DeadlockOverlay {
   static extern IntPtr SendMessage(IntPtr h,int message,IntPtr flags,string text);
   static void SetCue(TextBox input,string text){SendMessage(input.Handle,0x1501,IntPtr.Zero,text);}
   public void Select(int index){
+   if(page==9&&index!=9){debounce.Stop();Cancel(ref searchCancel);peopleList.Loading=false;}
    page=index;LayoutPage();
    if(index==8||index==10){if(!ready)RefreshHistory(false);else RenderHistory();}
   }
@@ -186,7 +187,7 @@ namespace DeadlockOverlay {
    if(changed){Cancel(ref historyCancel);rows=new ArchiveEntry[0];ready=false;limit=30;selectedId=0;selectedRoster=null;LayoutPage();RenderHistory();}
    if(page!=9&&Visible&&!ready)RefreshHistory(false);
   }
-  public void SetQuery(string text){query.Text=text??"";if(query.Text.Length>0)ScheduleSearch();}
+  public void SetQuery(string text){if(query.Text==(text??"")){if(query.Text.Length>0)ScheduleSearch();}else query.Text=text??"";}
   public void RefreshAccount(){RefreshHistory(true);}
   void ShowProfile(long account,string name,int hero,int origin){if(profile!=null)profile(account,name,hero,()=>{Select(origin);if(selectedRoster!=null)RenderRoster(selectedRoster);});}
   static void Cancel(ref CancellationTokenSource source){

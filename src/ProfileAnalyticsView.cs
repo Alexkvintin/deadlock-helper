@@ -11,46 +11,79 @@ namespace DeadlockOverlay {
   const string ProfileOverview="overview";
   string analyticsTab=ProfileOverview;
   int analyticsHero,analyticsMode,analyticsLimit=30;
+  int laneLimit=50;
   long analyticsMatch;
   readonly Dictionary<int,GlobalResult> globalResults=new Dictionary<int,GlobalResult>();
   readonly CancellationTokenSource globalLifetime=new CancellationTokenSource();
   bool analyticsDisposed;
+  RankedSeason[] seasons=RankedSeasons.Read(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"assets","ranked-seasons.json"));
+  DateTime nextSeasonRefresh;
+  bool seasonRefreshing;
+  long NowUnix{get{return DateTimeOffset.UtcNow.ToUnixTimeSeconds();}}
+  RankedSeason Season{get{return RankedSeasons.Choose(seasons,analyticsMode,NowUnix);}}
+  void RefreshSeasons(){
+   if(UiReview.Active||Options==null||!Options.Network||seasonRefreshing||DateTime.UtcNow<nextSeasonRefresh)return;
+   seasonRefreshing=true;
+   string path=Path.Combine(SettingsManager.Folder,"ranked-seasons.json");
+   var token=globalLifetime.Token;
+   Task.Run(()=>{
+    var cached=RankedSeasons.Read(path);
+    if(cached.Length>0&&(DateTime.UtcNow-File.GetLastWriteTimeUtc(path)).TotalHours<24)return cached;
+    try{return RankedSeasons.Refresh(path,token);}catch(OperationCanceledException){throw;}catch(Exception){return cached;}
+   },token).ContinueWith(task=>{
+    if(task.IsCanceled||task.IsFaulted||IsDisposed||!IsHandleCreated||token.IsCancellationRequested)return;
+    try{BeginInvoke((Action)(()=>{
+     seasonRefreshing=false;nextSeasonRefresh=DateTime.UtcNow.AddMinutes(task.Result.Length>0?120:10);
+     if(task.Result.Length==0)return;
+     seasons=task.Result;RefreshProfile();ProfileSelectionChanged();
+    }));}catch(InvalidOperationException){}
+   },TaskScheduler.Default);
+  }
   sealed class GlobalResult {
    public object Data;
+   public int Interval;
    public DateTime At;
    public bool Loading;
   }
   void ResetAnalytics(){
    profileGeneration++;
-   analyticsTab=ProfileOverview;analyticsHero=0;analyticsMode=0;analyticsLimit=30;analyticsMatch=0;
+   analyticsTab=ProfileOverview;analyticsHero=0;analyticsMode=0;analyticsLimit=30;analyticsMatch=0;laneLimit=50;
    HideLocalProfile();
   }
-  int FocusHero(RowData data,ScoutRow row){return analyticsHero>0?analyticsHero:data.Main>0?data.Main:row.Hero;}
+  int FocusHero(RowData data,ScoutRow row){return analyticsHero>0?analyticsHero:data.Historical.Id>0?data.Historical.Id:row.Hero;}
+  ScoutMatch[] PeriodHistory(RowData data,int hero=0){
+   var season=Season;
+   return data.History.Where(m=>(hero==0||m.Hero==hero)&&RankedSeasons.Allows(m,analyticsMode,season)).ToArray();
+  }
+  int AnalyticsHero(RowData data,ScoutRow row){return analyticsTab=="heroes"||analyticsTab=="laning"?FocusHero(data,row):analyticsHero;}
   ScoutMatch[] AnalyticsSample(RowData data,ScoutRow row){
-   int hero=analyticsTab==ProfileOverview||analyticsTab=="history"||analyticsTab=="playstyle"?analyticsHero:FocusHero(data,row);
-   return HeroAnalytics.Sample(data.History,hero,analyticsMode,analyticsLimit);
+   var rows=PeriodHistory(data,AnalyticsHero(data,row));
+   if(analyticsTab=="matchups")return rows.Where(m=>m.Won.HasValue).ToArray();
+   return rows.Take(analyticsTab=="laning"?laneLimit:analyticsLimit).ToArray();
   }
   ScoutMatch[] DetailRequests(RowData data,ScoutRow row){
-   if(analyticsTab==ProfileOverview&&analyticsHero==0&&analyticsMode==0)return data.History.Take(30).ToArray();
    var sample=AnalyticsSample(data,row);
-   if(analyticsMatch>0)sample=data.History.Where(m=>m.Id==analyticsMatch).Concat(sample).GroupBy(m=>m.Id).Select(g=>g.First()).Take(30).ToArray();
+   if(analyticsMatch>0)sample=sample.OrderByDescending(m=>m.Id==analyticsMatch).ToArray();
    return sample;
   }
   void GlobalLookup(int mode){
-   if(Options==null||!Options.Network||(mode!=4&&mode!=1)||globalLifetime.IsCancellationRequested)return;
+   var season=RankedSeasons.Choose(seasons,mode,NowUnix);
+   if(Options==null||!Options.Network||mode==0||mode!=1&&season==null||globalLifetime.IsCancellationRequested||analyticsHero==0)return;
    GlobalResult result;
    if(!globalResults.TryGetValue(mode,out result))globalResults[mode]=result=new GlobalResult();
    var now=DateTime.UtcNow;
+   int interval=season==null?0:season.Interval;
+   if(result.Interval!=interval){result.Data=null;result.At=DateTime.MinValue;result.Interval=interval;}
    if(result.Loading||(now-result.At)<(result.Data==null?TimeSpan.FromMinutes(2):TimeSpan.FromMinutes(30)))return;
    result.Loading=true;
    var token=globalLifetime.Token;
-   Task.Run(()=>HeroAnalytics.GetGlobal(mode,now,token),token).ContinueWith(task=>{
+   Task.Run(()=>HeroAnalytics.GetGlobal(mode==1?1:4,now,token,season),token).ContinueWith(task=>{
     object value=task.Status==TaskStatus.RanToCompletion?task.Result:null;
     if(task.IsFaulted){var error=task.Exception;Log.Write("Global hero matchups",error.InnerException??error);}
     if(!IsHandleCreated||IsDisposed||token.IsCancellationRequested)return;
     try{BeginInvoke((Action)(()=>{
      if(IsDisposed||token.IsCancellationRequested)return;
-     result.Loading=false;result.At=now;if(value is object[])result.Data=value;
+     result.Loading=false;if(result.Interval==interval){result.At=now;if(value is object[])result.Data=value;}
      ProfileSelectionChanged();Invalidate();
     }));}catch(InvalidOperationException){/* The profile window closed. */}
    },TaskScheduler.Default);

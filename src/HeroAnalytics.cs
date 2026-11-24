@@ -52,12 +52,17 @@ namespace DeadlockOverlay {
    return new[]{Metrics(sample.Take(10).ToArray(),find),Metrics(sample.Skip(10).Take(10).ToArray(),find)};
   }
   public static HeroMatchup[] Against(IEnumerable<ScoutMatch> matches,Func<long,ScoutMatchDetail> find){
+   int ignored;return Against(matches,find,out ignored);
+  }
+  public static HeroMatchup[] Against(IEnumerable<ScoutMatch> matches,Func<long,ScoutMatchDetail> find,out int verified){
+   verified=0;
    var totals=new Dictionary<int,HeroMatchup>();
    foreach(var match in matches.GroupBy(m=>m.Id).Select(g=>g.First())){
     var detail=Detail(match,find);
     if(detail==null||!match.Won.HasValue||detail.RosterWon!=match.Won||detail.GameMode!=1||
        detail.MatchMode!=match.Mode||detail.OpponentHeroes==null||detail.OpponentHeroes.Length!=6||
        detail.OpponentHeroes.Any(h=>h<=0))continue;
+    verified++;
     foreach(int hero in detail.OpponentHeroes.Distinct()){
      HeroMatchup row;
      if(!totals.TryGetValue(hero,out row))totals.Add(hero,row=new HeroMatchup{Hero=hero});
@@ -84,11 +89,13 @@ namespace DeadlockOverlay {
    if(hero<=0)throw new ArgumentException("Select a hero");
    return ParseGlobal(GetGlobal(mode,utcNow,token),hero);
   }
-  internal static object GetGlobal(int mode,DateTime utcNow,CancellationToken token){
+  internal static object GetGlobal(int mode,DateTime utcNow,CancellationToken token,RankedSeason season=null){
    if(mode!=4&&mode!=1)throw new ArgumentException("Select an exact match mode");
    long start=(long)(utcNow.AddDays(-30)-new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc)).TotalSeconds;
+   if(season!=null)start=season.Start;
    var path="/v1/analytics/hero-counter-stats?game_mode=normal&match_mode="+(mode==4?"ranked":"unranked")+
-    "&min_matches=100&min_unix_timestamp="+start.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    "&min_matches=100&min_unix_timestamp="+start.ToString(System.Globalization.CultureInfo.InvariantCulture)+
+    (season==null?"":"&max_unix_timestamp="+(season.End-1).ToString(System.Globalization.CultureInfo.InvariantCulture));
    return ArchiveTransport.Get(path,token);
   }
  }

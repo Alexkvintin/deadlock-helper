@@ -80,7 +80,7 @@ namespace DeadlockOverlay {
    var game=row.Tag as ArchiveEntry;var player=row.Tag as Player;var person=row.Tag as SteamPerson;
    Color accent=game!=null?game.Won==true?Theme.Green:game.Won==false?Theme.Loss:Theme.Muted:player!=null&&player.Team==3?Theme.SoulsBlue:Theme.Gold;
    bool chosen=ReferenceEquals(row,SelectedItem);
-   Theme.Fill(g,chosen?Color.FromArgb(39,49,54):i==hover?Theme.SurfaceRaised:Color.FromArgb(255*(VisualSettings==null?90:VisualSettings.VisualOpacity)/100,Theme.Card),box,8);
+   WorkspaceSkin.Card(g,box,VisualSettings,chosen||i==hover);
    Theme.Fill(g,accent,new RectangleF(box.X+2,box.Y+10,3,box.Height-20),1.5f);
    float edge=compact?35:46;
    var portrait=new RectangleF(box.X+13,box.Y+(box.Height-edge)/2,edge,edge);

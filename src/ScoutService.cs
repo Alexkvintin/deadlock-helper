@@ -50,7 +50,7 @@ namespace DeadlockOverlay {
    }
   }
   public void SetEnabled(bool value){lock(gate){if(enabled==value)return;enabled=value;if(!value){generation++;queue.Clear();queued.Clear();if(request!=null)request.Abort();}}}
-  public void Enqueue(IEnumerable<long> ids){lock(gate){if(!enabled||disposed)return;foreach(long id in ids.Where(x=>x>0).Distinct()){ScoutProfile p;DateTime next;if(retry.TryGetValue(id,out next)&&DateTime.UtcNow<next)continue;if(profiles.TryGetValue(id,out p)&&p.Loaded&&(DateTime.UtcNow-p.Fetched).TotalMinutes<30)continue;if(queued.Add(id))queue.Enqueue(id);}if(!running&&queue.Count>0){running=true;Task.Run((Action)Work);}}}
+  public void Enqueue(IEnumerable<long> ids){lock(gate){if(!enabled||disposed)return;foreach(long id in ids.Where(x=>x>0).Distinct()){ScoutProfile p;DateTime next;if(retry.TryGetValue(id,out next)&&DateTime.UtcNow<next)continue;if(profiles.TryGetValue(id,out p)&&p.Loaded&&p.HistoryVersion==1&&(DateTime.UtcNow-p.Fetched).TotalMinutes<30)continue;if(queued.Add(id))queue.Enqueue(id);}if(!running&&queue.Count>0){running=true;Task.Run((Action)Work);}}}
   static JavaScriptSerializer Serializer(){return new JavaScriptSerializer{MaxJsonLength=8*1024*1024,RecursionLimit=64};}
   string Fetch(string url){
    lock(gate){if(!enabled||disposed||executingGeneration!=generation)throw new OperationCanceledException();if(DateTime.UtcNow<backoff)throw new InvalidOperationException("API cooldown until "+backoff.ToLocalTime().ToString("HH:mm:ss"));}
@@ -80,7 +80,7 @@ namespace DeadlockOverlay {
     if(disposed)return;
     var previous=Get(history.Account);
     if(previous.Loaded&&previous.Fetched>=history.Updated)return;
-    var profile=previous.Copy();profile.Loaded=true;profile.Fetched=history.Updated;
+    var profile=previous.Copy();profile.Loaded=true;profile.Fetched=history.Updated;profile.HistoryVersion=history.Version;
     profile.History=MergeHistory(previous.History,history.Rows);profile.RawHistoryCount=Math.Max(profile.RawHistoryCount,profile.History.Length);
     if(!ScoutProfileData.RankStep(profile.Badge).HasValue){
      var source=profile.History.FirstOrDefault(m=>ScoutProfileData.RankStep(m.Badge).HasValue);
@@ -103,7 +103,10 @@ namespace DeadlockOverlay {
      Badge=update.Badge??previous.Badge,Team=update.Team??previous.Team,Result=update.Result??previous.Result,
      Abandoned=update.Abandoned??previous.Abandoned,Delta=update.Delta??previous.Delta};
    }
-   return history.Values.OrderByDescending(m=>m.Start).ThenByDescending(m=>m.Id).Take(500).ToArray();
+   return history.Values.OrderByDescending(m=>m.Start).ThenByDescending(m=>m.Id).ToArray();
+  }
+  public static ScoutMatch[] ReadHistory(object[] rows,long account){
+   return rows.Select(Json.Obj).Where(row=>Json.Number(row,"account_id")==account).Select(ScoutMatch.Parse).Where(m=>m.Completed).ToArray();
   }
   void Work(){
    long[] initial;int initialGeneration;lock(gate){initial=queue.ToArray();initialGeneration=generation;executingGeneration=generation;}
@@ -114,13 +117,13 @@ namespace DeadlockOverlay {
     var p=Get(id).Copy();string path=Path.Combine(folder,id+".json");
     try{
      ScoutProfile cached=ReadCache(id);
-     if(cached!=null&&(DateTime.UtcNow-cached.Fetched).TotalMinutes<30){if(p.RankFetched>cached.RankFetched){cached=cached.Copy();cached.Badge=p.Badge;cached.RankFetched=p.RankFetched;cached.RankMatch=p.RankMatch;cached.RankTime=p.RankTime;}p=cached;Publish(p,gen);}
+     if(cached!=null&&cached.HistoryVersion==1&&(DateTime.UtcNow-cached.Fetched).TotalMinutes<30){if(p.RankFetched>cached.RankFetched){cached=cached.Copy();cached.Badge=p.Badge;cached.RankFetched=p.RankFetched;cached.RankMatch=p.RankMatch;cached.RankTime=p.RankTime;}p=cached;Publish(p,gen);}
      else {
       try{if((DateTime.UtcNow-p.RankFetched).TotalMinutes>=30){var rank=Json.Obj(Serializer().DeserializeObject(Fetch("https://api.deadlock-api.com/v1/players/"+id+"/rank")));p.Badge=(int)(Json.Number(rank,"badge")??0);p.RankFetched=DateTime.UtcNow;var last=Json.Obj(Json.Get(rank,"last_match"));p.RankMatch=Json.Number(last,"match_id")??0;p.RankTime=Json.Number(last,"start_time")??0;Publish(p,gen);}}catch(WebException){ /* History can remain available when the rank is protected. */ }
       var history=Serializer().DeserializeObject(Fetch("https://api.deadlock-api.com/v1/players/"+id+"/match-history")) as object[];if(history==null)throw new InvalidDataException("Invalid history response");
-      var incoming=history.Select(ScoutMatch.Parse).Where(m=>m.Completed).ToArray();
+      var incoming=ReadHistory(history,id);
       if(incoming.Length==0&&p.History.Length>0)throw new InvalidDataException("Empty update retains saved history");
-      p=p.Copy();p.RawHistoryCount=Math.Max(p.RawHistoryCount,history.Length);p.History=MergeHistory(p.History,incoming);p.Loaded=true;p.Fetched=DateTime.UtcNow;Publish(p,gen);
+      p=p.Copy();p.RawHistoryCount=Math.Max(p.RawHistoryCount,history.Length);p.History=MergeHistory(p.History,incoming);p.HistoryVersion=1;p.Loaded=true;p.Fetched=DateTime.UtcNow;Publish(p,gen);
       try{var stats=Serializer().DeserializeObject(Fetch("https://api.deadlock-api.com/v1/players/hero-stats?account_ids="+id+"&game_mode=normal&match_mode=ranked,unranked")) as object[];var heroStats=new Dictionary<string,Dictionary<string,object>>();foreach(var raw in stats??new object[0]){var d=Json.Obj(raw);heroStats[Json.Str(d,"hero_id")]=d;}p=p.Copy();p.Heroes=heroStats;Publish(p,gen);}catch(WebException){p=p.Copy();p.Error="Hero aggregates unavailable";}
       try{long from=(long)(DateTime.UtcNow.Date.AddDays(-14)-new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc)).TotalSeconds;var mates=Serializer().DeserializeObject(Fetch("https://api.deadlock-api.com/v1/players/"+id+"/mate-stats?game_mode=normal&same_party=true&min_matches_played=3&min_unix_timestamp="+from)) as object[];if(mates!=null){p=p.Copy();p.Mates=mates.Select(Json.Obj).Select(d=>new HistoricalMate{Account=Json.Number(d,"mate_id")??0,Matches=(int)(Json.Number(d,"matches_played")??0),Wins=(int)(Json.Number(d,"wins")??0),MatchIds=(Json.Get(d,"matches") as object[]??new object[0]).Select(x=>Convert.ToInt64(x)).ToArray()}).ToArray();p.MatesFetched=DateTime.UtcNow;Publish(p,gen);}}catch(WebException){/* No evidence means Unknown, never an invented party. */}
       SaveCache(path,p,gen);

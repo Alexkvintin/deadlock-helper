@@ -20,7 +20,7 @@ namespace DeadlockOverlay {
         public bool ScreenRecognition=true;
         public string Language="en";
         public bool VisualBackground=true,VisualMotion=true,NativeProfile=false,VisualCompact=false;
-        public int VisualDarkness=65,VisualBlur=6,VisualOpacity=87,VisualScale=100,VisualScene;
+        public int VisualDarkness=65,VisualBlur=WorkspaceSkin.DefaultBlur,VisualOpacity=87,VisualScale=100,VisualScene;
         public bool ShowRift=true,ShowCrystals=true,ShowMidBoss=true;
         public bool ShowHudPart(int part){return part==0?ShowHiddenKing:part==1?ShowArchmother:part==2?ShowItems:part==3?ShowCrystals:part==4?ShowMidBoss:part==5?ShowRift:true;}
         public long LiveMatchId=0;

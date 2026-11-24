@@ -32,6 +32,7 @@ namespace DeadlockOverlay {
    public PlayerInsight[] Tags;
    public int Main,OnHero;
    public HeroPreference Preference;
+   public ProfileHero Historical;
   }
   long selected;int offset,extent;string tip="";float dpiOverride;
   // Deterministic renderer seam for offscreen DPI regression tests. Production uses DeviceDpi.
@@ -52,7 +53,7 @@ namespace DeadlockOverlay {
    var recent=history.Take(20).ToArray();
    var onHero=recent.Where(m=>row.Hero>0&&m.Hero==row.Hero).ToArray();
    var preference=HeroPreference.Measure(history,limit);
-   data=new RowData{Profile=profile,Key=key,History=history,Recent=recent,WinRate=ScoutStatistics.Rate(recent),
+   data=new RowData{Profile=profile,Key=key,History=history,Recent=recent,Historical=ProfileHero.Leading(history),WinRate=ScoutStatistics.Rate(recent),
     Tags=PlayerInsightEngine.Ordered(PlayerInsightEngine.Analyze(profile,row.Hero,o)),Main=preference.MostPlayed.FirstOrDefault(),Preference=preference,OnHero=onHero.Length,
     HeroRate=onHero.Count(m=>m.Won.HasValue)>=5?ScoutStatistics.Rate(onHero):""};
    summaries[row.Account]=data;
@@ -82,7 +83,7 @@ namespace DeadlockOverlay {
    }g.Restore(saved);
   }
   void DrawRow(Graphics g,ScoutRow row,Rectangle box,Color accent){var data=Data(row);var p=data.Profile;int x=box.X,y=box.Y,w=box.Width;
-   Theme.Fill(g,quickAccount==row.Account?Theme.SurfaceRaised:Color.FromArgb(255*(VisualSettings==null?88:VisualSettings.VisualOpacity)/100,Theme.Card),box,8);
+   WorkspaceSkin.Card(g,box,VisualSettings,quickAccount==row.Account);
    Theme.Fill(g,accent,new RectangleF(x+2,y+15,3,box.Height-30),1);
    PartyInfo party;if(!Parties.TryGetValue(row.Account,out party))party=PartyInfo.Unknown();
    if(Options.HighlightParty&&ScoutDecorations.VisibleParty(party,Options)){

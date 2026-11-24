@@ -16,15 +16,16 @@ namespace DeadlockOverlay {
   readonly ScoutMetadataCache metadata;readonly Func<string,CancellationToken,object> fetchOverride;readonly int debounceMs;
   readonly Dictionary<string,DateTime> retryAfter=new Dictionary<string,DateTime>();
   sealed class Selection {
-   public long Account;public int Hero,Generation;public ScoutMatch[] History;public bool Network;
+   public long Account;public int Hero,Generation;public ScoutMatch[] History;public bool Network,Extended;
    public long InFlightMatch,RetainedMatch;public Task<ScoutMatchDetail> Retained;
    public readonly CancellationTokenSource Cancel=new CancellationTokenSource();public bool CancelQueued,Disposed;
   }
-  Selection active,pending;bool running,disposed;int generation;long account;string status="";bool loading;public event Action Changed;
+  Selection active,pending;bool running,disposed;int generation,processed;long account;string status="";bool loading;public event Action Changed;
   public int Requests{get;private set;}
   public string Status{get{lock(gate)return status;}}
   public bool IsLoading(long id){lock(gate)return account==id&&loading;}
   public string StatusFor(long id){lock(gate)return account==id?status:"";}
+  public int Processed(long id){lock(gate)return account==id?processed:0;}
   public ScoutDetailService(string path):this(path,sharedMetadata,null,120){}
   public ScoutDetailService(string path,ScoutMetadataCache cache,Func<string,CancellationToken,object> fetch,int debounce=120){folder=path;metadata=cache??sharedMetadata;fetchOverride=fetch;debounceMs=Math.Max(0,debounce);}
   public string Avatar(long id){return Path.Combine(folder,"avatar-"+id+".png");}
@@ -50,7 +51,7 @@ namespace DeadlockOverlay {
    if(existing.Available&&incoming.Available&&((existing.Damage.HasValue&&!incoming.Damage.HasValue)||(existing.Objectives.HasValue&&!incoming.Objectives.HasValue)||(existing.Healing.HasValue&&!incoming.Healing.HasValue)||(existing.TeamHealing.HasValue&&!incoming.TeamHealing.HasValue)))return true;
    if((existing.Timeline??new ReviewSample[0]).Length>(incoming.Timeline??new ReviewSample[0]).Length||(existing.Purchases??new ReviewPurchase[0]).Length>(incoming.Purchases??new ReviewPurchase[0]).Length||(existing.Events??new ReviewEvent[0]).Length>(incoming.Events??new ReviewEvent[0]).Length)return true;
    var samples=(incoming.Timeline??new ReviewSample[0]).Where(s=>s!=null).GroupBy(s=>s.Second).ToDictionary(g=>g.Key,g=>g.Last());
-   foreach(var old in existing.Timeline??new ReviewSample[0]){if(old==null)continue;ReviewSample next;if(!samples.TryGetValue(old.Second,out next)||(old.Souls.HasValue&&!next.Souls.HasValue)||(old.Damage.HasValue&&!next.Damage.HasValue)||(old.Objectives.HasValue&&!next.Objectives.HasValue)||(old.Healing.HasValue&&!next.Healing.HasValue)||(old.LastHits.HasValue&&!next.LastHits.HasValue)||(old.Denies.HasValue&&!next.Denies.HasValue)||(old.Kills.HasValue&&!next.Kills.HasValue)||(old.Deaths.HasValue&&!next.Deaths.HasValue))return true;}
+   foreach(var old in existing.Timeline??new ReviewSample[0]){if(old==null)continue;ReviewSample next;if(!samples.TryGetValue(old.Second,out next)||(old.Souls.HasValue&&!next.Souls.HasValue)||(old.Damage.HasValue&&!next.Damage.HasValue)||(old.Objectives.HasValue&&!next.Objectives.HasValue)||(old.Healing.HasValue&&!next.Healing.HasValue)||(old.LastHits.HasValue&&!next.LastHits.HasValue)||(old.Denies.HasValue&&!next.Denies.HasValue)||(old.Kills.HasValue&&!next.Kills.HasValue)||(old.Deaths.HasValue&&!next.Deaths.HasValue)||(old.Assists.HasValue&&!next.Assists.HasValue))return true;}
    return existing.Fetched>incoming.Fetched&&(existing.Available||existing.HasRecordedData);
   }
   static ScoutMatchDetail ReadDetail(string path,long id,ScoutMatch m){try{if(File.Exists(path)&&new FileInfo(path).Length<524288){var d=Serializer().Deserialize<ScoutMatchDetail>(File.ReadAllText(path));if(Valid(d,id,m)&&(d.Available||d.HasRecordedData||(DateTime.UtcNow-d.Fetched).TotalHours<0.1))return d;}}catch{/* Corrupt/unavailable cache is optional. */}return null;}
@@ -74,12 +75,13 @@ namespace DeadlockOverlay {
   void ImageFile(string url,string path,bool avatar,CancellationToken token){Uri uri;if(!Uri.TryCreate(url,UriKind.Absolute,out uri)||uri.Scheme!="https"||(avatar?uri.Host!="avatars.steamstatic.com"&&uri.Host!="avatars.akamai.steamstatic.com":uri.Host!="assets-bucket.deadlock-api.com"))return;
    byte[] bytes=Download(url,token,8*1024*1024);using(var stream=new MemoryStream(bytes))using(var image=Image.FromStream(stream)){if(image.Width>4096||image.Height>4096||!avatar&&(image.Width<160||image.Height<190))return;double factor=Math.Min(1,(avatar?184:1000)/(double)Math.Max(image.Width,image.Height));using(var copy=new Bitmap(image,(int)(image.Width*factor),(int)(image.Height*factor))){token.ThrowIfCancellationRequested();copy.Save(path,System.Drawing.Imaging.ImageFormat.Png);}}
   }
-  public void Open(long id,int hero,ScoutMatch[] history,bool network){
+  public void Open(long id,int hero,ScoutMatch[] history,bool network,bool extended=false){
    if(id<=0)return;
-   var selectedHistory=(history??new ScoutMatch[0]).Where(m=>m!=null&&m.Id>0&&m.Hero>0).GroupBy(m=>m.Id).Select(g=>g.First()).Take(30).Select(m=>new ScoutMatch{Id=m.Id,Hero=m.Hero}).ToArray();
+   var selectedHistory=(history??new ScoutMatch[0]).Where(m=>m!=null&&m.Id>0&&m.Hero>0).GroupBy(m=>m.Id).Select(g=>g.First())
+    .Take(extended?int.MaxValue:50).Select(m=>new ScoutMatch{Id=m.Id,Hero=m.Hero}).ToArray();
    lock(gate){if(disposed)return;var current=pending??active;if(loading&&current!=null&&current.Generation==generation&&current.Account==id&&current.Hero==hero&&current.Network==network&&current.History.Select(m=>new{m.Id,m.Hero}).SequenceEqual(selectedHistory.Select(m=>new{m.Id,m.Hero})))return;
-    generation++;account=id;loading=true;status="";
-    var next=new Selection{Account=id,Hero=hero,History=selectedHistory,Network=network,Generation=generation};
+    generation++;account=id;loading=true;status="";processed=0;
+    var next=new Selection{Account=id,Hero=hero,History=selectedHistory,Network=network,Generation=generation,Extended=extended};
     // Register the new consumer before cancelling the old one when both need the same match.
     if(network){var handoff=selectedHistory.FirstOrDefault(m=>m.Id!=0&&(m.Id==(pending==null?0:pending.InFlightMatch)||m.Id==(active==null?0:active.InFlightMatch)));if(handoff!=null){next.Retained=metadata.JoinExisting(handoff.Id,id,handoff.Hero,next.Cancel.Token);if(next.Retained!=null)next.InFlightMatch=next.RetainedMatch=handoff.Id;}}
     if(pending!=null)DiscardPending(pending);pending=next;
@@ -111,7 +113,11 @@ namespace DeadlockOverlay {
    Notify(job);int completed=0;
    foreach(var m in history){token.ThrowIfCancellationRequested();if(!Current(job))return;string key=Key(id,m.Id);
     var cached=Get(id,m.Id);if(!Valid(cached,id,m))cached=null;DateTime retry;bool delayed;lock(gate)delayed=retryAfter.TryGetValue(key,out retry)&&retry>DateTime.UtcNow;
-    if(cached!=null&&(delayed||cached.PayloadVersion==ScoutMatchDetail.CurrentVersion&&(DateTime.UtcNow-cached.Fetched).TotalHours<(cached.Available?168:0.1))){completed++;continue;}
+    if(cached!=null&&(delayed||cached.PayloadVersion==ScoutMatchDetail.CurrentVersion&&(DateTime.UtcNow-cached.Fetched).TotalHours<(cached.Available?168:0.1))){
+     lock(gate){if(job.Generation==generation)processed=++completed;}continue;
+    }
+    if(CoolingDown()&&fetchOverride==null){lock(gate){if(job.Generation==generation)status="cooldown";}break;}
+    if(job.Extended&&fetchOverride==null&&token.WaitHandle.WaitOne(600))return;
     var detail=new ScoutMatchDetail{Match=m.Id,Account=id,Hero=m.Hero,Fetched=DateTime.UtcNow,PayloadVersion=ScoutMatchDetail.CurrentVersion};
     try{Task<ScoutMatchDetail> request;lock(gate){if(job.Generation!=generation||disposed)return;job.InFlightMatch=m.Id;request=job.RetainedMatch==m.Id&&job.Retained!=null?job.Retained:metadata.ResolveAsync(m.Id,id,m.Hero,sharedToken=>Fetch("https://api.deadlock-api.com/v1/matches/"+m.Id+"/metadata",sharedToken),token);}
      var parsed=request.GetAwaiter().GetResult();if(parsed!=null)detail=parsed;
@@ -122,7 +128,7 @@ namespace DeadlockOverlay {
     bool keepCached=cached!=null&&PreferExisting(cached,detail);
     token.ThrowIfCancellationRequested();if(!Current(job))return;
     var chosen=keepCached?cached:StoreDetail(Path.Combine(folder,key+".json"),id,m,detail);
-    lock(gate){if(job.Generation!=generation||disposed)return;matches[key]=chosen;if(keepCached||!ReferenceEquals(chosen,detail)){retryAfter[key]=DateTime.UtcNow.AddMinutes(6);if(retryAfter.Count>480)retryAfter.Remove(retryAfter.OrderBy(p=>p.Value).First().Key);}status=(++completed)+"/"+history.Length;}
+    lock(gate){if(job.Generation!=generation||disposed)return;matches[key]=chosen;if(keepCached||!ReferenceEquals(chosen,detail)){retryAfter[key]=DateTime.UtcNow.AddMinutes(6);if(retryAfter.Count>480)retryAfter.Remove(retryAfter.OrderBy(p=>p.Value).First().Key);}processed=++completed;status=processed+"/"+history.Length;}
     Notify(job);
    }
   }catch(OperationCanceledException){}catch(Exception e){Log.Write("Scout selected profile",e);lock(gate){if(job.Generation==generation)status="unavailable";}}finally{lock(gate){if(job.Generation==generation)loading=false;}Notify(job);}}

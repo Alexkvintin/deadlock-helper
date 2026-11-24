@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Text;
 
 namespace DeadlockOverlay {
  public sealed class SteamPerson {
@@ -19,7 +20,7 @@ namespace DeadlockOverlay {
    var avatar=Json.Str(profile,"avatarmedium");Uri image;
    if(!Uri.TryCreate(avatar,UriKind.Absolute,out image)||image.Scheme!="https"||!image.IsDefaultPort||image.UserInfo.Length>0||
     image.Host!="avatars.steamstatic.com"&&image.Host!="avatars.akamai.steamstatic.com")avatar="";
-   string name=new string(Json.Str(profile,"personaname").Where(c=>!char.IsControl(c)).Take(96).ToArray());
+   string name=SteamQuery.DisplayName(Json.Str(profile,"personaname"));
    return new SteamPerson{Account=id,Name=name.Length>0?name:"Account "+id,Avatar=avatar,Vanity=url==null?null:url.Vanity,
     RecentGames=(int?)Json.Number(profile,"matches_played_last_30d"),TeamBadge=(int?)Json.Number(profile,"last_team_avg_badge")};
   }
@@ -43,14 +44,20 @@ namespace DeadlockOverlay {
   public const long Base=76561197960265728L;
   public long Account;
   public string Nick,Vanity;
-  public string Key{get{return Account>0?"account/"+Account:Vanity!=null?"vanity/"+Vanity.ToLowerInvariant():"nick/"+Nick.ToLowerInvariant();}}
+  public string Key{get{return Account>0?"account/"+Account:Vanity!=null?"vanity/"+Vanity:"nick/"+Normalize(Nick);}}
+  public static string Normalize(string value){return (value??"").Normalize(NormalizationForm.FormC);}
+  public static string DisplayName(string value){
+   var clean=new string((value??"").Where(c=>!char.IsControl(c)).ToArray());
+   var positions=StringInfo.ParseCombiningCharacters(clean);
+   return positions.Length>96?clean.Substring(0,positions[96]):clean;
+  }
   public static SteamQuery Parse(string input){
    var text=(input??"").Trim();
    if(text.Length==0||text.Length>240||text.Any(char.IsControl))return null;
    long id;
    if(text.All(c=>c>='0'&&c<='9'))return long.TryParse(text,NumberStyles.None,CultureInfo.InvariantCulture,out id)?Numeric(id,false):null;
    if(text.StartsWith("steamcommunity.com/",StringComparison.OrdinalIgnoreCase))text="https://"+text;
-   if(text.IndexOf("://",StringComparison.Ordinal)>=0||text.Contains("/")||text.Contains("\\")){
+   if(text.IndexOf("://",StringComparison.Ordinal)>=0){
     Uri url;
     if(!Uri.TryCreate(text,UriKind.Absolute,out url)||(url.Scheme!="https"&&url.Scheme!="http")||!url.IsDefaultPort||
        url.UserInfo.Length!=0||!url.Host.Equals("steamcommunity.com",StringComparison.OrdinalIgnoreCase))return null;
@@ -61,7 +68,7 @@ namespace DeadlockOverlay {
      return new SteamQuery{Vanity=path[1]};
     return null;
    }
-   return text.Length<=96?new SteamQuery{Nick=text}:null;
+   try{Normalize(text);return new SteamQuery{Nick=text};}catch(ArgumentException){return null;}
   }
   public static SteamQuery Numeric(long id,bool steam64){
    if(id>Base)id-=Base;else if(steam64)return null;
@@ -72,7 +79,7 @@ namespace DeadlockOverlay {
   readonly Func<string,CancellationToken,object> get;
   readonly object gate=new object();
   sealed class Cache {public DateTime Time;public SteamPerson[] People;}
-  readonly Dictionary<string,Cache> cache=new Dictionary<string,Cache>();
+  readonly Dictionary<string,Cache> cache=new Dictionary<string,Cache>(StringComparer.OrdinalIgnoreCase);
   public Func<string,CancellationToken,long> ResolveVanity;
   public PlayerSearchService(Func<string,CancellationToken,object> fetch=null){get=fetch??ArchiveTransport.Get;}
   public SteamPerson[] Resolve(IEnumerable<long> accounts,CancellationToken token){
@@ -87,14 +94,17 @@ namespace DeadlockOverlay {
    string key=query.Key+"/"+includeInactive;
    lock(gate){Cache found;if(cache.TryGetValue(key,out found)&&(DateTime.UtcNow-found.Time).TotalMinutes<10)return found.People;}
    bool direct=query.Account>0;
-   string path=direct?"/v1/players/steam?account_ids="+query.Account:
-    "/v1/players/steam-search?limit=20&min_matches_played_last_30d="+(includeInactive||query.Vanity!=null?"0":"5")+
-    "&matches_played_weight=0&search_query="+Uri.EscapeDataString(query.Vanity??query.Nick);
-   var data=get(path,token) as object[];
+   var data=get(PathFor(query,includeInactive),token) as object[];
    if(data==null)throw new IOException("Search unavailable");
+   if(data.Length==0&&!direct&&!includeInactive&&query.Vanity==null){
+    token.ThrowIfCancellationRequested();data=get(PathFor(query,true),token) as object[];
+    if(data==null)throw new IOException("Search unavailable");
+   }
    var people=data.Select(SteamPerson.Parse).Where(p=>p!=null&&
     (!direct||p.Account==query.Account)&&(query.Vanity==null||string.Equals(query.Vanity,p.Vanity,StringComparison.OrdinalIgnoreCase)))
-    .GroupBy(p=>p.Account).Select(g=>g.First()).Take(20).ToArray();
+    .GroupBy(p=>p.Account).Select(g=>g.First())
+    .OrderByDescending(p=>query.Nick!=null&&string.Equals(SafeKey(p.Name),SteamQuery.Normalize(query.Nick),StringComparison.OrdinalIgnoreCase))
+    .Take(20).ToArray();
    if(people.Length==0&&query.Vanity!=null&&ResolveVanity!=null){
     long account=ResolveVanity(query.Vanity,token);
     if(account>0)people=Resolve(new[]{account},token);
@@ -102,6 +112,12 @@ namespace DeadlockOverlay {
    token.ThrowIfCancellationRequested();
    lock(gate){cache[key]=new Cache{Time=DateTime.UtcNow,People=people};if(cache.Count>32)cache.Remove(cache.OrderBy(p=>p.Value.Time).First().Key);}
    return people;
+  }
+  static string SafeKey(string text){try{return SteamQuery.Normalize(text);}catch(ArgumentException){return "";}}
+  static string PathFor(SteamQuery query,bool includeInactive){
+   return query.Account>0?"/v1/players/steam?account_ids="+query.Account:
+    "/v1/players/steam-search?limit=20&min_matches_played_last_30d="+(includeInactive||query.Vanity!=null?"0":"5")+
+    "&matches_played_weight=0&search_query="+Uri.EscapeDataString(query.Vanity??SteamQuery.Normalize(query.Nick));
   }
  }
 }

@@ -5,12 +5,12 @@ using System.Globalization;
 namespace DeadlockOverlay {
  public sealed class ReviewSample {
   public int Second;
-  public long? Souls,Damage,Objectives,Healing,LastHits,Denies,Kills,Deaths;
+  public long? Souls,Damage,Objectives,Healing,LastHits,Denies,Kills,Deaths,Assists;
  }
  public sealed class ReviewPurchase {public int Second;public long Item;public int? Sold;public long? UpgradeId,UpgradeInfo,Flags,ImbuedAbilityId;}
  public sealed class ReviewEvent {public int Second,Hero;public string Kind="";}
  public sealed class ScoutMatchDetail {
-  public const int CurrentVersion=5;
+  public const int CurrentVersion=6;
   public ReviewEvent[] Events=new ReviewEvent[0];
   public int PayloadVersion;public ReviewSample[] Timeline=new ReviewSample[0];public ReviewPurchase[] Purchases=new ReviewPurchase[0];
   public long Match,Account;public int Hero,Seconds,LastSecond;public DateTime Fetched;
@@ -40,16 +40,12 @@ namespace DeadlockOverlay {
     result.OpponentHeroes=roster.Where(p=>Json.Number(p,"team")!=team).Select(p=>HeroCatalog.ParseId(Json.Number(p,"hero_id"))).ToArray();
     result.RosterWon=team==winner;
    }
-   result.Events=(Json.Get(player,"death_details") as object[]??new object[0]).Select(Json.Obj).Where(d=>InRange(Json.Number(d,"game_time_s"),result.Seconds)).Select(d=>{
-    var slot=Json.Number(d,"killer_player_slot");var killers=slot.HasValue?roster.Where(p=>Json.Number(p,"player_slot")==slot).Take(2).ToArray():new Dictionary<string,object>[0];
-    var killerHero=killers.Length==1?Json.Number(killers[0],"hero_id"):null;
-    return new ReviewEvent{Second=(int)Json.Number(d,"game_time_s").Value,Kind="death",Hero=InRange(killerHero,int.MaxValue)?(int)killerHero.Value:0};
-   }).OrderBy(d=>d.Second).Take(128).ToArray();
+   result.Events=EventsFor(roster,player,result.Seconds).ToArray();
    var snapshots=(Json.Get(player,"stats") as object[]??new object[0]).Select(Json.Obj).Where(s=>InRange(Json.Number(s,"time_stamp_s"),result.Seconds+30)).OrderBy(s=>Json.Number(s,"time_stamp_s")).GroupBy(s=>Json.Number(s,"time_stamp_s")).Select(g=>g.Last()).ToArray();
    result.Timeline=snapshots.Take(599).Concat(snapshots.Length>599?snapshots.Skip(snapshots.Length-1):new Dictionary<string,object>[0]).Select(s=>new ReviewSample{
     Second=(int)Json.Number(s,"time_stamp_s").Value,Souls=Json.Number(s,"net_worth"),Damage=Json.Number(s,"player_damage"),
     Objectives=Json.Number(s,"boss_damage"),Healing=Json.Number(s,"teammate_healing"),
-    LastHits=Json.Number(s,"creep_kills"),Denies=Json.Number(s,"denies"),Kills=Json.Number(s,"kills"),Deaths=Json.Number(s,"deaths")
+    LastHits=Json.Number(s,"creep_kills"),Denies=Json.Number(s,"denies"),Kills=Json.Number(s,"kills"),Deaths=Json.Number(s,"deaths"),Assists=Json.Number(s,"assists")
    }).ToArray();
    result.Purchases=(Json.Get(player,"items") as object[]??new object[0]).Select(Json.Obj).Where(s=>InRange(Json.Number(s,"game_time_s"),result.Seconds)&&Json.Number(s,"item_id")>0&&Json.Number(s,"item_id")<=uint.MaxValue).Select(s=>{
     int second=(int)Json.Number(s,"game_time_s").Value;
@@ -60,6 +56,31 @@ namespace DeadlockOverlay {
    // An early snapshot must not masquerade as an end-of-match total.
    result.Available=result.Seconds>0&&result.LastSecond>=result.Seconds-30&&result.LastSecond<=result.Seconds+30;
    if(result.Available){result.Damage=Json.Number(last,"player_damage");result.Objectives=Json.Number(last,"boss_damage");result.Healing=Json.Number(last,"player_healing");result.TeamHealing=Json.Number(last,"teammate_healing");}return result;
+  }
+  static IEnumerable<ReviewEvent> EventsFor(Dictionary<string,object>[] roster,Dictionary<string,object> player,int duration){
+   var slots=roster.Where(p=>Json.Number(p,"player_slot").HasValue).GroupBy(p=>Json.Number(p,"player_slot").Value)
+    .Where(g=>g.Count()==1).ToDictionary(g=>g.Key,g=>g.First());
+   var team=Json.Number(player,"team");
+   var events=new List<ReviewEvent>();
+   foreach(var victim in roster){
+    bool ours=ReferenceEquals(victim,player);
+    var enemyTeam=Json.Number(victim,"team");
+    if(!ours&&(!(team==0||team==1)||!(enemyTeam==0||enemyTeam==1)||team==enemyTeam))continue;
+    var raw=Json.Get(victim,"death_details") as object[]??new object[0];
+    foreach(var death in raw.Select(Json.Obj).Where(d=>InRange(Json.Number(d,"game_time_s"),duration))
+       .GroupBy(d=>new{Time=Json.Number(d,"game_time_s").Value,Slot=Json.Number(d,"killer_player_slot")}).Select(g=>g.Key)){
+     Dictionary<string,object> killer=null;if(death.Slot.HasValue)slots.TryGetValue(death.Slot.Value,out killer);
+     var killerTeam=killer==null?null:Json.Number(killer,"team");
+     if(ours){
+      int hero=killer!=null&&(team==0||team==1)&&(killerTeam==0||killerTeam==1)&&killerTeam!=team?HeroCatalog.ParseId(Json.Number(killer,"hero_id")):0;
+      events.Add(new ReviewEvent{Second=(int)death.Time,Kind="death",Hero=hero});
+     }else if(ReferenceEquals(killer,player)){
+      int hero=HeroCatalog.ParseId(Json.Number(victim,"hero_id"));
+      if(hero>0)events.Add(new ReviewEvent{Second=(int)death.Time,Kind="kill",Hero=hero});
+     }
+    }
+   }
+   return events.OrderBy(d=>d.Second).Take(256);
   }
  }
  public static class ScoutProfileData {

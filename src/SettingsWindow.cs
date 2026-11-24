@@ -33,7 +33,7 @@ namespace DeadlockOverlay {
         readonly Panel pageHost=new Panel();
         readonly SettingsPage[] pages=new SettingsPage[15];
         bool starting=true; int page=0,selectedPage=0;
-        readonly FlowLayoutPanel navigation=new FlowLayoutPanel();
+        readonly WorkspaceNavigation navigation=new WorkspaceNavigation();
         readonly Label pageTitle=new Label();
         readonly Panel header=new Panel();
         readonly FlowLayoutPanel categories=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,WrapContents=true,Padding=new Padding(16,0,8,5),BackColor=Theme.Background};
@@ -43,6 +43,7 @@ namespace DeadlockOverlay {
         readonly ShellScenePreview scenePreview;
         readonly Label liveStatus=new Label{AutoEllipsis=true,ForeColor=Theme.Green,BackColor=Color.Transparent};
         readonly TextBox quickSearch=new TextBox{MaxLength=160,BorderStyle=BorderStyle.FixedSingle,BackColor=Theme.Card,ForeColor=Theme.Ink};
+        Action fitSearch;
         string[] PageNames{get{return new[]{L.Choose("General","Общие"),L.Choose("Overlay","Оверлей"),L.Choose("Statistics","Статистика"),L.Choose("Appearance","Внешний вид"),L.Choose("Hotkeys","Горячие клавиши"),L.Choose("About","О программе"),"Scout",L.Choose("Settings","Настройки"),L.Choose("Match History","История матчей"),L.Choose("Player Search","Поиск игроков"),L.Choose("My Profile","Мой профиль"),L.Choose("Player tags","Метки игроков"),L.Choose("Party detection","Определение пати"),L.Choose("Privacy & data","Данные и приватность"),L.Choose("Performance","Производительность")};}}
         void Add(Control c){pages[page].AddSetting(c);}
         public void SelectPage(int index){
@@ -56,10 +57,11 @@ namespace DeadlockOverlay {
             for(int i=0;i<pages.Length;i++)pages[i].Visible=i==host;
             pages[host].BringToFront();pages[host].PerformLayout();if(archive&&Archive!=null)Archive.Select(index);
             pageHost.ResumeLayout(true);pageHost.Invalidate(true);pageTitle.Text=config?PageNames[7]:PageNames[index];
-            foreach(Control c in navigation.Controls){int target=(int)c.Tag;c.Text=PageNames[target];c.BackColor=target==index||target==7&&config?Theme.SurfaceRaised:Theme.Background;c.ForeColor=target==index||target==7&&config?Theme.Gold:Theme.Muted;}
+            foreach(Control c in navigation.Controls){int target=(int)c.Tag;c.Text=PageNames[target];bool active=target==index||target==7&&config;
+                c.BackColor=active?WorkspaceSkin.Elevated:WorkspaceSkin.Solid;c.ForeColor=active?WorkspaceSkin.Gold:WorkspaceSkin.Muted;}
             foreach(Control c in categories.Controls){int target=(int)c.Tag;c.Text=target==7?"Scout":PageNames[target];c.BackColor=target==index?Theme.SurfaceRaised:Theme.Card;c.ForeColor=target==index?Theme.Gold:Theme.Ink;}
             if(preview!=null){preview.Visible=index==1;preview.Width=Math.Max(300,Math.Min(700,ClientSize.Width/2));preview.Invalidate();}
-            FitScenePreview();ResumeLayout(true);FitNavigation();
+            FitScenePreview();ResumeLayout(true);FitNavigation();if(fitSearch!=null)fitSearch();
         }
         void FitScenePreview(){
             if(scenePreview==null)return;
@@ -112,20 +114,20 @@ namespace DeadlockOverlay {
             var find=new Label{AutoSize=true,ForeColor=Theme.Gold,BackColor=Color.Transparent};
             Action searchLabels=()=>{find.Text=L.Choose("FIND PLAYER","ПОИСК ИГРОКА");quickSearch.AccessibleName=L.Choose("Quick player search","Быстрый поиск игрока");};
             scoutTranslations.Add(searchLabels);searchLabels();header.Controls.Add(find);header.Controls.Add(quickSearch);
-            Action fitSearch=()=>{
+            fitSearch=()=>{
                 int margin=Math.Max(12,(int)(20*DeviceDpi/96f));
                 int width=Math.Min((int)(317*DeviceDpi/96f),Math.Max(90,(steamButton.Left-(int)(310*DeviceDpi/96f)-2*margin)));
                 quickSearch.SetBounds(steamButton.Left-margin-width,40,width,quickSearch.PreferredHeight);
                 find.Location=new Point(quickSearch.Left,17);
-                quickSearch.Visible=find.Visible=quickSearch.Left>title.Right+margin;
+                quickSearch.Visible=find.Visible=selectedPage!=9&&quickSearch.Left>title.Right+margin;
             };
             header.Resize+=(s,e)=>fitSearch();
             quickSearch.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Enter&&Archive!=null){SelectPage(9);Archive.SetQuery(quickSearch.Text.Trim());e.SuppressKeyPress=true;}};
-            navigation.Dock=DockStyle.Left;navigation.Width=168;navigation.FlowDirection=FlowDirection.TopDown;navigation.WrapContents=false;navigation.Padding=new Padding(12,13,10,0);navigation.BackColor=Theme.Background;
+            navigation.Dock=DockStyle.Left;navigation.Width=168;navigation.FlowDirection=FlowDirection.TopDown;navigation.WrapContents=false;navigation.Padding=new Padding(12,13,10,0);navigation.BackColor=WorkspaceSkin.Background;navigation.VisualSettings=settings;
             foreach(int target in new[]{6,8,9,10,0,1,2,4,7,5}){var b=new Button{Text=PageNames[target],Tag=target,Width=146,Height=43,AutoEllipsis=true,TextAlign=ContentAlignment.MiddleLeft,Margin=new Padding(0,0,0,6)};b.Click+=(a,e)=>SelectPage(target==7?settingCategory:target);navigation.Controls.Add(b);}
             foreach(int target in new[]{3,7,11,12,13,14}){var b=new Button{Tag=target,AutoSize=true,Height=35,UseMnemonic=false};b.Click+=(s,e)=>SelectPage(target);Theme.Skin(b);categories.Controls.Add(b);}
             preview=new OverlayPreview(settings){Dock=DockStyle.Right,Width=530};
-            pageTitle.BackColor=Color.FromArgb(16,24,29);pageTitle.Dock=DockStyle.Top;pageTitle.Height=62;pageTitle.Font=new Font("Bahnschrift",21,FontStyle.Regular);pageTitle.Padding=new Padding(24,18,0,0);pageTitle.ForeColor=Theme.Ink;
+            pageTitle.BackColor=WorkspaceSkin.Solid;pageTitle.Dock=DockStyle.Top;pageTitle.Height=62;pageTitle.Font=new Font("Palatino Linotype",22,FontStyle.Regular);pageTitle.Padding=new Padding(24,12,0,0);pageTitle.ForeColor=WorkspaceSkin.Text;
             var content=new Panel{Dock=DockStyle.Fill,BackColor=Theme.Background};content.Controls.Add(pageHost);content.Controls.Add(scenePreview);content.Controls.Add(categories);content.Controls.Add(pageTitle);Controls.Add(content);Controls.Add(preview);Controls.Add(navigation);Controls.Add(header);
             Resize+=(a,e)=>{FitNavigation();FitScenePreview();preview.Visible=selectedPage==1;preview.Width=Math.Max(340,Math.Min(700,ClientSize.Width/2));};
             var language=new ArchiveFilter();language.Fill(settings.Language=="ru"?1:0,new[]{"English (EN)","Русский (RU)"});

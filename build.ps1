@@ -31,7 +31,7 @@ foreach ($folder in @('x64','tessdata')) {
 $assetOutput = Join-Path $output 'assets'
 $docsOutput = Join-Path $output 'docs'
 New-Item -ItemType Directory -Force $assetOutput,$docsOutput | Out-Null
-Copy-Item assets\sources.json,assets\companion.ico,assets\resource-register.json $assetOutput -Force
+Copy-Item assets\sources.json,assets\companion.ico,assets\resource-register.json,assets\ranked-seasons.json $assetOutput -Force
 Copy-Item assets\brand $assetOutput -Recurse -Force
 if ($WebView2Sdk) {
     Copy-Item $core,$winforms,$loader $output -Force

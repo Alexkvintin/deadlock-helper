@@ -34,7 +34,11 @@ namespace DeadlockOverlay {
     ShowMatch(match.Id,match,true);
    }catch(IOException){historyStatus.Text=T("Local archive unavailable.","Локальный архив недоступен.");}
   }
-  void ScheduleSearch(){Cancel(ref searchCancel);debounce.Stop();candidates=new SteamPerson[0];peopleList.Loading=false;peopleList.Clear();if(query.Text.Trim().Length>0){peopleStatus.Text="";debounce.Start();}else peopleList.EmptyText=T("Find a player by nickname, Steam ID or profile link.","Найдите игрока по нику, Steam ID или ссылке.");}
+  void ScheduleSearch(){
+   Cancel(ref searchCancel);debounce.Stop();peopleList.Loading=false;
+   if(query.Text.Trim().Length>0){peopleStatus.Text="";debounce.Start();}
+   else {candidates=new SteamPerson[0];peopleList.Clear();peopleStatus.Text="";peopleList.EmptyText=T("Find a player by nickname, Steam ID or profile link.","Найдите игрока по нику, Steam ID или ссылке.");}
+  }
   void RenderPeople(){
    var previous=Chosen<SteamPerson>(peopleList);
    var values=sortPeople.SelectedIndex==1?candidates.OrderByDescending(p=>p.RecentGames??-1):
@@ -52,17 +56,18 @@ namespace DeadlockOverlay {
    }finally{peopleList.EndUpdate();}
   }
   async void SearchNow(){
-   debounce.Stop();Cancel(ref searchCancel);candidates=new SteamPerson[0];peopleList.Clear();
+   debounce.Stop();Cancel(ref searchCancel);
    var spec=SteamQuery.Parse(query.Text);
    if(spec==null){peopleStatus.Text="";peopleList.EmptyText=T("Enter a valid Steam nickname, profile URL or ID.","Введите корректный ник, ссылку Steam или ID.");peopleList.Invalidate();return;}
    if(!online()){peopleStatus.Text="";peopleList.EmptyText=T("Public search is off. You can link an Account ID in the Steam menu.","Публичный поиск отключён. Указать Account ID можно в меню Steam.");peopleList.Invalidate();return;}
    var job=new CancellationTokenSource();searchCancel=job;var token=job.Token;bool all=includeInactive;
-   peopleStatus.Text="";peopleList.EmptyText=T("Searching public profiles…","Поиск публичных профилей…");peopleList.Loading=true;peopleList.Invalidate();
+   peopleStatus.Text=candidates.Length>0?T("Searching… Previous results are shown below.","Идёт поиск… Ниже результаты прошлого запроса."):T("Searching…","Идёт поиск…");
+   peopleList.EmptyText=T("Searching public profiles…","Поиск публичных профилей…");peopleList.Loading=true;peopleList.Invalidate();
    try{
     var result=await Task.Run(()=>search.Search(spec,all,token),token);
     if(IsDisposed||searchCancel!=job)return;
     candidates=result;peopleList.Loading=false;
-    peopleList.EmptyText=T("No matching public profile. Try an exact ID or include inactive profiles.","Подходящих профилей нет. Попробуйте точный ID или включите малоактивные профили.");
+    peopleList.EmptyText=T("The public index found no match. Try an exact Steam ID or profile link.","В публичном индексе нет совпадений. Попробуйте точный Steam ID или ссылку на профиль.");
     RenderPeople();
     peopleStatus.Text=result.Length==0?"":result.Length+T(" profiles"," профилей");
     foreach(var person in result){
@@ -72,8 +77,14 @@ namespace DeadlockOverlay {
      if(image==null)continue;
      using(image)if(!IsDisposed&&searchCancel==job){StoreAvatar(person,image);peopleList.Invalidate();}
     }
-   }catch(OperationCanceledException){}catch(Exception){
-    if(!IsDisposed&&searchCancel==job){peopleList.Loading=false;peopleList.EmptyText=T("Public search is temporarily unavailable. You can retry in a moment.","Публичный поиск временно недоступен. Повторите чуть позже.");peopleList.Invalidate();}
+   }catch(OperationCanceledException){}catch(Exception error){
+    if(!IsDisposed&&searchCancel==job){
+     peopleList.Loading=false;
+     string reason=error is ArchiveTransport.CooldownException?T("Public search limit reached. Try again later.","Достигнут лимит публичного поиска. Повторите позже."):
+      T("Public search is unavailable. Press Search to retry.","Публичный поиск недоступен. Нажмите «Найти», чтобы повторить.");
+     peopleStatus.Text=candidates.Length>0?reason+" "+T("Previous results are shown below.","Ниже результаты прошлого запроса."):reason;
+     peopleList.EmptyText=reason;peopleList.Invalidate();
+    }
    }
   }
   async Task<Bitmap> FetchAvatar(SteamPerson person,CancellationToken token){

@@ -2,13 +2,15 @@
   color-scheme:dark;
   --ink:#f9efdc;--muted:#b9c1c2;--gold:#e6bb79;--green:#81e2c7;
   --red:#ffa39a;--blue:#a9cefb;--violet:#c6b4fb;--line:#e6bb7934;
+  --background:#0e1419;--solid:21 31 37;--glass:#1d2c33;--raised:#25373d;
+  --warning:#f6cc80;--radius:9px;--space:8px;--shadow:0 8px 18px #0003;
   --plate:.87;--shade:.63;--blur:4px;--zoom:1;
   font-family:"Segoe UI",sans-serif;font-size:15px;color:var(--ink);background:#0e1419;
 }
 * {box-sizing:border-box}
 body {margin:0;min-width:320px}
 button,select {font:inherit}
-button,select {color:var(--ink);background:#202d32;border:1px solid var(--line);border-radius:7px}
+button,select {color:var(--ink);background:var(--glass);border:1px solid var(--line);border-radius:var(--radius)}
 button {padding:8px 13px;cursor:pointer}
 select {padding:8px 28px 8px 10px;min-width:0;max-width:100%}
 button:hover {background:#304440;color:#f9f7ec;border-color:#81e2c782}
@@ -41,7 +43,7 @@ img {object-fit:contain}
   background:linear-gradient(111deg,#161c25 25%,#1b2e35 58%,#394038 112%)}
 .hero-stage::after {content:"";position:absolute;z-index:-1;right:8%;top:-40%;width:min(62%,480px);aspect-ratio:1;
   border:1px solid #c0b08242;box-shadow:0 0 0 21px #d2af4810,0 0 0 45px #bd9d4f0d;border-radius:50%}
-.hero-stage .key-art {position:absolute;z-index:-1;right:0;top:0;width:52%;height:100%;object-fit:cover;object-position:50% 28%;opacity:.93;
+.hero-stage .key-art {position:absolute;z-index:-1;right:0;top:0;width:52%;height:100%;object-fit:contain;object-position:86% 43%;opacity:.82;
   mask-image:linear-gradient(90deg,transparent,#000 25%),linear-gradient(#000 52%,#0003 96%);mask-composite:intersect}
 .portrait {width:37px;height:37px;border-radius:8px;background:#253039;border:1px solid #71928d4c;flex:none}
 .avatar-wrap,.avatar-wrap img {width:57px;height:57px;border-radius:11px}
@@ -49,7 +51,10 @@ img {object-fit:contain}
 .avatar-wrap img {position:absolute;inset:0}
 .hero-copy,.main-hero {display:grid;gap:10px}
 .hero-copy {z-index:1}
-.main-hero {justify-self:end;text-align:right;text-shadow:0 2px 10px #000,0 2px 5px #000}
+.main-hero {justify-self:end;text-align:right;padding:12px 15px;border-radius:10px;border:1px solid var(--line);
+  background:linear-gradient(100deg,#182127c7,#101a20ed);text-shadow:0 2px 10px #000;gap:5px;min-width:min(220px,100%)}
+.main-name {display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.main-name .portrait {height:32px;width:32px}
 .main-hero strong {font-family:Georgia,serif;font-size:1.55rem}
 .minor {display:flex;align-items:center;gap:9px;flex-wrap:wrap}
 .badge {border:1px solid #dfb97949;border-radius:999px;padding:3px 8px;color:var(--gold);font-size:.73rem;background:#1b2226}
@@ -63,8 +68,9 @@ img {object-fit:contain}
 #tabs button[aria-current="page"] {color:var(--green);border-bottom-color:var(--green);background:linear-gradient(0deg,#70dec21c,transparent)}
 #scope {margin-bottom:13px}
 .filters {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.panel {min-width:0;padding:16px 18px;background:rgb(21 31 37 / var(--plate));border:1px solid var(--line);
-  border-radius:11px;box-shadow:0 8px 18px #0003}
+.panel {min-width:0;padding:16px 18px;background:rgb(var(--solid) / var(--plate));border:1px solid var(--line);
+  border-radius:var(--radius);box-shadow:var(--shadow)}
+.chart {background:rgb(var(--solid) / .64);border-radius:var(--radius)}
 .panel + .panel, .section-gap {margin-top:12px}
 .panel h2,.panel h3 {margin-bottom:8px}
 .panel p {line-height:1.55}

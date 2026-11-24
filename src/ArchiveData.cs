@@ -12,11 +12,12 @@ namespace DeadlockOverlay {
  public sealed class ArchiveTransport {
   static readonly SemaphoreSlim gate=new SemaphoreSlim(1);
   static DateTime retry;
+  public sealed class CooldownException:IOException { public CooldownException():base("Public API rate limit"){} }
   public static JavaScriptSerializer Serializer(){return new JavaScriptSerializer{MaxJsonLength=24*1024*1024,RecursionLimit=100};}
   public static object Get(string path,CancellationToken token){
    gate.Wait(token);
    try{
-    if(DateTime.UtcNow<retry)throw new IOException("Public API cooldown");
+    if(DateTime.UtcNow<retry)throw new CooldownException();
     return Serializer().DeserializeObject(System.Text.Encoding.UTF8.GetString(Download(new Uri("https://api.deadlock-api.com"+path),token,24*1024*1024,true)));
    }finally{gate.Release();}
   }
@@ -34,7 +35,22 @@ namespace DeadlockOverlay {
      return data.ToArray();
     }
    }catch(WebException e){
-    using(var response=e.Response as HttpWebResponse)if(response!=null&&api){int code=(int)response.StatusCode;if(code==429||code==503||code==504)retry=ScoutService.RetryAt(response.Headers["Retry-After"],DateTime.UtcNow);}
+    using(var response=e.Response as HttpWebResponse)if(response!=null&&api){
+     int code=(int)response.StatusCode;
+     if(code==429||code==503||code==504)retry=ScoutService.RetryAt(response.Headers["Retry-After"],DateTime.UtcNow);
+     token.ThrowIfCancellationRequested();
+     if(code==429)throw new CooldownException();
+     if(code==404&&uri.AbsolutePath=="/v1/players/steam-search"){
+      using(var stream=response.GetResponseStream())if(stream!=null){
+       var buffer=new byte[4096];int length=0,count;
+       while(length<buffer.Length&&(count=stream.Read(buffer,length,buffer.Length-length))>0)length+=count;
+       try{
+        var result=Json.Obj(Serializer().DeserializeObject(System.Text.Encoding.UTF8.GetString(buffer,0,length)));
+        if(Json.Number(result,"status")==404&&Json.Str(result,"error")=="No Steam profiles found.")return System.Text.Encoding.UTF8.GetBytes("[]");
+       }catch(ArgumentException){}catch(InvalidOperationException){}
+      }
+     }
+    }
     token.ThrowIfCancellationRequested();throw;
    }
   }
@@ -120,7 +136,7 @@ namespace DeadlockOverlay {
  }
 
  public sealed class MatchArchive {
-  public sealed class HistoryCache {public long Account;public DateTime Updated;public ScoutMatch[] Rows;}
+  public sealed class HistoryCache {public long Account;public int Version;public DateTime Updated;public ScoutMatch[] Rows;}
   public sealed class LocalIndex {public long Id,Owner;public string Report;public DateTime Updated;}
   readonly string folder,summaries,scoutCache;
   readonly object disk=new object();
@@ -177,23 +193,23 @@ namespace DeadlockOverlay {
    }catch(IOException){}catch(UnauthorizedAccessException){}
   }
   public HistoryCache CachedHistory(long account){
-   var value=ArchiveTransport.Read<HistoryCache>(FileFor("history-",account),2*1024*1024);
+   var value=ArchiveTransport.Read<HistoryCache>(FileFor("history-",account),8*1024*1024);
    var scout=ScoutService.ReadCachedProfile(scoutCache,account);
    if(value!=null&&value.Account==account&&value.Rows!=null&&value.Updated<=DateTime.UtcNow){
-    if(scout!=null&&scout.Loaded&&scout.Fetched>value.Updated)return new HistoryCache{Account=account,Updated=scout.Fetched,Rows=ScoutService.MergeHistory(value.Rows,scout.History)};
+    if(scout!=null&&scout.Loaded&&scout.Fetched>value.Updated)return new HistoryCache{Account=account,Version=Math.Max(value.Version,scout.HistoryVersion),Updated=scout.Fetched,Rows=ScoutService.MergeHistory(value.Rows,scout.History)};
     return value;
    }
-   return scout!=null&&scout.Loaded?new HistoryCache{Account=account,Updated=scout.Fetched,Rows=scout.History}:new HistoryCache{Account=account,Rows=new ScoutMatch[0]};
+   return scout!=null&&scout.Loaded?new HistoryCache{Account=account,Version=scout.HistoryVersion,Updated=scout.Fetched,Rows=scout.History}:new HistoryCache{Account=account,Rows=new ScoutMatch[0]};
   }
   public HistoryCache History(long account,bool refresh,CancellationToken token){
    var cached=CachedHistory(account);
-   if(!refresh&&(DateTime.UtcNow-cached.Updated).TotalMinutes<15)return cached;
+   if(!refresh&&cached.Version==1&&(DateTime.UtcNow-cached.Updated).TotalMinutes<15)return cached;
    var reply=get("/v1/players/"+account+"/match-history",token) as object[];
    if(reply==null)throw new IOException("History unavailable");
-   var verified=reply.Select(Json.Obj).Where(row=>Json.Number(row,"account_id")==account).Select(ScoutMatch.Parse).Where(m=>m.Completed).ToArray();
+   var verified=ScoutService.ReadHistory(reply,account);
    if(verified.Length==0&&cached.Rows.Length>0)return cached;
    token.ThrowIfCancellationRequested();
-   cached=new HistoryCache{Account=account,Updated=DateTime.UtcNow,Rows=ScoutService.MergeHistory(cached.Rows,verified)};
+   cached=new HistoryCache{Account=account,Version=1,Updated=DateTime.UtcNow,Rows=ScoutService.MergeHistory(cached.Rows,verified)};
    Store(FileFor("history-",account),cached,"history-",16);
    return cached;
   }

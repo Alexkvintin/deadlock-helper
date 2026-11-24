@@ -15,13 +15,14 @@ namespace DeadlockOverlay {
  public sealed class ScoutMatch {
   public long Id,Start;public int Hero,Mode,GameMode=1;public int? Outcome,Duration,Kills,Deaths,Assists,Badge,Team,Result;public long? Souls;public int? Abandoned,Delta;
   public string HeroSource;
-  public bool Completed{get{return Id>0&&Duration>0&&(Outcome>=1&&Outcome<=4||!Outcome.HasValue&&Result>=0&&Result<=1&&Team>=0&&Team<=1);}}
-  public bool? Won{get{if(Outcome.HasValue)return Outcome==1?(bool?)true:Outcome==2?(bool?)false:null;return Result.HasValue&&Team.HasValue&&Result>=0&&Result<=1&&Team>=0&&Team<=1?(bool?)(Result==Team):null;}}
+  bool LegacyResult{get{return (!Outcome.HasValue||Outcome==0)&&Result>=0&&Result<=1&&Team>=0&&Team<=1;}}
+  public bool Completed{get{return Id>0&&Duration>0&&(Outcome>=1&&Outcome<=4||LegacyResult);}}
+  public bool? Won{get{return Outcome==1?(bool?)true:Outcome==2?(bool?)false:LegacyResult?(bool?)(Result==Team):null;}}
   public static ScoutMatch Parse(object value){var d=Json.Obj(value);return new ScoutMatch{Id=Json.Number(d,"match_id")??0,Start=Json.Number(d,"start_time")??0,Hero=HeroCatalog.ParseId(Json.Number(d,"hero_id")),HeroSource="public-history",Mode=(int)(Json.Number(d,"match_mode")??0),GameMode=(int)(Json.Number(d,"game_mode")??0),Outcome=(int?)Json.Number(d,"player_match_outcome"),Duration=(int?)Json.Number(d,"match_duration_s"),Kills=(int?)Json.Number(d,"player_kills"),Deaths=(int?)Json.Number(d,"player_deaths"),Assists=(int?)Json.Number(d,"player_assists"),Souls=Json.Number(d,"net_worth"),Badge=(int?)Json.Number(d,"ranked_display_badge"),Team=(int?)Json.Number(d,"player_team"),Result=(int?)Json.Number(d,"match_result"),Abandoned=(int?)Json.Number(d,"abandoned_time_s"),Delta=Signed(d,"ranked_delta")};}
   static int? Signed(Dictionary<string,object>d,string k){int n;return int.TryParse(Json.Str(d,k),out n)?(int?)n:null;}
  }
  public sealed class ScoutProfile {
-  public int Schema=2,RawHistoryCount;public long Account;public int Badge;public ScoutMatch[] History=new ScoutMatch[0];public DateTime Fetched,RankFetched;public long RankMatch,RankTime;public string Error="";public bool Loaded;
+  public int Schema=2,RawHistoryCount,HistoryVersion;public long Account;public int Badge;public ScoutMatch[] History=new ScoutMatch[0];public DateTime Fetched,RankFetched;public long RankMatch,RankTime;public string Error="";public bool Loaded;
   public Dictionary<string,Dictionary<string,object>> Heroes=new Dictionary<string,Dictionary<string,object>>();
   public HistoricalMate[] Mates=new HistoricalMate[0];public DateTime MatesFetched;
   public ScoutProfile Copy(){return (ScoutProfile)MemberwiseClone();}

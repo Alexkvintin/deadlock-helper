@@ -23,8 +23,7 @@ namespace DeadlockOverlay {
    if(width<80)return;
    if(ShowSample){
     var pane=new RectangleF(17,22,width,152);
-    Theme.Fill(g,Color.FromArgb(settings.VisualOpacity*255/100,Theme.Card),pane,10);
-    Design.Frame(g,pane,Design.Line);
+    WorkspaceSkin.Card(g,pane,settings);
     Design.Text(g,L.Choose("APPEARANCE PREVIEW","ПРЕДПРОСМОТР"),12,Theme.Gold,new RectangleF(32,41,width-30,21),true);
     Design.Text(g,L.Choose("Hero damage","Урон героям"),14,Theme.Ink,new RectangleF(32,80,width-30,25),true);
     using(var font=new Font("Segoe UI",24,FontStyle.Bold,GraphicsUnit.Pixel))

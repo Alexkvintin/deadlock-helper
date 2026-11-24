@@ -10,7 +10,7 @@
   };
   const regions = Object.fromEntries(["scene","toolbar","identity","tabs","scope","content","source"].map(id => [id, document.getElementById(id)]));
   const keys = new Map();
-  let state, trend = "kda", sort = "matches";
+  let state, trend = "kda", sort = "matches", matchupSort = "meetings", matchupMin = 5;
   function pick(english, russian) { return state.language === "ru" ? russian : english; }
   function node(tag, className, ...children) {
     const element = document.createElement(tag);
@@ -41,6 +41,17 @@
   }
   function missing() { return pick("No data","Нет данных"); }
   function mode(value) { return value === 4 ? pick("Ranked","Рейтинг") : value === 1 ? pick("Unranked","Обычный") : pick("All modes","Все режимы"); }
+  function period(value) {
+    return value === 4 ? pick("Ranked · current season","Рейтинг · текущий сезон") :
+      value === 5 ? pick("Ranked · previous season","Рейтинг · прошлый сезон") :
+      value === 1 ? pick("Unranked","Обычные игры") : pick("All games","Все игры");
+  }
+  function games(value) {
+    if (state.language !== "ru") return value + (value === 1 ? " match" : " matches");
+    const kind = new Intl.PluralRules("ru").select(value);
+    return value + " " + ({one:"матч",few:"матча",many:"матчей"}[kind] || "матча");
+  }
+  function percent(value) { return Number.isFinite(value) ? number(value) + "%" : missing(); }
   function time(value) { return Math.floor(value / 60) + ":" + String(value % 60).padStart(2,"0"); }
   function result(value, compact = false) {
     if (value == null) return compact ? "·" : missing();
@@ -59,7 +70,7 @@
   function panel(title, ...content) { return node("section","panel",node("h3","",title), ...content); }
   function cards(values, max = values.length) {
     const grid = node("div","grid",...values.slice(0,max).map(item => {
-      const metric = node("article","panel metric",node("span","small",item.label),node("strong","",item.formatted),node("small","","n=" + item.n));
+      const metric = node("article","panel metric",node("span","small",item.label),node("strong","",item.formatted),node("small","",item.n ? games(item.n) : ""));
       metric.dataset.key = item.key; return metric;
     }));
     grid.dataset.count = Math.min(max,values.length);
@@ -78,19 +89,31 @@
       const item = node("span","badge",pick("Party evidence","Сведения о пати")); item.title = state.likelyParty; badges.push(item);
     }
     const highlights = ["win","ranked","kda"].map(key => state.profileMetrics.find(item => item.key === key)).filter(Boolean)
-      .map(item => node("div","",node("span","small",item.label + " · n=" + item.n),node("strong","",item.formatted)));
+      .map(item => {
+        const value = node("div","",node("span","small",item.label),node("strong","",item.formatted));
+        if (item.n) value.title = games(item.n);
+        return value;
+      });
     const left = node("div","hero-copy",node("div","minor",avatar,node("span","badge",state.rank),...badges),
       heading,node("div","headline",...highlights,
-        node("div","",node("span","small",pick("Recent games","Недавние матчи")),node("strong","",state.mainTotal))));
-    const right = node("div","main-hero",node("span","eyebrow",pick("Most played","Чаще всего")),
-      node("strong","",state.mainHero ? state.mainName : missing()),
-      node("small","",state.mainCount + "/" + state.mainTotal + " · " + state.mainWins));
+        node("div","",node("span","small",pick("Available matches","Доступные матчи")),node("strong","",state.mainTotal))));
+    const right = node("div","main-hero",node("span","eyebrow",state.mainConfirmed ? pick("Main hero","Основной герой") : pick("Most played","Чаще всего")),
+      node("div","main-name",state.mainHero?image(state.mainHero,"portrait"):null,node("strong","",state.mainHero ? state.mainName : missing())),
+      state.mainHero ? node("small","",games(state.mainCount)+" · "+percent(state.mainWins)+" · "+pick("available history","по доступной истории")) : null,
+      state.seasonHero ? node("small","",state.seasonHeroPeriod+": "+state.seasonHeroName+" · "+games(state.seasonGames)+(state.seasonTies>1?pick(" · tied"," · поровну"):"")) : null,
+      state.recentHero ? node("small","",pick("Last ","Последние ")+state.heroHeaderGames+": "+state.recentHeroName+" · "+games(state.recentGames)+(state.recentTies>1?pick(" · tied"," · поровну"):"")) : null);
     return node("div","hero-stage",state.art && state.heroArt ? image("art","key-art") : null,left,right);
   }
   function coverage() {
+    if (!state.seasonKnown) return pick("Season dates unavailable","Даты сезона недоступны");
+    if (state.tab === "matchups") {
+      if (state.loading) return pick("Checked ","Проверено ")+state.processed+pick(" of "," из ")+games(state.scope);
+      const progress = pick("Verified lineups: ","Подтверждены составы: ")+games(state.verified)+pick(" of "," из ")+state.scope;
+      return state.status === "cooldown" ? progress+" · "+pick("Source limit reached","Лимит источника") : progress;
+    }
     if (state.status === "cooldown") return pick("Public source busy","Публичный источник занят");
-    return (state.loading ? pick("Syncing · ","Загружаем · ") : "") +
-      state.coverage + "/" + state.scope + pick(" with final stats"," с итоговой статистикой");
+    if (state.loading) return pick("Loading match details…","Загружаем детали матчей…");
+    return state.coverage ? pick("Analyzed: ","Проанализировано: ")+games(state.coverage) : "";
   }
   function recentResults() {
     return state.matches.length ? node("div","result-strip", ...state.matches.map(match => {
@@ -105,7 +128,7 @@
     return panel(pick("Recent form","Текущая форма"),labels,...["win","kda","damage","economy"].map(key => {
       const a = state.form[0].find(value => value.key === key), b = state.form[1].find(value => value.key === key);
       return node("div","comp",node("span","small",a.label),
-        node("span","",a.formatted,node("small",""," · n=" + a.n)),node("span","",b.formatted,node("small",""," · n=" + b.n)));
+        node("span","",a.formatted,a.n?node("small",""," · "+games(a.n)):null),node("span","",b.formatted,b.n?node("small",""," · "+games(b.n)):null));
     }));
   }
   function distribution() {
@@ -123,14 +146,19 @@
   function trendPanel() {
     const options = {kda:["KDA ratio","KDA"],damage:["Hero damage","Урон героям"],objectives:["Objectives","Строения"],
       healing:["Healing","Лечение"],souls:["Souls","Души"],deaths:["Deaths","Смерти"]};
+    if (state.tab === "playstyle") {
+      for (const key of ["damage","objectives","healing","souls"]) options[key]=[options[key][0]+"/min",options[key][1]+"/мин"];
+      options.result = [pick("Result · 1 win, 0 loss","Результат · 1 победа, 0 поражение"),pick("Result · 1 win, 0 loss","Результат · 1 победа, 0 поражение")];
+    }
+    if (!options[trend]) trend = "kda";
     const label = pick(...options[trend]);
-    const points = (state.trend || []).map((match,index) => ({x:index + 1,y:match[trend],hint:match.date + " · " + result(match.result)}));
+    const points = (state.trend || []).map((match,index) => ({x:index+1,y:trend==="result"?(match.result==null?null:Number(match.result)):match[trend],hint:match.date+" · "+result(match.result)}));
     const metric = picker(pick("Trend metric","Показатель графика"),Object.entries(options).map(([id,strings]) => [id,pick(...strings)]),trend,value => {
       trend = value; renderContent(); document.getElementById("trend-metric")?.focus();
     }); metric.id = "trend-metric";
     const chart = profileChart(points,{label,unit:label,language:state.language,axis:pick("Match number · oldest first","Номер матча · старые слева"),formatX:String});
     return panel(pick("Performance trend","Динамика показателей"),node("div","spread",metric,
-      node("small","","n=" + points.filter(point => Number.isFinite(point.y)).length + "/" + points.length)),chart || empty());
+      node("small","",games(points.filter(point => Number.isFinite(point.y)).length))),chart || empty());
   }
   function economy() {
     const choice = state.economyMatch?.id || "";
@@ -162,7 +190,7 @@
           button("",() => scope({hero:hero.id}),"hero-link"),
           hero.wins + " / " + hero.matches,[hero.kills,hero.deaths,hero.assists].join(" / "),
           ...metricKeys.map(key => {
-            const m = hero.metrics[key];const text = node("abbr","",m.formatted);text.title="n=" + m.n;return text;
+            const m = hero.metrics[key];const text = node("abbr","",m.formatted);text.title=games(m.n);return text;
           }),hero.last,hero.modes.map(mode).join(" / ")
         ].map((cell,index) => { if (index === 0) cell.append(image(hero.id,"portrait"),node("span","",hero.name));return cell; }))));
   }
@@ -183,62 +211,83 @@
         range.setAttribute("aria-label",metric.Label+" · "+pick("observed range","наблюдаемый диапазон"));
         range.title=number(metric.Low)+"–"+number(metric.High)+" "+metric.Unit;
       }
-      return node("div","row",node("div","cut",node("span","",metric.Label),node("div","small",metric.Unit+" · n="+metric.Count)),
+      return node("div","row",node("div","cut",node("span","",metric.Label),node("div","small",metric.Unit+(metric.Count?" · "+games(metric.Count):""))),
         range,node("strong","",number(metric.Value)));
     });
-    return node("div","",panel(pick("How this player approaches a match","Как игрок проводит матч"),node("p","",summary.description),
-      node("small","","n=" + summary.matches + " · " + mode(state.mode))),
-      node("div","split",panel(pick("Measured performance","Показатели в выборке"),...rows),
-        panel(pick("Recurring contributions","Повторяющийся вклад"),
-          ...(summary.contributions.length ? summary.contributions.map(line => node("p","",line)) : [empty()]),
-          empty(pick("A peer baseline for hero, skill bracket, mode and patch is unavailable.","Нет базы для сравнения по герою, рангу, режиму и патчу.")))),
-      ...(state.form.length ? [form()] : []),
-      panel(pick("Tactical notes","Тактические заметки"),node("p","",summary.tactics)));
+    const events=(title,values)=>values.length?panel(title,...values.map(row=>node("div","row",
+      node("div","cell",image(row.id,"portrait"),node("span","",row.name)),node("strong","",row.count),node("small","",percent(row.percent))))):null;
+    const won=state.matches.filter(m=>m.won===true).length, lost=state.matches.filter(m=>m.won===false).length;
+    const resultChart=node("progress");resultChart.max=Math.max(1,won+lost);resultChart.value=won;
+    resultChart.setAttribute("aria-label",pick("Wins as a share of scored matches","Доля побед среди матчей с результатом"));
+    const favorite=state.items.length?panel(pick("Most frequently bought","Чаще всего покупает"),
+      ...state.items.map(row=>node("div","row",node("div","cell",row.icon?image("item-"+row.id,"portrait"):null,node("span","",row.name)),
+        node("strong","",percent(row.games*100/row.total)),node("small","",games(row.games)+" · "+time(row.time)))),
+      empty(pick("Share of matches with purchase records · average first purchase · item versions may vary",
+        "Доля среди матчей с покупками · среднее время первой покупки · версии предметов могли меняться"))):null;
+    return node("div","",panel(pick("Player style","Игровой стиль"),node("p","",summary.description),...rows),
+      node("div","split",trendPanel(),panel(pick("Results in this period","Результаты за период"),
+        node("p","",pick("Wins: ","Победы: ")+won+" · "+pick("Losses: ","Поражения: ")+lost),resultChart,recentResults())),
+      ...(state.form.length ? [form()] : []),favorite,
+      node("div","split",events(pick("Most kills against","Чаще всего убивает"),state.kills),events(pick("Most deaths to","Чаще всего погибает от"),state.deaths)));
   }
   function matchupRow(enemy, global) {
     const quality = enemy.evidence === 0 ? pick("Insufficient","Мало данных") : enemy.evidence === 1 ? pick("Preliminary","Предварительно") : pick("10+ scored","10+ с результатом");
     const strength = global || enemy.evidence < 2 || enemy.rate === 50 ? "" : enemy.rate > 50 ? "rate-win" : "rate-loss";
     return node("div","row matchup",node("div","cell",image(enemy.id,"portrait"),node("div","cut",node("strong","",enemy.name),node("div","small",enemy.last))),
-      node("div","",node("strong",strength,number(enemy.rate)+"%"),node("div","small",enemy.wins+"–"+enemy.losses+" · n="+enemy.n)),
-      node("span","evidence",global ? pick("All public players","Публичная выборка") : quality));
+      node("div","",node("strong",strength,number(enemy.rate)+"%"),node("div","small",enemy.wins+"–"+enemy.losses+" · "+games(enemy.n))),
+      node("span","evidence",global ? pick("Public players","Публичная выборка") : quality));
   }
   function matchups() {
-    const credible = state.personal.filter(enemy => enemy.evidence === 2).sort((a,b) => b.rate-a.rate || b.n-a.n);
-    const minor = state.personal.filter(enemy => enemy.evidence < 2);
+    // Shrink raw rates toward 50% so an extreme result from five games weighs less than a sustained record.
+    const weighted = enemy => (enemy.wins+2.5)/(enemy.n+5);
+    const credible = state.personal.filter(enemy=>enemy.n>=matchupMin).sort((a,b)=>weighted(b)-weighted(a)||b.n-a.n);
+    const worst = credible.length>1?credible.slice(Math.max(1,credible.length-4)).reverse():[];
+    const top = credible.slice(0,Math.min(4,credible.length-worst.length));
+    const keys = {meetings:["Meetings","Встречи"],rate:["Win rate","Доля побед"],wins:["Wins","Победы"],
+      losses:["Losses","Поражения"],lastUnix:["Last meeting","Последняя встреча"]};
+    const sorted = [...state.personal].sort((a,b)=>(matchupSort==="meetings"?b.n-a.n:b[matchupSort]-a[matchupSort])||b.n-a.n||a.id-b.id);
+    const selectSort = picker(pick("Sort opponents","Сортировка противников"),Object.entries(keys).map(([id,title])=>[id,pick(...title)]),
+      matchupSort,value=>{matchupSort=value;renderContent();document.getElementById("matchup-sort")?.focus();});
+    selectSort.id="matchup-sort";
+    const minimum=picker(pick("Minimum meetings","Минимум встреч"),[5,10,15,20].map(n=>[n,pick("At least ","От ")+games(n)]),
+      matchupMin,value=>{matchupMin=Number(value);renderContent();document.getElementById("matchup-min")?.focus();});
+    minimum.id="matchup-min";
     const list = (values,global=false) => values.length ? values.map(enemy => matchupRow(enemy,global)) : [empty()];
     const fetch = button(pick("Load global matchup","Загрузить общие матчапы"),() => send("global"));
-    fetch.disabled = !state.mode || state.globalLoading || !state.network;
-    const caption = !state.mode ? pick("Select Ranked or Unranked to load a comparable public sample.","Выберите рейтинг или обычный режим для публичной выборки.") :
+    fetch.disabled = !state.mode || !state.hero || !state.seasonKnown || state.globalLoading || !state.network;
+    const caption = !state.mode||!state.hero ? pick("Choose a hero and a game period.","Выберите героя и период.") :
       state.globalLoading ? pick("Loading public sample…","Загружаем публичную выборку…") :
       (state.globalDate || (state.globalAttempted ? pick("Public source unavailable","Публичный источник недоступен") : ""));
     return node("div","",panel(pick("Personal matchups · opposing team","Личные матчапы · команда противника"),
-      empty(pick("Each enemy hero is counted once per verified match. Ranking starts at 10 scored meetings.","Каждый вражеский герой считается один раз за подтверждённый матч. Ранжирование с 10 встреч."))),
-      node("div","split",panel(pick("Best results against","Лучшие результаты против"),...list(credible.slice(0,6))),
-        panel(pick("Worst results against","Худшие результаты против"),...list(credible.slice(-6).reverse()))),
-      ...(minor.length ? [panel(pick("Smaller samples","Малые выборки"),...list(minor))] : []),
-      panel(pick("Global team matchup · last 30 days","Общие командные матчапы · последние 30 дней"),
+      node("div","spread",empty(pick("One meeting per enemy hero in a match with verified teams.","Одна встреча с героем за матч с подтверждёнными командами.")),minimum)),
+      node("div","split",panel(pick("Best results against","Лучшие результаты против"),...list(top)),
+        panel(pick("Worst results against","Худшие результаты против"),...list(worst))),
+      panel(pick("All matchups","Все противостояния"),selectSort,...list(sorted)),
+      panel(pick("Global team matchup","Общие командные матчапы"),
         node("div","spread",fetch,node("small","",caption)),
-        empty(pick("Deadlock API · normal games · selected mode · n ≥ 100 · patches may overlap.","Deadlock API · обычный формат · выбранный режим · n ≥ 100 · возможны разные патчи.")),
+        empty(state.season||pick("Unranked · last 30 days","Обычные · последние 30 дней")),
         ...list((state.global || []).slice(0,30),true)));
   }
   function laning() {
-    const selector = picker(pick("Early game match","Матч для ранней статистики"),[["",pick("Choose match","Выберите матч")],
-      ...state.matches.map(m => [m.id,m.date+" · #"+m.id])],state.earlyMatch?.id || "",id => id&&send("match",{match:id}));
-    const samples = state.early || [];
-    const label = pick("Recorded souls from 0:00 to 10:00","Души в записях с 0:00 по 10:00");
-    const points = samples.map(sample => ({x:sample.Second,y:sample.Souls,hint:time(sample.Second)}));
-    const exact = [0,300,600].map(second => {
-      const point = samples.find(s => s.Second === second);
-      return node("div","panel metric",node("span","small",pick("Souls at ","Души в ")+time(second)),
-        node("strong","",number(point?.Souls)),node("small","",pick("Exact checkpoint","Точная отметка")));
+    const label=pick("Mean souls by minute","Средние души по минутам");
+    const windowControl=picker(pick("Laning history window","Выборка для линии"),
+      [50,10].map(n=>[n,pick("Last ","Последние ")+games(n)]),state.laneLimit,value=>send("lane",{limit:Number(value)}));
+    const pages=(state.lanes||[]).map(group=>{
+      const points=group.Points.map(point=>({x:point.Second,y:point.Metrics[0].Value,hint:time(point.Second)+" · "+games(point.Metrics[0].Count)}));
+      const distribution=group.Distribution.map((value,index)=>({x:index+1,y:value,hint:pick("Sorted result ","Результат по возрастанию ")+(index+1)}));
+      return node("div","section-gap",
+        panel(mode(group.Mode)+" · "+games(group.Games),
+          empty(pick("Early checkpoints available in ","Есть замеры начала игры: ")+games(group.Recorded)),
+          profileChart(points,{label,unit:pick("souls","душ"),language:state.language,axis:pick("Match clock · 0–10 min","Время матча · 0–10 мин"),formatX:time,maxX:600})||empty(),
+          table([pick("Minute","Минута"),pick("Souls","Души"),pick("Last hits","Добивания"),pick("Denies","Денаи"),pick("Hero damage","Урон героям"),"K / D / A"],
+            group.Points.map(p=>[time(p.Second),...p.Metrics.slice(0,4).map(m=>node("span","",number(m.Value),m.Count?node("small",""," · "+games(m.Count)):null)),
+              p.Metrics.slice(4).map(m=>number(m.Value)).join(" / ")]))),
+        distribution.length?panel(pick("Soul distribution at 10:00","Распределение душ в 10:00"),
+          profileChart(distribution,{label,unit:pick("souls","душ"),language:state.language,axis:pick("Matches, sorted by souls","Матчи по возрастанию душ"),formatX:String})):null);
     });
-    return node("div","",panel(pick("Opening timeline","Хронология начала матча"),selector,
-      node("p","small",pick("Recorded checkpoints only. Lane opponents and lane swaps are unavailable.","Только записанные точки. Соперники и смены линий недоступны.")),
-      profileChart(points,{label,unit:pick("souls","душ"),language:state.language,axis:pick("Match clock · 0–10 min","Время матча · 0–10 мин"),formatX:time,maxX:600}) || empty()),
-      node("div","grid section-gap",...exact),
-      panel(pick("Recorded checkpoints","Записанные точки"),
-        table([pick("Time","Время"),pick("Souls","Души"),pick("Last hits","Добивания"),pick("Denies","Денаи"),"K / D",pick("All hero damage","Весь урон героям")],
-          samples.map(s => [time(s.Second),number(s.Souls),number(s.LastHits),number(s.Denies),number(s.Kills)+" / "+number(s.Deaths),number(s.Damage)]))));
+    return node("div","",panel(pick("Laning overview","Игра на линии"),node("div","spread",
+      empty(pick("Recorded checkpoints only. Actual lane opponents are unavailable.","Точные отметки из матчей. Фактические соперники по линии неизвестны.")),windowControl)),
+      ...pages,pages.length?null:panel(pick("Early match data","Данные начала матча"),empty()));
   }
   function history() {
     const selected = state.selectedMatch;
@@ -253,8 +302,8 @@
   function renderContent() {
     const shared = [state.language,state.generation,state.tab,state.hero,state.mode,state.limit,state.assets,state.scope,state.matches,state.metrics];
     const inputs = {overview:[state.distribution,state.form,state.play],heroes:[state.heroRows,state.form,state.trend,state.economy,state.economyMatch,trend,sort],
-      playstyle:[state.play,state.form],matchups:[state.personal,state.global,state.globalLoading,state.globalAttempted,state.globalDate,state.network],
-      laning:[state.early,state.earlyMatch],history:[state.selectedMatch,state.selectedMetrics,state.canReview]};
+      playstyle:[state.play,state.form,state.trend,trend,state.items,state.kills,state.deaths],matchups:[state.personal,state.global,state.globalLoading,state.globalAttempted,state.globalDate,state.network,matchupSort,matchupMin],
+      laning:[state.lanes,state.laneLimit],history:[state.selectedMatch,state.selectedMetrics,state.canReview]};
     update("content",[...shared,...inputs[state.tab]],() => ({overview,heroes,playstyle,matchups,laning,history})[state.tab]());
   }
   bridge.addEventListener("message", event => {
@@ -278,7 +327,8 @@
         button(pick("Native view","Нативный вид"),() => send("native"),"ghost"));
       return node("div","spread",box,right);
     });
-    update("identity",[state.language,state.generation,state.name,state.rank,state.avatar,state.assets,state.focusHero,state.heroArt,state.mainName,state.mainCount,state.mainTotal,state.mainWins,state.profileMetrics,state.tags,state.likelyParty,state.art],identity);
+    update("identity",[state.language,state.generation,state.name,state.rank,state.avatar,state.assets,state.heroArt,state.mainName,state.mainCount,state.mainTotal,state.mainWins,state.mainConfirmed,
+      state.seasonHero,state.seasonHeroPeriod,state.seasonGames,state.seasonTies,state.recentHero,state.recentGames,state.recentTies,state.heroHeaderGames,state.profileMetrics,state.tags,state.likelyParty,state.art],identity);
     const tabFocused = regions.tabs.contains(document.activeElement);
     update("tabs",[state.language,state.tab],() => {
       const list = document.createDocumentFragment();
@@ -286,12 +336,12 @@
       return list;
     });
     if (tabFocused && !regions.tabs.contains(document.activeElement)) regions.tabs.querySelector('[aria-current="page"]')?.focus();
-    const scopeKey=[state.language,state.tab,state.hero,state.mode,state.limit,state.heroes];
+    const scopeKey=[state.language,state.tab,state.hero,state.mode,state.limit,state.heroes,state.season];
     update("scope",scopeKey,() => node("div","spread",node("div","filters",
-      picker(pick("Hero","Герой"),[[0,["heroes","matchups","laning"].includes(state.tab)?pick("Most played","Чаще всего"):pick("All heroes","Все герои")],
+      picker(pick("Hero","Герой"),[[0,["heroes","laning"].includes(state.tab)?pick("Main hero","Основной герой"):pick("All heroes","Все герои")],
         ...state.heroes.map(hero => [hero.id,hero.name])],state.hero,value => scope({hero:Number(value)})),
-      picker(pick("Mode","Режим"),[0,4,1].map(value => [value,mode(value)]),state.mode,value => scope({mode:Number(value)})),
-      picker(pick("Sample","Выборка"),[10,20,30].map(value => [value,value + pick(" games"," матчей")]),state.limit,value => scope({limit:Number(value)}))),
+      picker(pick("Period","Период"),[0,4,5,1].map(value=>[value,period(value)]),state.mode,value=>scope({mode:Number(value)})),
+      state.tab==="matchups"||state.tab==="laning"?null:picker(pick("Sample","Выборка"),[10,20,30,50].map(value=>[value,games(value)]),state.limit,value=>scope({limit:Number(value)}))),
       node("output","small")));
     regions.scope.querySelector("output").textContent=coverage();
     renderContent();

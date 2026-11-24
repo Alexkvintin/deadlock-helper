@@ -1,0 +1,28 @@
+[
+  {
+    "class_name": "season_1",
+    "name": "Beta Season 1",
+    "ranked_type": "normal",
+    "intervals": [
+      {
+        "interval": 1,
+        "start_timestamp": 1785430800,
+        "end_timestamp": 1793908800,
+        "leaderboard_id": 1001
+      }
+    ]
+  },
+  {
+    "class_name": "season_2",
+    "name": "Beta Season 2",
+    "ranked_type": "normal",
+    "intervals": [
+      {
+        "interval": 2,
+        "start_timestamp": 1793908800,
+        "end_timestamp": 1804802400,
+        "leaderboard_id": 1002
+      }
+    ]
+  }
+]

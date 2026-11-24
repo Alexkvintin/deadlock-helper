@@ -12,7 +12,7 @@ namespace DeadlockOverlay {
   const string Origin="https://profile.deadlock-helper.invalid/";
   const string Page=Origin+"index.html";
   readonly ScoutView owner;
-  readonly Timer timer=new Timer{Interval=180};
+  readonly Timer timer=new Timer{Interval=230};
   readonly System.Web.Script.Serialization.JavaScriptSerializer json=ArchiveTransport.Serializer();
   WebView2 view;
   bool started,ready,failed,disposed,requested;
@@ -65,7 +65,7 @@ namespace DeadlockOverlay {
      Uri uri;string path=null,mime="application/octet-stream";
      if(Uri.TryCreate(e.Request.Uri,UriKind.Absolute,out uri)&&uri.Scheme=="https"&&uri.Host=="profile.deadlock-helper.invalid"&&
       uri.IsDefaultPort&&uri.UserInfo.Length==0&&e.Request.Method=="GET"){
-      var match=Regex.Match(uri.AbsolutePath,@"^/media/(avatar|city|art|[0-9]{1,4})\.png$");
+      var match=Regex.Match(uri.AbsolutePath,@"^/media/(avatar|city|art|[0-9]{1,4}|item-[0-9]{1,10})\.png$");
       if(match.Success){path=owner.WebImage(match.Groups[1].Value);mime="image/png";}
       else switch(uri.AbsolutePath){
        case "/index.html":path=Path.Combine(files,"index.html");mime="text/html; charset=utf-8";break;

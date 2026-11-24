@@ -25,11 +25,12 @@ namespace DeadlockOverlay {
   public void RefreshProfile(){
    if(selected==0||!Visible||Options==null||!Options.Enabled&&historical==null){if(details!=null&&detailSignature.Length>0)details.Stop();detailSignature="";detailHeroes.Clear();cachedAssessment=null;return;}
    var row=ActiveProfile;if(row==null){BackToTeams();return;}
-   var data=Data(row);var h=DetailRequests(data,row);int artHero=data.Main>0?data.Main:row.Hero;
+   RefreshSeasons();
+   var data=Data(row);var h=DetailRequests(data,row);int artHero=data.Historical.Id>0?data.Historical.Id:row.Hero;
    string signature=row.Account+":"+artHero+":"+Options.Network+":"+string.Join(",",h.Select(m=>m.Id+"/"+m.Hero));if(signature==detailSignature){ProfileInputsChanged(row,data);return;}detailSignature=signature;detailHeroes=data.History.ToDictionary(m=>m.Id,m=>m.Hero);cachedAssessment=null;
    if(details==null){details=new ScoutDetailService(Path.Combine(SettingsManager.Folder,"scout-cache","profiles"));details.Changed+=DetailChanged;}
    if(Options.Network)AssetLibrary.EnsureHeroes(h.Select(m=>m.Hero).Concat(new[]{artHero}));
-   details.Open(row.Account,artHero,h,Options.Network);ProfileSelectionChanged();
+   details.Open(row.Account,artHero,h,Options.Network,analyticsTab=="matchups");ProfileSelectionChanged();
   }
   ScoutMatchDetail Detail(long match){int hero;if(details==null||!detailHeroes.TryGetValue(match,out hero))return null;var detail=details.Get(selected,match);return detail!=null&&detail.Account==selected&&detail.Match==match&&detail.Hero==hero?detail:null;}
   void BackToTeams(){HideTip();profileActions.Clear();hits.Clear();selected=0;offset=teamOffset;if(details!=null)details.Stop();detailSignature="";detailHeroes.Clear();historical=null;historicalLabel=null;profileHistoryLimit=20;var back=historicalBack;historicalBack=null;ProfileSelectionChanged();Invalidate();if(back!=null)back();}
