@@ -11,7 +11,7 @@ namespace DeadlockOverlay {
   const string ProfileOverview="overview";
   string analyticsTab=ProfileOverview;
   int analyticsHero,analyticsMode,analyticsLimit=30;
-  int laneLimit=50;
+  int laneLimit=50,historyLimit=30;
   long analyticsMatch;
   readonly Dictionary<int,GlobalResult> globalResults=new Dictionary<int,GlobalResult>();
   readonly CancellationTokenSource globalLifetime=new CancellationTokenSource();
@@ -47,7 +47,7 @@ namespace DeadlockOverlay {
   }
   void ResetAnalytics(){
    profileGeneration++;
-   analyticsTab=ProfileOverview;analyticsHero=0;analyticsMode=0;analyticsLimit=30;analyticsMatch=0;laneLimit=50;
+   analyticsTab=ProfileOverview;analyticsHero=0;analyticsMode=0;analyticsLimit=30;analyticsMatch=0;laneLimit=50;historyLimit=30;
    HideLocalProfile();
   }
   int FocusHero(RowData data,ScoutRow row){return analyticsHero>0?analyticsHero:data.Historical.Id>0?data.Historical.Id:row.Hero;}
@@ -58,11 +58,12 @@ namespace DeadlockOverlay {
   int AnalyticsHero(RowData data,ScoutRow row){return analyticsTab=="heroes"||analyticsTab=="laning"?FocusHero(data,row):analyticsHero;}
   ScoutMatch[] AnalyticsSample(RowData data,ScoutRow row){
    var rows=PeriodHistory(data,AnalyticsHero(data,row));
-   if(analyticsTab=="matchups")return rows.Where(m=>m.Won.HasValue).ToArray();
-   return rows.Take(analyticsTab=="laning"?laneLimit:analyticsLimit).ToArray();
+   if(analyticsTab=="matchups")return rows.Where(m=>m.Hero>0&&m.Won.HasValue).ToArray();
+   return rows.Take(analyticsTab=="laning"?laneLimit:analyticsTab=="history"?historyLimit:analyticsLimit).ToArray();
   }
   ScoutMatch[] DetailRequests(RowData data,ScoutRow row){
    var sample=AnalyticsSample(data,row);
+   if(analyticsTab=="history")return sample.Where(m=>m.Id==analyticsMatch).ToArray();
    if(analyticsMatch>0)sample=sample.OrderByDescending(m=>m.Id==analyticsMatch).ToArray();
    return sample;
   }
@@ -90,10 +91,6 @@ namespace DeadlockOverlay {
    ProfileSelectionChanged();Invalidate();
   }
   HeroMatchup[] GlobalRows(int hero,GlobalResult global){return global==null||global.Data==null?new HeroMatchup[0]:HeroAnalytics.ParseGlobal(global.Data,hero);}
-  ScoutMatch EarlyMatch(ScoutMatch[] sample){
-   return analyticsMatch>0?sample.FirstOrDefault(m=>m.Id==analyticsMatch):
-    sample.FirstOrDefault(m=>HeroAnalytics.Early(m,Detail(m.Id)).Any());
-  }
   HeroMetric[] ProfileMetrics(ScoutMatch[] sample){return HeroAnalytics.Metrics(sample,Detail);}
   string MetricLabel(string key){
    switch(key){
@@ -113,8 +110,6 @@ namespace DeadlockOverlay {
   int DrawAnalytics(Graphics g,ScoutRow row,RowData data,int y,float width,string tab){
    if(analyticsTab!=tab)analyticsTab=tab;
    int hero=FocusHero(data,row);
-   Segments(g,new[]{T("All modes","Все режимы"),T("Ranked","Рейтинг"),T("Unranked","Обычный")},
-    analyticsMode==4?1:analyticsMode==1?2:0,y,width,i=>{analyticsMode=i==1?4:i==2?1:0;analyticsMatch=0;RefreshProfile();});y+=44;
    Button(g,LocalSnapshot.HeroName(hero)+" ▾",new RectangleF(16,y,Math.Min(280,width),36),()=>{
     var menu=ProfileMenu();menu.Reset();
     foreach(int id in data.History.Select(m=>m.Hero).Where(id=>id>0).Distinct().Take(80)){
@@ -124,20 +119,21 @@ namespace DeadlockOverlay {
    });y+=46;
    var sample=AnalyticsSample(data,row);
    if(tab=="laning"){
-    var early=EarlyMatch(sample);
-    var snapshots=early==null?new ReviewSample[0]:HeroAnalytics.Early(early,Detail(early.Id));
-    y=Paragraph(g,T("EARLY GAME · 0:00–10:00","РАННЯЯ ИГРА · 0:00–10:00"),
-     T("Recorded early-game samples. Lane opponents, swaps and damage directed at specific opponents are unavailable.","Сохранённые точки ранней игры. Соперники по линии, смены линий и урон по конкретным соперникам недоступны."),y,width);
-    foreach(var point in snapshots)y=Paragraph(g,ScoutProfileData.Duration(point.Second)+" · #"+early.Id,
-     T("Souls ","Души ")+ScoutProfileData.N(point.Souls)+T(" · Last hits "," · Добивания ")+ScoutProfileData.N(point.LastHits)+
-     T(" · Denies "," · Денаи ")+ScoutProfileData.N(point.Denies)+T(" · Hero damage "," · Урон героям ")+ScoutProfileData.N(point.Damage)+
-     " · K/D "+ScoutProfileData.N(point.Kills)+" / "+ScoutProfileData.N(point.Deaths),y,width);
+    Segments(g,new[]{T("Last 50","Последние 50"),T("Last 10","Последние 10")},laneLimit==50?0:1,y,width,i=>{
+     laneLimit=i==0?50:10;RefreshProfile();
+    });y+=44;
+    var groups=ProfileInsights.Laning(sample,Detail);
+    if(groups.Length==0)return Paragraph(g,T("LANING","ЛАЙНИНГ"),ScoutProfileData.Missing,y,width);
+    foreach(var group in groups){
+     var lines=group.Points.Select(p=>ScoutProfileData.Duration(p.Second)+" · "+T("Souls ","Души ")+ScoutProfileData.N(p.Metrics[0].Value)+
+      " · "+p.Metrics[0].Count+T(" matches"," матчей"));
+     y=Paragraph(g,(group.Mode==4?T("Ranked","Рейтинг"):T("Unranked","Обычные"))+" · "+group.Games,string.Join("\n",lines),y,width);
+    }
     return y;
    }
-   var personal=HeroAnalytics.Against(sample,Detail);
+   int verified;var personal=HeroAnalytics.Against(sample,Detail,out verified);
    y=Paragraph(g,T("PERSONAL TEAM MATCHUPS","ЛИЧНЫЕ КОМАНДНЫЕ МАТЧАПЫ"),
-    T("Opposing team presence · confirmed rosters · 1–4 insufficient, 5–9 preliminary, 10+ ranked by win rate.",
-      "Присутствие во вражеской команде · подтверждённые составы · 1–4 мало, 5–9 предварительно, 10+ сортируются по винрейту."),y,width);
+    T("Verified opposing teams: ","Подтверждены составы противников: ")+verified+"/"+sample.Length,y,width);
    foreach(var item in personal.OrderByDescending(m=>m.Evidence).ThenByDescending(m=>m.Evidence==2?m.Rate:m.Matches))
     y=Paragraph(g,LocalSnapshot.HeroName(item.Hero),MatchupText(item,true),y,width);
    Button(g,T("Load global team matchups","Загрузить общие командные матчапы"),new RectangleF(16,y,width,36),()=>GlobalLookup(analyticsMode),analyticsMode!=0);y+=46;
@@ -146,7 +142,7 @@ namespace DeadlockOverlay {
    return y;
   }
   string MatchupText(HeroMatchup m,bool personal){
-   return m.Rate.ToString("0.#",ScoutProfileData.Culture)+"% · "+m.Wins+" W / "+m.Losses+" L · n="+m.Matches+
+   return m.Rate.ToString("0.#",ScoutProfileData.Culture)+"% · "+m.Wins+T(" wins / "," победы / ")+m.Losses+T(" losses · "," поражения · ")+m.Matches+T(" matches"," матчей")+
     (personal?" · "+ScoutProfileData.Date(m.Last)+(m.Evidence==0?T(" · Insufficient"," · Мало данных"):m.Evidence==1?T(" · Preliminary"," · Предварительно"):""):"");
   }
  }

@@ -49,7 +49,7 @@ namespace DeadlockOverlay {
  public sealed class ProfileHero {
   public int Id,Games,Scored,Wins;
   public int Ties;
-  public bool Main{get{return Games>=5&&Ties==1;}}
+  public bool Main{get{return Games>=10&&Ties==1;}}
   public double? WinRate{get{return Scored>0?(double?)Wins*100/Scored:null;}}
   public static ProfileHero Leading(ScoutMatch[] history){
    var groups=history.Where(m=>m.Hero>0).GroupBy(m=>m.Hero).OrderByDescending(g=>g.Count()).ThenBy(g=>g.Key).ToArray();

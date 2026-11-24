@@ -8,9 +8,9 @@ namespace DeadlockOverlay {
   public long? Souls,Damage,Objectives,Healing,LastHits,Denies,Kills,Deaths,Assists;
  }
  public sealed class ReviewPurchase {public int Second;public long Item;public int? Sold;public long? UpgradeId,UpgradeInfo,Flags,ImbuedAbilityId;}
- public sealed class ReviewEvent {public int Second,Hero;public string Kind="";}
+ public sealed class ReviewEvent {public int Second,Hero;public bool Enemy;public string Kind="";}
  public sealed class ScoutMatchDetail {
-  public const int CurrentVersion=6;
+  public const int CurrentVersion=7;
   public ReviewEvent[] Events=new ReviewEvent[0];
   public int PayloadVersion;public ReviewSample[] Timeline=new ReviewSample[0];public ReviewPurchase[] Purchases=new ReviewPurchase[0];
   public long Match,Account;public int Hero,Seconds,LastSecond;public DateTime Fetched;
@@ -72,11 +72,12 @@ namespace DeadlockOverlay {
      Dictionary<string,object> killer=null;if(death.Slot.HasValue)slots.TryGetValue(death.Slot.Value,out killer);
      var killerTeam=killer==null?null:Json.Number(killer,"team");
      if(ours){
-      int hero=killer!=null&&(team==0||team==1)&&(killerTeam==0||killerTeam==1)&&killerTeam!=team?HeroCatalog.ParseId(Json.Number(killer,"hero_id")):0;
-      events.Add(new ReviewEvent{Second=(int)death.Time,Kind="death",Hero=hero});
+      int hero=killer==null?0:HeroCatalog.ParseId(Json.Number(killer,"hero_id"));
+      bool enemy=(team==0||team==1)&&(killerTeam==0||killerTeam==1)&&killerTeam!=team;
+      events.Add(new ReviewEvent{Second=(int)death.Time,Kind="death",Hero=hero,Enemy=enemy});
      }else if(ReferenceEquals(killer,player)){
       int hero=HeroCatalog.ParseId(Json.Number(victim,"hero_id"));
-      if(hero>0)events.Add(new ReviewEvent{Second=(int)death.Time,Kind="kill",Hero=hero});
+      if(hero>0)events.Add(new ReviewEvent{Second=(int)death.Time,Kind="kill",Hero=hero,Enemy=true});
      }
     }
    }
@@ -86,6 +87,11 @@ namespace DeadlockOverlay {
  public static class ScoutProfileData {
   public static CultureInfo Culture{get{return CultureInfo.GetCultureInfo(L.Language=="ru"?"ru-RU":"en-US");}}
   public static string Missing{get{return L.Choose("No data","Нет данных");}}
+  public static string MatchCount(int count){
+   if(L.Language!="ru")return count+(count==1?" match":" matches");
+   int tens=count%100,ones=count%10;
+   return count+(tens>=11&&tens<=14?" матчей":ones==1?" матч":ones>=2&&ones<=4?" матча":" матчей");
+  }
   public static string N(double? n){if(!n.HasValue)return Missing;return Math.Abs(n.Value)>=10000?(n.Value/1000).ToString("0.0",Culture)+"k":n.Value.ToString(n.Value==Math.Round(n.Value)?"N0":"N1",Culture).Replace('\u00a0',' ');}
   public static double? Mean(IEnumerable<double?> values){var a=values.Where(v=>v.HasValue).Select(v=>v.Value).ToArray();return a.Length==0?(double?)null:a.Average();}
   public static double? Ratio(ScoutMatch m){return m.Kills.HasValue&&m.Deaths.HasValue&&m.Assists.HasValue?(double?)(m.Kills.Value+m.Assists.Value)/Math.Max(1,m.Deaths.Value):null;}

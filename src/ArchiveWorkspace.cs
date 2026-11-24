@@ -78,7 +78,7 @@ namespace DeadlockOverlay {
    var matchLabel=new Label{Text="Match ID",AutoSize=true,Margin=new Padding(6,5,1,0)};
    matchId.Width=125;filters.Controls.AddRange(new Control[]{heroFilter,modeFilter,resultFilter,periodFilter,matchLabel,matchId,Button("Refresh","Обновить",()=>RefreshHistory(true))});
    var historyActions=Bar();
-   historyActions.Controls.Add(Button("Open match","Открыть матч",()=>OpenChosen(historyList)));
+   historyActions.Controls.Add(Button("Open match","Открыть матч",OpenFromHistory));
    var density=Button("Density","Плотность",()=>{
     bool compact=!historyList.Compact;ApplyDensity(compact);if(CardDensityChanged!=null)CardDensityChanged(compact);
    });
@@ -88,6 +88,7 @@ namespace DeadlockOverlay {
    historyList.Primary=_=>OpenChosen(historyList);
    foreach(var combo in new[]{heroFilter,modeFilter,resultFilter,periodFilter})combo.SelectedIndexChanged+=(s,e)=>{if(!selecting){limit=30;RenderHistory();}};
    matchId.TextChanged+=(s,e)=>{limit=30;RenderHistory();};
+   matchId.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Enter){OpenFromHistory();e.SuppressKeyPress=true;}};
    var queryLabel=new Label{Text="⌕",Width=30,Height=36,TextAlign=ContentAlignment.MiddleCenter,ForeColor=Theme.Gold};
    var searchBar=Bar();searchBar.Controls.AddRange(new Control[]{queryLabel,query,Button("Search","Найти",()=>SearchNow())});
    query.Margin=new Padding(2,8,3,4);searchBar.SizeChanged+=(s,e)=>query.Width=Math.Max(140,searchBar.ClientSize.Width-171);
@@ -156,7 +157,8 @@ namespace DeadlockOverlay {
    selecting=true;
    foreach(var translate in localization)translate();
    FillCombo(sortPeople,sortPeople.SelectedIndex,T("Closest match","Точность"),T("Most active","Активность"),T("Team rank","Ранг команды"));
-   FillCombo(searchOptions,searchOptions.SelectedIndex,T("Active profiles","Активные профили"),T("All profiles","Все профили"));
+   searchOptions.Width=168;
+   FillCombo(searchOptions,searchOptions.SelectedIndex,T("Active first","Сначала активные"),T("All profiles","Все профили"));
    query.AccessibleName=T("Nickname, Steam URL or ID","Ник, ссылка Steam или ID");
    query.HandleCreated+=(s,e)=>SetCue(query,T("Nickname, SteamID or profile link","Никнейм, SteamID или ссылка на профиль"));
    if(query.IsHandleCreated)SetCue(query,T("Nickname, SteamID or profile link","Никнейм, SteamID или ссылка на профиль"));

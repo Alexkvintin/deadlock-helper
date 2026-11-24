@@ -25,7 +25,7 @@ namespace DeadlockOverlay {
     var p=Service.Get(historical.Account);
     if(!p.Loaded)return historical;
     if(!ReferenceEquals(p,historicalFocusSource)||historicalFocus==null||historicalFocus.Account!=historical.Account||historicalFocus.Name!=historical.Name){
-     int main=ScoutStatistics.MostPlayedHero(p,30);
+     int main=ProfileHero.Leading(ScoutStatistics.History(p)).Id;
      historicalFocus=main<=0?historical:new ScoutRow{Account=historical.Account,Name=historical.Name,Hero=main};
      historicalFocusSource=p;
     }
@@ -38,7 +38,7 @@ namespace DeadlockOverlay {
    var previousHistorical=historical;var previousBack=historicalBack;
    var previousLabel=historicalLabel;int previousLimit=profileHistoryLimit;
    var priorFilter=advancedFilter;
-   int oldOffset=offset,oldTeams=teamOffset,tab=profileTab,filter=historyFilter,oldMatchesOffset=matchesOffset,oldStyleMode=styleMode,oldChart=chartMetric;
+   int oldOffset=offset,oldTeams=teamOffset,tab=profileTab,filter=historyFilter,oldMatchesOffset=matchesOffset,oldChart=chartMetric;
    long chosenMatch=matchSelected;
    int priorHero=analyticsHero,priorMode=analyticsMode,priorScope=analyticsLimit;
    string priorTab=analyticsTab;long priorAnalyticsMatch=analyticsMatch;
@@ -51,7 +51,7 @@ namespace DeadlockOverlay {
      historicalLabel=previousLabel;profileHistoryLimit=previousLimit;
      offset=oldOffset;teamOffset=oldTeams;profileTab=tab;historyFilter=filter;advancedFilter=priorFilter;
      matchSelected=chosenMatch;matchesOffset=oldMatchesOffset;currentHeroOnly=oldCurrentHero;showSources=oldSources;
-     styleMode=oldStyleMode;styleAll=oldStyleAll;chartMetric=oldChart;
+     styleAll=oldStyleAll;chartMetric=oldChart;
      analyticsHero=priorHero;analyticsMode=priorMode;analyticsLimit=priorScope;analyticsTab=priorTab;analyticsMatch=priorAnalyticsMatch;
      RefreshProfile();ProfileSelectionChanged();
     }

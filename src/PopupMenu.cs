@@ -31,7 +31,11 @@ namespace DeadlockOverlay {
    try{owner.BeginInvoke((Action)(()=>{if(!disposed&&!owner.IsDisposed)action();}));}
    catch(InvalidOperationException){if(!owner.IsDisposed&&owner.IsHandleCreated)throw;}
   }
-  public void Show(Control anchor,Point location){if(!disposed&&!anchor.IsDisposed&&anchor.Visible&&menu.Items.Count>0)menu.Show(anchor,location);}
+  public void Show(Control anchor,Point location,bool alignRight=false){
+   if(disposed||anchor.IsDisposed||!anchor.Visible||menu.Items.Count==0)return;
+   if(alignRight)menu.Show(anchor,new Point(anchor.ClientSize.Width,location.Y),ToolStripDropDownDirection.BelowLeft);
+   else menu.Show(anchor,location);
+  }
   public void Close(){if(!disposed&&menu.Visible)menu.Close();}
   public void Dispose(){if(disposed)return;disposed=true;menu.Dispose();}
   sealed class MenuRenderer:ToolStripProfessionalRenderer {

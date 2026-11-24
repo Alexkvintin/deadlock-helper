@@ -45,7 +45,7 @@ namespace DeadlockOverlay {
     .OrderByDescending(p=>p.Games).ThenBy(p=>p.FirstPurchase).ThenBy(p=>p.Id).ToArray();
   }
   public static HeroEventCount[] Encounters(ScoutMatchDetail[] details,string kind){
-   var events=details.Where(d=>d.PayloadVersion>=6).SelectMany(d=>d.Events??new ReviewEvent[0])
+   var events=details.Where(d=>d.PayloadVersion>=6).SelectMany(d=>(d.Events??new ReviewEvent[0]).Where(e=>e!=null&&(e.Enemy||d.PayloadVersion==6)))
     .Where(e=>e!=null&&e.Kind==kind&&e.Hero>0).ToArray();
    return events.GroupBy(e=>e.Hero).Select(g=>new HeroEventCount{Hero=g.Key,Count=g.Count(),Total=events.Length})
     .OrderByDescending(e=>e.Count).ThenBy(e=>e.Hero).ToArray();

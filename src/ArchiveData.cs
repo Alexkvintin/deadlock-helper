@@ -12,12 +12,13 @@ namespace DeadlockOverlay {
  public sealed class ArchiveTransport {
   static readonly SemaphoreSlim gate=new SemaphoreSlim(1);
   static DateTime retry;
+  static bool rateLimited;
   public sealed class CooldownException:IOException { public CooldownException():base("Public API rate limit"){} }
   public static JavaScriptSerializer Serializer(){return new JavaScriptSerializer{MaxJsonLength=24*1024*1024,RecursionLimit=100};}
   public static object Get(string path,CancellationToken token){
    gate.Wait(token);
    try{
-    if(DateTime.UtcNow<retry)throw new CooldownException();
+    if(DateTime.UtcNow<retry){if(rateLimited)throw new CooldownException();throw new IOException("Public API temporarily unavailable");}
     return Serializer().DeserializeObject(System.Text.Encoding.UTF8.GetString(Download(new Uri("https://api.deadlock-api.com"+path),token,24*1024*1024,true)));
    }finally{gate.Release();}
   }
@@ -37,7 +38,9 @@ namespace DeadlockOverlay {
    }catch(WebException e){
     using(var response=e.Response as HttpWebResponse)if(response!=null&&api){
      int code=(int)response.StatusCode;
-     if(code==429||code==503||code==504)retry=ScoutService.RetryAt(response.Headers["Retry-After"],DateTime.UtcNow);
+     if(code==429||code==503||code==504){
+      rateLimited=code==429;retry=ScoutService.RetryAt(response.Headers["Retry-After"],DateTime.UtcNow);
+     }
      token.ThrowIfCancellationRequested();
      if(code==429)throw new CooldownException();
      if(code==404&&uri.AbsolutePath=="/v1/players/steam-search"){

@@ -230,7 +230,8 @@ static class Ui17Tests {
   }
   var media=Path.Combine(output,"media");Directory.CreateDirectory(media);
   foreach(string asset in Directory.GetFiles(Path.Combine(input,"visual"),"*.png"))File.Copy(asset,Path.Combine(media,Path.GetFileName(asset)),true);
-  File.Copy(Path.Combine(input,"visual","local-art","hero-6.png"),Path.Combine(media,"art.png"),true);
+  int main=ProfileHero.Leading(HeroAnalytics.Sample(history,limit:int.MaxValue)).Id;
+  File.Copy(Path.Combine(input,"visual","local-art","hero-"+main+".png"),Path.Combine(media,"art.png"),true);
   File.Copy(Path.Combine(input,"visual","local-art","background.png"),Path.Combine(media,"city.png"),true);
  }
  [STAThread] static void Main(string[] args){

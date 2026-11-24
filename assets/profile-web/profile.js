@@ -297,13 +297,14 @@
       node("div","cell",image(m.hero,"portrait"),node("div","cut",node("strong","",m.name),node("div","small",m.date+" · "+mode(m.mode)+" · "+m.duration))),
       node("small",m.won===true?"state-win":m.won===false?"state-loss":"",result(m.won)+" · "+number(m.kills,0)+" / "+number(m.deaths,0)+" / "+number(m.assists,0)),
       button(pick("Details","Детали"),() => send("match",{match:m.id})))),
-      state.matches.length ? null : empty()));
+      state.matches.length ? null : empty(),
+      state.moreHistory?button(pick("Show older matches","Показать более старые матчи"),()=>send("more"),"more-matches"):null));
   }
   function renderContent() {
     const shared = [state.language,state.generation,state.tab,state.hero,state.mode,state.limit,state.assets,state.scope,state.matches,state.metrics];
     const inputs = {overview:[state.distribution,state.form,state.play],heroes:[state.heroRows,state.form,state.trend,state.economy,state.economyMatch,trend,sort],
       playstyle:[state.play,state.form,state.trend,trend,state.items,state.kills,state.deaths],matchups:[state.personal,state.global,state.globalLoading,state.globalAttempted,state.globalDate,state.network,matchupSort,matchupMin],
-      laning:[state.lanes,state.laneLimit],history:[state.selectedMatch,state.selectedMetrics,state.canReview]};
+      laning:[state.lanes,state.laneLimit],history:[state.selectedMatch,state.selectedMetrics,state.canReview,state.moreHistory]};
     update("content",[...shared,...inputs[state.tab]],() => ({overview,heroes,playstyle,matchups,laning,history})[state.tab]());
   }
   bridge.addEventListener("message", event => {
@@ -337,13 +338,18 @@
     });
     if (tabFocused && !regions.tabs.contains(document.activeElement)) regions.tabs.querySelector('[aria-current="page"]')?.focus();
     const scopeKey=[state.language,state.tab,state.hero,state.mode,state.limit,state.heroes,state.season];
+    const priorFocus = regions.scope.contains(document.activeElement) ? document.activeElement.getAttribute("aria-label") : null;
     update("scope",scopeKey,() => node("div","spread",node("div","filters",
       picker(pick("Hero","Герой"),[[0,["heroes","laning"].includes(state.tab)?pick("Main hero","Основной герой"):pick("All heroes","Все герои")],
         ...state.heroes.map(hero => [hero.id,hero.name])],state.hero,value => scope({hero:Number(value)})),
       picker(pick("Period","Период"),[0,4,5,1].map(value=>[value,period(value)]),state.mode,value=>scope({mode:Number(value)})),
       state.tab==="matchups"||state.tab==="laning"?null:picker(pick("Sample","Выборка"),[10,20,30,50].map(value=>[value,games(value)]),state.limit,value=>scope({limit:Number(value)}))),
-      node("output","small")));
+      node("div","minor",node("output","small"),button(pick("Retry","Повторить"),()=>send("retryDetails"),"retry-details"))));
+    if (priorFocus && !regions.scope.contains(document.activeElement)) {
+      Array.from(regions.scope.querySelectorAll("select")).find(select=>select.getAttribute("aria-label")===priorFocus)?.focus();
+    }
     regions.scope.querySelector("output").textContent=coverage();
+    regions.scope.querySelector(".retry-details").hidden=state.status!=="cooldown";
     renderContent();
     update("source",[state.language,state.updated],() => node("p","",
       pick("Source: Deadlock API public match history and metadata. Statistics describe the selected sample. ","Источник: публичная история и метаданные Deadlock API. Показатели относятся к выбранной выборке. ") +

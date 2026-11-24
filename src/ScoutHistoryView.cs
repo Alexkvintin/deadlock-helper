@@ -37,7 +37,7 @@ namespace DeadlockOverlay {
     T("Detailed statistics are loading or unavailable.","Подробные показатели загружаются или недоступны."),y,width);
   }
   int DrawHeroHistory(Graphics g,RowData data,int y,float width){
-   var heroes=data.History.Where(m=>m.Hero>0).GroupBy(m=>m.Hero).OrderByDescending(gp=>gp.Count()).ToArray();
+   var heroes=PeriodHistory(data).Where(m=>m.Hero>0).GroupBy(m=>m.Hero).OrderByDescending(gp=>gp.Count()).ToArray();
    if(heroes.Length==0)return Paragraph(g,T("HERO PERFORMANCE","ИГРА НА ГЕРОЯХ"),T("No available history.","Доступной истории нет."),y,width);
    y=Paragraph(g,T("HERO PERFORMANCE","ИГРА НА ГЕРОЯХ"),T("Public match sample · each metric shows its coverage. Select a hero to see their matches.","Публичная выборка · у каждого показателя свой охват. Нажмите на героя, чтобы открыть его матчи."),y,width);
    string[] names=MetricNames();

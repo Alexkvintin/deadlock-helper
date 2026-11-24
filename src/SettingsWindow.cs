@@ -17,6 +17,7 @@ namespace DeadlockOverlay {
         public ArchiveWorkspace Archive{get;private set;}
         public int SelectedPage{get{return selectedPage;}}
         public event Action SteamMenu;
+        internal event Action AccountLanguageChanged;
         readonly System.Collections.Generic.List<Action> scoutTranslations=new System.Collections.Generic.List<Action>();
         readonly Settings settings;
         readonly Action changed;
@@ -76,10 +77,10 @@ namespace DeadlockOverlay {
         }
         public void SetSteamCaption(string caption,Image image){var old=steamButton.Image;steamButton.Image=image;steamButton.Text=caption;steamButton.ImageAlign=caption.Length==0?ContentAlignment.MiddleCenter:ContentAlignment.MiddleLeft;steamButton.AccessibleName=caption.Length==0?L.Choose("Sign in through Steam","Войти через Steam"):caption;if(old!=null)old.Dispose();}
         public PopupMenu SteamCommands(){accountPopup.Reset();return accountPopup;}
-        public void ShowSteamMenu(){accountPopup.Show(steamButton,new Point(0,steamButton.Height));}
+        public void ShowSteamMenu(){accountPopup.Show(steamButton,new Point(0,steamButton.Height),true);}
         public event Action UseLocalAccount;
         public void SetLocalAccountChoice(bool visible){
-            localAccountButton.Text=L.Choose("Use local profile","Выбрать локальный профиль");
+            localAccountButton.Text=L.Choose("Choose local profile","Локальный профиль");
             localAccountButton.Visible=visible;
         }
         void FitNavigation(){if(navigation==null)return;float dpi=DeviceDpi/96f;var buttons=navigation.Controls.Cast<Control>().ToArray();if(buttons.Length==0)return;int available=Math.Max(1,navigation.ClientSize.Height-navigation.Padding.Vertical);int gap=Math.Min((int)(4*dpi),available/(buttons.Length*6));int height=Math.Max(1,Math.Min((int)(43*dpi),available/buttons.Length-gap));foreach(var button in buttons){button.Height=height;button.Width=Math.Max(1,navigation.ClientSize.Width-navigation.Padding.Horizontal);button.Margin=new Padding(0,0,0,gap);}}
@@ -106,11 +107,11 @@ namespace DeadlockOverlay {
             var emblem=new PictureBox{Image=Icon.ToBitmap(),BackColor=Color.Transparent,SizeMode=PictureBoxSizeMode.Zoom,Size=new Size(42,42),Location=new Point(20,21)};
             emblem.Disposed+=(s,e)=>emblem.Image.Dispose();header.Controls.Add(emblem);
             liveStatus.SetBounds(74,54,282,22);header.Controls.Add(liveStatus);
-            steamButton.Anchor=AnchorStyles.Right|AnchorStyles.Top;steamButton.Location=new Point(Math.Max(0,header.Width-224),22);steamButton.Text="Steam ▾";steamButton.Click+=(s,e)=>{if(SteamMenu!=null)SteamMenu();};header.Controls.Add(steamButton);header.Resize+=(s,e)=>steamButton.Left=Math.Max(0,header.ClientSize.Width-steamButton.Width-20);Theme.Skin(steamButton);
+            steamButton.Anchor=AnchorStyles.Right|AnchorStyles.Top;steamButton.Location=new Point(Math.Max(0,header.Width-224),11);steamButton.Text="Steam ▾";steamButton.Click+=(s,e)=>{if(SteamMenu!=null)SteamMenu();};header.Controls.Add(steamButton);header.Resize+=(s,e)=>steamButton.Left=Math.Max(0,header.ClientSize.Width-steamButton.Width-20);Theme.Skin(steamButton);
             localAccountButton.Location=new Point(steamButton.Left,steamButton.Bottom+1);
             steamButton.LocationChanged+=(s,e)=>localAccountButton.Location=new Point(steamButton.Left,steamButton.Bottom+1);
             localAccountButton.Click+=(s,e)=>{if(UseLocalAccount!=null)UseLocalAccount();};
-            header.Controls.Add(localAccountButton);Theme.Skin(localAccountButton);
+            header.Controls.Add(localAccountButton);Theme.Skin(localAccountButton);localAccountButton.Height=30;
             var find=new Label{AutoSize=true,ForeColor=Theme.Gold,BackColor=Color.Transparent};
             Action searchLabels=()=>{find.Text=L.Choose("FIND PLAYER","ПОИСК ИГРОКА");quickSearch.AccessibleName=L.Choose("Quick player search","Быстрый поиск игрока");};
             scoutTranslations.Add(searchLabels);searchLabels();header.Controls.Add(find);header.Controls.Add(quickSearch);
@@ -131,7 +132,13 @@ namespace DeadlockOverlay {
             var content=new Panel{Dock=DockStyle.Fill,BackColor=Theme.Background};content.Controls.Add(pageHost);content.Controls.Add(scenePreview);content.Controls.Add(categories);content.Controls.Add(pageTitle);Controls.Add(content);Controls.Add(preview);Controls.Add(navigation);Controls.Add(header);
             Resize+=(a,e)=>{FitNavigation();FitScenePreview();preview.Visible=selectedPage==1;preview.Width=Math.Max(340,Math.Min(700,ClientSize.Width/2));};
             var language=new ArchiveFilter();language.Fill(settings.Language=="ru"?1:0,new[]{"English (EN)","Русский (RU)"});
-            language.SelectedIndexChanged+=(a,b)=>{settings.Language=language.SelectedIndex==1?"ru":"en";L.Language=settings.Language;L.Apply(this);foreach(var translate in scoutTranslations)translate();if(Archive!=null)Archive.Translate();SelectPage(selectedPage);Save();};Add(language);
+            language.SelectedIndexChanged+=(a,b)=>{
+                settings.Language=language.SelectedIndex==1?"ru":"en";L.Language=settings.Language;L.Apply(this);
+                foreach(var translate in scoutTranslations)translate();
+                if(Archive!=null)Archive.Translate();
+                if(AccountLanguageChanged!=null)AccountLanguageChanged();
+                SelectPage(selectedPage);Scout.ProfileAppearanceChanged();Save();
+            };Add(language);
             var automatic=Check(L.T("Автоматически определять активный матч"),settings.AutoMatch,v=>settings.AutoMatch=v);
             Check(L.Choose("Screen recognition (match, hero, clock)","Распознавание экрана (матч, герой, время)"),settings.ScreenRecognition,v=>settings.ScreenRecognition=v);
             Check(L.T("Показывать сводку после выхода из матча"),settings.ShowSummary,v=>settings.ShowSummary=v);

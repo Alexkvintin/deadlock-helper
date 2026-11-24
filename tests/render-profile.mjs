@@ -82,7 +82,7 @@ try {
   await render();
   check(await script("document.querySelector('#content').textContent.length>170"),tab+" content visible");
   if (tab==="heroes"||tab==="laning")check(await script("document.querySelectorAll('svg.chart circle').length>1"),tab+" real points rendered");
-  if (tab==="laning")check(await script("document.querySelector('#content').textContent.includes('Souls at 5:00')"),"exact checkpoint status shown");
+  if (tab==="laning")check(await script("document.querySelector('#content').textContent.includes('5:00') && document.querySelector('#content').textContent.includes('Last 50 matches')"),"exact checkpoints and 50/10 filter shown");
   await capture(tab==="history"?"profile-history":tab);
  }
  await script("window.sendEvidence('heroes'); window.scrollTo(0,document.querySelectorAll('svg.chart')[1].getBoundingClientRect().top-130)");
@@ -92,12 +92,16 @@ try {
  await script("window.sendEvidence('overview')");
  for(const [width,height,scale] of [[650,650,1],[900,720,1.25],[1280,720,1],[1920,1080,1.5],[2560,1440,2]]){
   await resize(width,height,scale);
-  check(await script("document.documentElement.scrollWidth <= innerWidth + 2"),"no page overflow at "+width+"x"+height+" scale "+scale);
+  for(const tab of ["overview","heroes","playstyle","matchups","laning","history"]){
+   await script(`window.sendEvidence(${JSON.stringify(tab)})`);
+   check(await script("document.documentElement.scrollWidth <= innerWidth + 2"),tab+" overflow at "+width+"x"+height+" scale "+scale);
+  }
  }
  await resize(1320,1080);
  await script("window.evidence.overview.language='ru'; window.sendEvidence('overview')");
  check(await script("document.documentElement.lang==='ru' && document.querySelector('#tabs [aria-current]').textContent==='Обзор'"),"Russian locale");
  await capture("overview-ru");
+  check(await script("!document.body.innerText.includes('n=')"),"no technical sample-size notation");
  check(problems.length===0,"No external requests or JS errors: "+JSON.stringify(problems));
  console.log("PASS: 6 profile sections, 5 viewports, real charts, RU switch, no external page requests, "+count+" screenshots");
  await send("Browser.close");

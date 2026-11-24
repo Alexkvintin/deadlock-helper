@@ -30,7 +30,7 @@ namespace DeadlockOverlay {
     if(picture!=null){
      if(blur<=0)Design.Cover(g,picture,Frame);
      else{
-      int divisor=2+blur*2;
+      int divisor=1+(blur+1)/2;
       using(var low=new Bitmap(Frame.Width/divisor,Frame.Height/divisor)){
        using(var sub=Graphics.FromImage(low)){sub.InterpolationMode=InterpolationMode.HighQualityBicubic;Design.Cover(sub,picture,new Rectangle(Point.Empty,low.Size));}
        g.InterpolationMode=InterpolationMode.HighQualityBilinear;g.DrawImage(low,Frame);

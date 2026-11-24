@@ -118,8 +118,9 @@ namespace DeadlockOverlay {
    base.OnKeyDown(e);
    if(e.KeyCode==Keys.Escape&&selected!=0){BackToTeams();e.Handled=true;}
    if(e.Control&&e.KeyCode==Keys.F&&selected==0){search.Focus();e.Handled=true;}
-   if(selected!=0&&e.Control&&e.KeyCode>=Keys.D1&&e.KeyCode<=Keys.D4){
-    profileTab=new[]{0,1,3,2}[e.KeyCode-Keys.D1];matchSelected=0;offset=0;Invalidate();e.Handled=true;
+   if(selected!=0&&e.Control&&e.KeyCode>=Keys.D1&&e.KeyCode<=Keys.D6){
+    int index=e.KeyCode-Keys.D1;
+    SelectNativeProfileTab(index);Invalidate();e.Handled=true;
    }
    if(e.KeyCode==Keys.PageUp||e.KeyCode==Keys.PageDown){
     offset=Math.Max(0,Math.Min(extent,offset+(e.KeyCode==Keys.PageDown?1:-1)*Math.Max(80,H-150)));

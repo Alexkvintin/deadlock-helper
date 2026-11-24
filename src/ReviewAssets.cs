@@ -16,11 +16,20 @@ namespace DeadlockOverlay {
   volatile Dictionary<long,ReviewItem> items=new Dictionary<long,ReviewItem>();
   public int CatalogueRevision{get{return items.Count>0?1:0;}}
   public ReviewItem Get(long id){ReviewItem item;return items.TryGetValue(id,out item)?item:null;}
-  public void Load(long[] ids,bool online){if(worker!=null)return;onlineAssets=online;worker=Task.Run(()=>{try{
-   string folder=Path.Combine(SettingsManager.Folder,"counter-helper"),path=Path.Combine(folder,"items.json");var json=Json.Serializer();json.MaxJsonLength=16*1024*1024;string text=File.Exists(path)&&new FileInfo(path).Length<16*1024*1024?File.ReadAllText(path):null;
-   if(text==null&&online){text=System.Text.Encoding.UTF8.GetString(Download("https://api.deadlock-api.com/v1/assets/items?language=english",16*1024*1024));Directory.CreateDirectory(folder);File.WriteAllText(path,text);}
+  public void Load(long[] ids,bool online,string language="en"){if(worker!=null)return;onlineAssets=online;worker=Task.Run(()=>{try{
+   string folder=Path.Combine(SettingsManager.Folder,"counter-helper");
+   bool russian=language=="ru";
+   string path=Path.Combine(folder,russian?"items-ru.json":"items.json");
+   var json=Json.Serializer();json.MaxJsonLength=16*1024*1024;
+   string text=ReadCatalogue(path);
+   if(text==null&&online)try{
+    text=System.Text.Encoding.UTF8.GetString(Download("https://api.deadlock-api.com/v1/assets/items?language="+(russian?"russian":"english"),16*1024*1024));
+    if(json.DeserializeObject(text) is object[]){Directory.CreateDirectory(folder);File.WriteAllText(path,text);}else text=null;
+   }catch(WebException){cancel.Token.ThrowIfCancellationRequested();}
+   if(text==null&&russian)text=ReadCatalogue(Path.Combine(folder,"items.json"));
    if(text==null)return;var map=new Dictionary<long,ReviewItem>();foreach(var raw in json.DeserializeObject(text) as object[]??new object[0]){var d=Json.Obj(raw);long id=Json.Number(d,"id")??0;if(id<=0)continue;map[id]=new ReviewItem{Id=id,Name=Json.Str(d,"name"),Kind=Json.Str(d,"item_slot_type"),Shop=Json.Str(d,"type")=="upgrade"&&Json.Bool(d,"shopable"),Image=Json.Str(d,"shop_image").Length>0?Json.Str(d,"shop_image"):Json.Str(d,"image")};}items=map;Notify();if(online)DownloadIcons(ids.Distinct().Take(64).ToArray());
   }catch(OperationCanceledException){}catch(Exception e){Log.Write("Review item assets",e);}});}
+  static string ReadCatalogue(string path){return File.Exists(path)&&new FileInfo(path).Length<16*1024*1024?File.ReadAllText(path):null;}
   public void RequestIcons(IEnumerable<long> ids){
    lock(iconGate){
     if(closed||!onlineAssets||worker==null||requested.Count>=128)return;

@@ -12,10 +12,10 @@ namespace DeadlockOverlay {
   public PlaystyleMetric[] Metrics;
   public string[] Contributions;
   static string T(string en,string ru){return L.Choose(en,ru);}
-  public static PlayerPlaystyle Measure(ScoutMatch[] history,int hero,int mode,Func<long,ScoutMatchDetail> lookup){
+  public static PlayerPlaystyle Measure(ScoutMatch[] history,int hero,int mode,Func<long,ScoutMatchDetail> lookup,int limit=30){
    var rows=history.Where(m=>m!=null&&m.Completed&&m.GameMode==1&&(m.Mode==1||m.Mode==4)&&
     (hero<=0||m.Hero==hero)&&(mode==0||m.Mode==mode)&&m.Duration>=600)
-    .OrderByDescending(m=>m.Start).ThenByDescending(m=>m.Id).GroupBy(m=>m.Id).Select(g=>g.First()).Take(30).ToArray();
+    .OrderByDescending(m=>m.Start).ThenByDescending(m=>m.Id).GroupBy(m=>m.Id).Select(g=>g.First()).Take(limit).ToArray();
    var details=rows.Select(m=>{
     var d=lookup(m.Id);
     return d!=null&&d.Match==m.Id&&d.Hero==m.Hero&&d.Seconds>=600&&Math.Abs(d.Seconds-m.Duration.Value)<=30?d:null;

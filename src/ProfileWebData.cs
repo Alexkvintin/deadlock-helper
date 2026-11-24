@@ -10,6 +10,7 @@ namespace DeadlockOverlay {
   int profileGeneration;
   string webInputSignature="";
   ReviewAssets profileItems;
+  string profileItemLocale;
 #if WEBVIEW2
   ProfileWebPane browserProfile;
   internal Action UseNativeProfile;
@@ -49,7 +50,8 @@ namespace DeadlockOverlay {
    var profileSample=modeHistory.Take(30).ToArray();
    var main=data.Historical;var rankedSeason=Season;
    var current=RankedSeasons.Choose(seasons,RankedSeasons.Current,NowUnix);
-   var seasonMain=ProfileHero.Leading(modeHistory.Where(m=>m.Mode==4&&(rankedSeason??current)!=null&&(rankedSeason??current).Includes(m.Start)).ToArray());
+   var namedSeason=rankedSeason??current;
+   var seasonMain=ProfileHero.Leading(data.History.Where(m=>m.Mode==4&&namedSeason!=null&&namedSeason.Includes(m.Start)).ToArray());
    var recentMain=ProfileHero.Leading(profileSample);
    PartyInfo party;Parties.TryGetValue(row.Account,out party);
    var memo=Memory==null?null:Memory.Note(row.Account);
@@ -61,11 +63,13 @@ namespace DeadlockOverlay {
    var economy=analyticsTab=="heroes"?(selectedMatch??sample.FirstOrDefault(m=>{var d=Detail(m.Id);return d!=null&&d.Timeline!=null&&d.Timeline.Any(s=>s!=null&&s.Souls.HasValue);})):null;
    var economyDetail=economy==null?null:Detail(economy.Id);
    var play=analyticsTab=="playstyle"||analyticsTab==ProfileOverview?
-    PlayerPlaystyle.Measure(sample,analyticsHero,0,Detail):null;
+    PlayerPlaystyle.Measure(sample,analyticsHero,0,Detail,analyticsLimit):null;
    var playDetails=analyticsTab=="playstyle"?sample.Select(m=>HeroAnalytics.Detail(m,Detail)).Where(d=>d!=null).ToArray():new ScoutMatchDetail[0];
-   if(analyticsTab=="playstyle"&&profileItems==null){
+   if(analyticsTab=="playstyle"&&(profileItems==null||profileItemLocale!=L.Language)){
+    if(profileItems!=null)profileItems.Dispose();
+    profileItemLocale=L.Language;
     profileItems=new ReviewAssets();profileItems.Changed+=DetailChanged;
-    profileItems.Load(new long[0],Options!=null&&Options.Network&&!UiReview.Active);
+    profileItems.Load(new long[0],Options!=null&&Options.Network&&!UiReview.Active,profileItemLocale);
    }
    var preferences=profileItems==null?new ItemPreference[0]:ProfileInsights.Items(playDetails,id=>{var item=profileItems.Get(id);return item!=null&&item.Shop;}).Take(8).ToArray();
    if(preferences.Length>0&&Options!=null&&Options.Network&&!UiReview.Active)profileItems.RequestIcons(preferences.Select(p=>p.Id));
@@ -79,7 +83,7 @@ namespace DeadlockOverlay {
     liveHero=row.Hero,mainHero=main.Id,mainName=LocalSnapshot.HeroName(main.Id),
     mainWins=main.WinRate,mainCount=main.Games,mainTotal=data.History.Length,mainConfirmed=main.Main,mainTies=main.Ties,
     seasonHero=seasonMain.Id,seasonHeroName=LocalSnapshot.HeroName(seasonMain.Id),seasonGames=seasonMain.Games,seasonTies=seasonMain.Ties,
-    seasonHeroPeriod=(rankedSeason??current)==null?null:(rankedSeason??current).Name,
+    seasonHeroPeriod=namedSeason==null?null:namedSeason.Name,
     recentHero=recentMain.Id,recentHeroName=LocalSnapshot.HeroName(recentMain.Id),recentGames=recentMain.Games,recentTies=recentMain.Ties,heroHeaderGames=profileSample.Length,
     tags=data.Tags.Select(t=>new{key=t.Key,label=t.Label,reason=t.Reason}).ToArray(),
     likelyParty=historical==null&&party!=null&&Options!=null&&ScoutDecorations.VisibleParty(party,Options)?party.Reason:null,
@@ -96,6 +100,7 @@ namespace DeadlockOverlay {
     metrics=WebMetrics(ProfileMetrics(analyticsTab=="matchups"?new ScoutMatch[0]:sample)),profileMetrics=WebMetrics(ProfileMetrics(profileSample)),
     form=analyticsTab=="matchups"?new object[0]:HeroAnalytics.RecentForm(sample,Detail).Select(WebMetrics).ToArray(),
     matches=analyticsTab=="matchups"?new object[0]:sample.Select(WebMatch).ToArray(), selectedMatch=selectedMatch==null?null:WebMatch(selectedMatch),
+    moreHistory=analyticsTab=="history"&&PeriodHistory(data,analyticsHero).Length>historyLimit,
     selectedMetrics=selectedMatch==null?null:WebMetrics(ProfileMetrics(new[]{selectedMatch})),
     trend=analyticsTab=="heroes"||analyticsTab=="playstyle"?sample.Reverse().Select(m=>{
      var d=Detail(m.Id);
@@ -155,6 +160,12 @@ namespace DeadlockOverlay {
     return;
    }
    if(action=="global"&&analyticsTab=="matchups"){GlobalLookup(analyticsMode);return;}
+   if(action=="retryDetails"&&details!=null&&details.StatusFor(selected)=="cooldown"){
+    detailSignature="";RefreshProfile();return;
+   }
+   if(action=="more"&&analyticsTab=="history"){
+    historyLimit=Math.Min(historyLimit+30,Math.Max(30,PeriodHistory(data,analyticsHero).Length));ProfileSelectionChanged();return;
+   }
    if(action=="lane"&&analyticsTab=="laning"){
     var limit=Json.Number(command,"limit");
     if(limit==10||limit==50){laneLimit=(int)limit.Value;RefreshProfile();ProfileSelectionChanged();}
@@ -165,7 +176,9 @@ namespace DeadlockOverlay {
     if(!new[]{"overview","heroes","playstyle","matchups","laning","history"}.Contains(tab)||
      !(mode==0||mode==4||mode==5||mode==1)||!(limit==10||limit==20||limit==30||limit==50)||
      !(hero==0||data.History.Any(m=>m.Hero==hero)))return;
+    bool changed=analyticsMode!=mode||analyticsHero!=hero;
     analyticsTab=tab;analyticsMode=(int)mode.Value;analyticsHero=(int)hero.Value;analyticsLimit=(int)limit.Value;analyticsMatch=0;
+    if(changed)historyLimit=30;
     RefreshProfile();ProfileSelectionChanged();return;
    }
    if(action=="match"&&(analyticsTab=="laning"||analyticsTab=="heroes"||analyticsTab=="history")){

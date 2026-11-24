@@ -20,6 +20,7 @@ namespace DeadlockOverlay {
    steamAccount=new SteamAccountClient(Environment.GetEnvironmentVariable("DEADLOCK_STEAM_AUTH_ORIGIN"),SettingsManager.Folder);
    if(steamAccount.Ready)playerSearch.ResolveVanity=steamAccount.ResolveVanity;
    window.SteamMenu+=()=>{if(steamAccount.Ready&&accountPerson==null&&!steamBusy&&accountNotice.Length==0)SignIn();else ShowAccountMenu();};
+   window.AccountLanguageChanged+=()=>{accountNotice="";UpdateAccount();if(accountPerson!=null)RefreshAccountPerson();};
    window.UseLocalAccount+=ChooseSteamId;
    archiveWorkspace.AccountMenu+=ShowAccountMenu;
    archiveWorkspace.ChooseLocalAccount+=ChooseSteamId;
@@ -68,14 +69,19 @@ namespace DeadlockOverlay {
    window.ShowSteamMenu();
   }
   void ChooseSteamId(){
-   using(var form=new Form{Text=AccountText("Choose Steam profile","Выбрать профиль Steam"),Size=new Size(540,170),
-    BackColor=Theme.Background,ForeColor=Theme.Ink,StartPosition=FormStartPosition.CenterParent,ShowInTaskbar=false,AutoScaleMode=AutoScaleMode.Dpi}){
-    var hint=new Label{Text=AccountText("Steam Account ID, SteamID64 or /profiles/ link","Steam Account ID, SteamID64 или ссылка /profiles/"),Dock=DockStyle.Top,Height=33};
-    var input=new TextBox{Dock=DockStyle.Top,MaxLength=240,BackColor=Theme.Card,ForeColor=Theme.Ink};
-    var button=new Button{Text=AccountText("Link locally","Привязать локально"),Dock=DockStyle.Bottom,Height=38};Theme.Skin(button);
+   using(var form=new Form{Text=AccountText("Choose Steam profile","Выбрать профиль Steam"),Size=new Size(540,193),
+    BackColor=WorkspaceSkin.Solid,ForeColor=WorkspaceSkin.Text,StartPosition=FormStartPosition.CenterParent,ShowInTaskbar=false,
+    AutoScaleMode=AutoScaleMode.Dpi,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,
+    Font=new Font("Segoe UI",10),Padding=new Padding(16)}){
+    var hint=new Label{Text=AccountText("Steam Account ID, SteamID64 or /profiles/ link","Steam Account ID, SteamID64 или ссылка /profiles/"),Dock=DockStyle.Top,Height=39};
+    var input=new TextBox{Dock=DockStyle.Top,MaxLength=240,BackColor=WorkspaceSkin.Glass,ForeColor=WorkspaceSkin.Text};
+    var bar=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=44,FlowDirection=FlowDirection.RightToLeft};
+    var button=new Button{Text=AccountText("Link locally","Привязать локально"),Width=173};
+    var close=new Button{Text=AccountText("Cancel","Отмена"),Width=101,DialogResult=DialogResult.Cancel};
+    bar.Controls.Add(button);bar.Controls.Add(close);Theme.Skin(bar);
     SteamQuery choice=null;
     button.Click+=(s,e)=>{choice=SteamQuery.Parse(input.Text);if(choice==null||choice.Account==0){hint.Text=AccountText("Enter a numeric account or choose a candidate in Player Search.","Введите числовой ID или выберите профиль в поиске.");return;}form.DialogResult=DialogResult.OK;};
-    form.Controls.Add(input);form.Controls.Add(hint);form.Controls.Add(button);form.AcceptButton=button;
+    form.Controls.Add(input);form.Controls.Add(hint);form.Controls.Add(bar);form.AcceptButton=button;form.CancelButton=close;
     if(form.ShowDialog(window)==DialogResult.OK)LinkProfile(new SteamPerson{Account=choice.Account,Name="Account "+choice.Account});
    }
   }

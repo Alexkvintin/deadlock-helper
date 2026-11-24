@@ -58,8 +58,8 @@ namespace DeadlockOverlay {
   async void SearchNow(){
    debounce.Stop();Cancel(ref searchCancel);
    var spec=SteamQuery.Parse(query.Text);
-   if(spec==null){peopleStatus.Text="";peopleList.EmptyText=T("Enter a valid Steam nickname, profile URL or ID.","Введите корректный ник, ссылку Steam или ID.");peopleList.Invalidate();return;}
-   if(!online()){peopleStatus.Text="";peopleList.EmptyText=T("Public search is off. You can link an Account ID in the Steam menu.","Публичный поиск отключён. Указать Account ID можно в меню Steam.");peopleList.Invalidate();return;}
+   if(spec==null){ShowSearchMessage(T("Enter a valid Steam nickname, profile URL or ID.","Введите корректный ник, ссылку Steam или ID."));return;}
+   if(!online()){ShowSearchMessage(T("Public search is off. You can link an Account ID in the Steam menu.","Публичный поиск отключён. Указать Account ID можно в меню Steam."));return;}
    var job=new CancellationTokenSource();searchCancel=job;var token=job.Token;bool all=includeInactive;
    peopleStatus.Text=candidates.Length>0?T("Searching… Previous results are shown below.","Идёт поиск… Ниже результаты прошлого запроса."):T("Searching…","Идёт поиск…");
    peopleList.EmptyText=T("Searching public profiles…","Поиск публичных профилей…");peopleList.Loading=true;peopleList.Invalidate();
@@ -69,7 +69,7 @@ namespace DeadlockOverlay {
     candidates=result;peopleList.Loading=false;
     peopleList.EmptyText=T("The public index found no match. Try an exact Steam ID or profile link.","В публичном индексе нет совпадений. Попробуйте точный Steam ID или ссылку на профиль.");
     RenderPeople();
-    peopleStatus.Text=result.Length==0?"":result.Length+T(" profiles"," профилей");
+    peopleStatus.Text=result.Length==0?"":T("Profiles found: ","Найдено профилей: ")+result.Length;
     foreach(var person in result){
      if(searchCancel!=job||token.IsCancellationRequested)return;
      if(pictures.Images.ContainsKey("steam-"+person.Account))continue;
@@ -79,13 +79,17 @@ namespace DeadlockOverlay {
     }
    }catch(OperationCanceledException){}catch(Exception error){
     if(!IsDisposed&&searchCancel==job){
-     peopleList.Loading=false;
      string reason=error is ArchiveTransport.CooldownException?T("Public search limit reached. Try again later.","Достигнут лимит публичного поиска. Повторите позже."):
       T("Public search is unavailable. Press Search to retry.","Публичный поиск недоступен. Нажмите «Найти», чтобы повторить.");
-     peopleStatus.Text=candidates.Length>0?reason+" "+T("Previous results are shown below.","Ниже результаты прошлого запроса."):reason;
-     peopleList.EmptyText=reason;peopleList.Invalidate();
+     ShowSearchMessage(reason);
     }
    }
+  }
+  void ShowSearchMessage(string message){
+   peopleList.Loading=false;
+   peopleList.EmptyText=message;
+   peopleStatus.Text=candidates.Length==0?"":message+" "+T("Previous results are shown below.","Ниже результаты прошлого запроса.");
+   peopleList.Invalidate();
   }
   async Task<Bitmap> FetchAvatar(SteamPerson person,CancellationToken token){
    Uri url;
@@ -183,11 +187,12 @@ namespace DeadlockOverlay {
     var sample=rows.Where(r=>r.Won.HasValue).Take(30).ToArray();
     var ranked=sample.Where(r=>r.Mode==4).ToArray();
     var badge=rows.Select(r=>r.Value(4)).FirstOrDefault(b=>b.HasValue);
-    int main=rows.Take(30).Where(r=>HeroCatalog.Known(r.Hero)).GroupBy(r=>r.Hero).OrderByDescending(g=>g.Count()).Select(g=>g.Key).FirstOrDefault();
+    int main=rows.Where(r=>HeroCatalog.Known(r.Hero)).GroupBy(r=>r.Hero).OrderByDescending(g=>g.Count()).ThenBy(g=>g.Key).Select(g=>g.Key).FirstOrDefault();
     var combat=rows.Take(30).Where(r=>r.Value(0).HasValue&&r.Value(1).HasValue&&r.Value(2).HasValue).ToArray();
     double? kda=combat.Length==0?null:(double?)combat.Sum(r=>r.Value(0).Value+r.Value(2).Value)/Math.Max(1,combat.Sum(r=>r.Value(1).Value));
     ownHeader.UpdateIdentity(selectedAccount,main,accountStatus+"  ·  "+ScoutView.Rank((int)(badge??0))+
-     (main>0?"  ·  "+T("Most played ","Чаще всего ")+LocalSnapshot.HeroName(main):"")+"\nWR "+Rate(sample)+"  ·  Ranked "+Rate(ranked)+"  ·  KDA "+ScoutProfileData.N(kda));
+     (main>0?"  ·  "+T("Most played in available history: ","Чаще всего по доступной истории: ")+LocalSnapshot.HeroName(main):"")+"\n"+
+     T("Win rate ","Победы ")+Rate(sample)+"  ·  "+T("Ranked ","Рейтинг ")+Rate(ranked)+"  ·  KDA "+ScoutProfileData.N(kda));
     if(main>0&&online()){AssetLibrary.EnsureHeroes(new[]{main});AssetLibrary.EnsureHeroArt(main);}
    }
    RenderContacts();
@@ -230,6 +235,13 @@ namespace DeadlockOverlay {
    }finally{encounterList.EndUpdate();}
   }
   void OpenChosen(ArchiveList list){var match=Chosen<ArchiveEntry>(list);if(match!=null)ShowMatch(match.Id,match.Local);}
+  void OpenFromHistory(){
+   string text=matchId.Text.Trim();
+   if(text.Length==0){OpenChosen(historyList);return;}
+   long id;
+   if(!long.TryParse(text,out id)||id<=0){historyStatus.Text=T("Enter a numeric match ID.","Введите числовой ID матча.");return;}
+   ShowMatch(id,local.FirstOrDefault(m=>m.Id==id));
+  }
   public void OpenHistorical(long id,ArchiveMatch existing=null,Action back=null){
    returnFromArchive=back;ShowMatch(id,existing);
   }

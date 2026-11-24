@@ -96,3 +96,9 @@ The local Windows x64 package is `G:/OwerLock/artifacts/DeadlockHelper-1.6.0-dev
 Delivered a local hybrid shell with a WebView2 profile, real-data hero charts, independent personal and global team matchups, recorded early-game snapshots, persistent appearance controls and owner-managed Steam menus. Match Review, archive and the Scout roster share the new native scene treatment. See [visual overhaul](VISUAL-OVERHAUL-1.7.md), [hero analytics](HERO-ANALYTICS-1.7.md) and [Steam stability](STEAM-STABILITY-1.7.md).
 
 The local Windows x64 build is `G:/OwerLock/artifacts/DeadlockHelper-1.7.0-dev`. Remaining validation covers in-game resource usage, physical DPI and focus behavior, and a real Steam confirmation with a deployed HTTPS relying party. Lane opponent identification and patch-matched peer comparisons require source coverage beyond the available public match history.
+
+### Search, season filters and player analytics 1.7.1-dev
+
+Unicode search translates the public API's empty response and falls back to the active-independent index. The profile distinguishes historical, seasonal and recent hero preferences. It now exposes the full eligible history for team matchups, season-aware early game aggregates, purchase frequencies and hero-attributed combat events. The visual treatment was verified in native and WebView2 windows. See [1.7.1 technical notes and real-data verification](PLAYER-ANALYTICS-1.7.1.md).
+
+The local Windows x64 build is `G:/OwerLock/artifacts/DeadlockHelper-1.7.1-dev`. Public Steam hosting, patch-specific peer baselines and ground truth for actual lane opponents remain pending.
