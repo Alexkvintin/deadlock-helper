@@ -1,0 +1,30 @@
+:root {
+  --background: #0d1319;
+  --solid: #17232c;
+  --glass: #1b2b34;
+  --raised: #233742;
+  --border: #54616a;
+  --gold: #e4ba7a;
+  --copper: #bc865d;
+  --teal: #7edacb;
+  --victory: #8addae;
+  --danger: #f49b9b;
+  --warning: #ebc482;
+  --text: #f4ecdd;
+  --muted: #b2bec4;
+  --blue: #a7c9ee;
+  --violet: #c6b4fb;
+  --corner-small: 7px;
+  --corner-control: 9px;
+  --corner-card: 12px;
+  --corner-panel: 16px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --shadow: 0 12px 30px #080c1370;
+  --control-height: 38px;
+  --motion-duration: 150ms;
+}

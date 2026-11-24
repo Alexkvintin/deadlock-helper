@@ -11,7 +11,7 @@ namespace DeadlockOverlay {
   public ArchiveFilter(){
    options=new PopupMenu(this);
    Width=131;Height=31;TextAlign=ContentAlignment.MiddleLeft;AutoEllipsis=true;
-   Theme.Skin(this);BackColor=Color.FromArgb(29,47,52);
+   WorkspaceSkin.ButtonStyle(this);BackColor=WorkspaceSkin.Glass;Padding=new Padding(5,0,0,0);
   }
   public void Fill(int index,string[] values){
    this.values=values??new string[0];

@@ -11,6 +11,7 @@
   const regions = Object.fromEntries(["scene","toolbar","identity","tabs","scope","content","source"].map(id => [id, document.getElementById(id)]));
   const keys = new Map();
   let state, trend = "kda", sort = "matches", matchupSort = "meetings", matchupMin = 5;
+  const renderNotes=createProfileNotes({node,button,pick,send,image,games});
   function pick(english, russian) { return state.language === "ru" ? russian : english; }
   function node(tag, className, ...children) {
     const element = document.createElement(tag);
@@ -76,6 +77,11 @@
     grid.dataset.count = Math.min(max,values.length);
     return grid;
   }
+  function field(label) {
+    const input=node("input","field search-field");
+    input.type="search";input.placeholder=label;input.setAttribute("aria-label",label);
+    return input;
+  }
   function identity() {
     const avatar = node("div","avatar-wrap",node("span","",state.name.slice(0,1).toUpperCase()));
     if (state.avatar) {
@@ -105,6 +111,8 @@
     return node("div","hero-stage",state.art && state.heroArt ? image("art","key-art") : null,left,right);
   }
   function coverage() {
+    if (!state.network&&state.scope) return state.updated ?
+      pick("Saved data · ","Сохранённые данные · ")+state.updated:pick("Saved data","Сохранённые данные");
     if (!state.seasonKnown) return pick("Season dates unavailable","Даты сезона недоступны");
     if (state.tab === "matchups") {
       if (state.loading) return pick("Checked ","Проверено ")+state.processed+pick(" of "," из ")+games(state.scope);
@@ -112,6 +120,7 @@
       return state.status === "cooldown" ? progress+" · "+pick("Source limit reached","Лимит источника") : progress;
     }
     if (state.status === "cooldown") return pick("Public source busy","Публичный источник занят");
+    if (state.status === "error") return pick("Public statistics unavailable","Публичная статистика недоступна");
     if (state.loading) return pick("Loading match details…","Загружаем детали матчей…");
     return state.coverage ? pick("Analyzed: ","Проанализировано: ")+games(state.coverage) : "";
   }
@@ -152,11 +161,11 @@
     }
     if (!options[trend]) trend = "kda";
     const label = pick(...options[trend]);
-    const points = (state.trend || []).map((match,index) => ({x:index+1,y:trend==="result"?(match.result==null?null:Number(match.result)):match[trend],hint:match.date+" · "+result(match.result)}));
+    const points = (state.trend || []).map((match,index) => ({x:index+1,y:trend==="result"?(match.result==null?null:Number(match.result)):match[trend],hint:[match.date,match.name,result(match.result)].filter(Boolean).join(" · "),outcome:match.result,match:match.id}));
     const metric = picker(pick("Trend metric","Показатель графика"),Object.entries(options).map(([id,strings]) => [id,pick(...strings)]),trend,value => {
       trend = value; renderContent(); document.getElementById("trend-metric")?.focus();
     }); metric.id = "trend-metric";
-    const chart = profileChart(points,{label,unit:label,language:state.language,axis:pick("Match number · oldest first","Номер матча · старые слева"),formatX:String});
+    const chart = profileChart(points,{label,unit:label,language:state.language,axis:pick("Match number · oldest first","Номер матча · старые слева"),formatX:String,open:state.canReview?id=>send("review",{match:id}):null});
     return panel(pick("Performance trend","Динамика показателей"),node("div","spread",metric,
       node("small","",games(points.filter(point => Number.isFinite(point.y)).length))),chart || empty());
   }
@@ -211,8 +220,10 @@
         range.setAttribute("aria-label",metric.Label+" · "+pick("observed range","наблюдаемый диапазон"));
         range.title=number(metric.Low)+"–"+number(metric.High)+" "+metric.Unit;
       }
-      return node("div","row",node("div","cut",node("span","",metric.Label),node("div","small",metric.Unit+(metric.Count?" · "+games(metric.Count):""))),
-        range,node("strong","",number(metric.Value)));
+      return node("article","style-stat",
+        node("div","spread",node("span","",metric.Label),node("strong","",number(metric.Value))),
+        range,node("small","",metric.Unit+(metric.Count?" · "+games(metric.Count):"")),
+        range?node("small","range-label",number(metric.Low)+"–"+number(metric.High)):null);
     });
     const events=(title,values)=>values.length?panel(title,...values.map(row=>node("div","row",
       node("div","cell",image(row.id,"portrait"),node("span","",row.name)),node("strong","",row.count),node("small","",percent(row.percent))))):null;
@@ -220,16 +231,18 @@
     const resultChart=node("progress");resultChart.max=Math.max(1,won+lost);resultChart.value=won;
     resultChart.setAttribute("aria-label",pick("Wins as a share of scored matches","Доля побед среди матчей с результатом"));
     const favorite=state.items.length?panel(pick("Most frequently bought","Чаще всего покупает"),
-      ...state.items.map(row=>node("div","row",node("div","cell",row.icon?image("item-"+row.id,"portrait"):null,node("span","",row.name)),
-        node("strong","",percent(row.games*100/row.total)),node("small","",games(row.games)+" · "+time(row.time)))),
+      node("div","purchase-grid",...state.items.map(row=>node("article","purchase-card",
+        row.icon?image("item-"+row.id,"portrait"):null,node("div","",node("strong","",row.name),
+        node("div","small",percent(row.games*100/row.total)+" · "+games(row.games)+" · "+time(row.time)))))),
       empty(pick("Share of matches with purchase records · average first purchase · item versions may vary",
         "Доля среди матчей с покупками · среднее время первой покупки · версии предметов могли меняться"))):null;
-    return node("div","",panel(pick("Player style","Игровой стиль"),node("p","",summary.description),...rows),
+    return node("div","",panel(pick("Player style","Игровой стиль"),node("p","",summary.description),node("div","style-grid",...rows)),
       node("div","split",trendPanel(),panel(pick("Results in this period","Результаты за период"),
         node("p","",pick("Wins: ","Победы: ")+won+" · "+pick("Losses: ","Поражения: ")+lost),resultChart,recentResults())),
       ...(state.form.length ? [form()] : []),favorite,
       node("div","split",events(pick("Most kills against","Чаще всего убивает"),state.kills),events(pick("Most deaths to","Чаще всего погибает от"),state.deaths)));
   }
+  let matchupQuery="";
   function matchupRow(enemy, global) {
     const quality = enemy.evidence === 0 ? pick("Insufficient","Мало данных") : enemy.evidence === 1 ? pick("Preliminary","Предварительно") : pick("10+ scored","10+ с результатом");
     const strength = global || enemy.evidence < 2 || enemy.rate === 50 ? "" : enemy.rate > 50 ? "rate-win" : "rate-loss";
@@ -258,11 +271,20 @@
     const caption = !state.mode||!state.hero ? pick("Choose a hero and a game period.","Выберите героя и период.") :
       state.globalLoading ? pick("Loading public sample…","Загружаем публичную выборку…") :
       (state.globalDate || (state.globalAttempted ? pick("Public source unavailable","Публичный источник недоступен") : ""));
+    const filter=field(pick("Find opponent hero","Найти героя противника"));
+    filter.value=matchupQuery;
+    const opponents=node("div","opponent-list");
+    function showOpponents(){
+      const key=matchupQuery.trim().normalize("NFKC").toLocaleLowerCase();
+      opponents.replaceChildren(...list(sorted.filter(enemy=>enemy.name.normalize("NFKC").toLocaleLowerCase().includes(key))));
+    }
+    filter.addEventListener("input",()=>{matchupQuery=filter.value;showOpponents();});
+    showOpponents();
     return node("div","",panel(pick("Personal matchups · opposing team","Личные матчапы · команда противника"),
       node("div","spread",empty(pick("One meeting per enemy hero in a match with verified teams.","Одна встреча с героем за матч с подтверждёнными командами.")),minimum)),
       node("div","split",panel(pick("Best results against","Лучшие результаты против"),...list(top)),
         panel(pick("Worst results against","Худшие результаты против"),...list(worst))),
-      panel(pick("All matchups","Все противостояния"),selectSort,...list(sorted)),
+      panel(pick("All matchups","Все противостояния"),node("div","filters",filter,selectSort),opponents),
       panel(pick("Global team matchup","Общие командные матчапы"),
         node("div","spread",fetch,node("small","",caption)),
         empty(state.season||pick("Unranked · last 30 days","Обычные · последние 30 дней")),
@@ -270,15 +292,18 @@
   }
   function laning() {
     const label=pick("Mean souls by minute","Средние души по минутам");
-    const windowControl=picker(pick("Laning history window","Выборка для линии"),
-      [50,10].map(n=>[n,pick("Last ","Последние ")+games(n)]),state.laneLimit,value=>send("lane",{limit:Number(value)}));
+    const windowControl=node("div","segmented",...[50,10].map(n=>{
+      const control=button(pick("Last ","Последние ")+games(n),()=>send("lane",{limit:n}));
+      control.setAttribute("aria-pressed",String(state.laneLimit===n));
+      return control;
+    }));
     const pages=(state.lanes||[]).map(group=>{
       const points=group.Points.map(point=>({x:point.Second,y:point.Metrics[0].Value,hint:time(point.Second)+" · "+games(point.Metrics[0].Count)}));
       const distribution=group.Distribution.map((value,index)=>({x:index+1,y:value,hint:pick("Sorted result ","Результат по возрастанию ")+(index+1)}));
       return node("div","section-gap",
         panel(mode(group.Mode)+" · "+games(group.Games),
           empty(pick("Early checkpoints available in ","Есть замеры начала игры: ")+games(group.Recorded)),
-          profileChart(points,{label,unit:pick("souls","душ"),language:state.language,axis:pick("Match clock · 0–10 min","Время матча · 0–10 мин"),formatX:time,maxX:600})||empty(),
+          profileChart(points,{label,unit:pick("souls","душ"),language:state.language,axis:pick("Match clock · 0–10 min","Время матча · 0–10 мин"),formatX:time,maxX:600,xTicks:[0,180,300,360,540,600],tone:group.Mode===4?"gold":"blue"})||empty(),
           table([pick("Minute","Минута"),pick("Souls","Души"),pick("Last hits","Добивания"),pick("Denies","Денаи"),pick("Hero damage","Урон героям"),"K / D / A"],
             group.Points.map(p=>[time(p.Second),...p.Metrics.slice(0,4).map(m=>node("span","",number(m.Value),m.Count?node("small",""," · "+games(m.Count)):null)),
               p.Metrics.slice(4).map(m=>number(m.Value)).join(" / ")]))),
@@ -294,27 +319,56 @@
     const header = selected ? panel(selected.name+" · "+result(selected.won)+" · #"+selected.id, node("p","",selected.date+" · "+selected.duration),
       cards(state.selectedMetrics || []),state.canReview?button(pick("Open Match Review","Открыть разбор"),() => send("review",{match:selected.id})):null) : null;
     return node("div","",header,panel(pick("Completed matches","Завершённые матчи"),...state.matches.map(m=>node("div","row",
-      node("div","cell",image(m.hero,"portrait"),node("div","cut",node("strong","",m.name),node("div","small",m.date+" · "+mode(m.mode)+" · "+m.duration))),
-      node("small",m.won===true?"state-win":m.won===false?"state-loss":"",result(m.won)+" · "+number(m.kills,0)+" / "+number(m.deaths,0)+" / "+number(m.assists,0)),
-      button(pick("Details","Детали"),() => send("match",{match:m.id})))),
+      node("div","cell",image(m.hero,"portrait"),node("div","cut",node("strong","",m.name),node("div","small",[m.date,mode(m.mode),m.duration,m.rank].filter(Boolean).join(" · ")))),
+      node("div","history-score",node("small",m.won===true?"badge state-win":m.won===false?"badge state-loss":"badge",result(m.won)),
+        node("strong","",number(m.kills,0)+" / "+number(m.deaths,0)+" / "+number(m.assists,0)),
+        Number.isFinite(m.souls)?node("small","soul-value",number(m.souls)+" "+pick("souls","душ")):null),
+      button(m.hasDetail?pick("Match stats","Статистика матча"):pick("Details","Детали"),() => send("match",{match:m.id}),m.hasDetail?"":"quiet"))),
       state.matches.length ? null : empty(),
       state.moreHistory?button(pick("Show older matches","Показать более старые матчи"),()=>send("more"),"more-matches"):null));
+  }
+  function unavailable() {
+    const loading=state.loading;
+    const limited=state.status==="cooldown"||state.status==="error";
+    const title=loading?pick("Loading player history","Загружаем историю игрока"):limited?
+      pick("Public statistics unavailable","Публичная статистика недоступна"):pick("No matches in this view","В этой выборке пока нет матчей");
+    const message=loading?pick("The profile stays available while match data loads.","Профиль доступен, пока загружаются данные матчей."):limited?
+      pick("Try again to refresh this profile.","Повторите запрос, чтобы обновить профиль."):
+      pick("Choose another hero or period to see more matches.","Выберите другого героя или период.");
+    const placeholder=loading?node("div","skeleton-grid",...Array.from({length:4},()=>node("div","skeleton",node("span"),node("span")))):null;
+    if(placeholder)placeholder.setAttribute("aria-hidden","true");
+    const symbol=node("span","state-symbol",loading?"◷":limited?"!":"◇");symbol.setAttribute("aria-hidden","true");
+    return node("section","panel empty-state",node("div","state-line",symbol,node("div","",node("h3","",title),empty(message))),
+      placeholder,limited?button(pick("Retry","Повторить"),()=>send("retryDetails"),"quiet"):
+      !loading&&(state.hero||state.mode)?button(pick("All heroes and modes","Все герои и режимы"),()=>scope({hero:0,mode:0}),"quiet"):null);
   }
   function renderContent() {
     const shared = [state.language,state.generation,state.tab,state.hero,state.mode,state.limit,state.assets,state.scope,state.matches,state.metrics];
     const inputs = {overview:[state.distribution,state.form,state.play],heroes:[state.heroRows,state.form,state.trend,state.economy,state.economyMatch,trend,sort],
       playstyle:[state.play,state.form,state.trend,trend,state.items,state.kills,state.deaths],matchups:[state.personal,state.global,state.globalLoading,state.globalAttempted,state.globalDate,state.network,matchupSort,matchupMin],
       laning:[state.lanes,state.laneLimit],history:[state.selectedMatch,state.selectedMetrics,state.canReview,state.moreHistory]};
-    update("content",[...shared,...inputs[state.tab]],() => ({overview,heroes,playstyle,matchups,laning,history})[state.tab]());
+    const canCompareGlobal=state.tab==="matchups"&&state.mode&&state.hero&&state.seasonKnown;
+    const noData=!state.scope&&!state.matches.length&&!state.global?.length&&!canCompareGlobal;
+    update("content",[...shared,...inputs[state.tab],noData,state.status,state.loading],() =>
+      noData?unavailable():({overview,heroes,playstyle,matchups,laning,history})[state.tab]());
   }
+  regions.tabs.addEventListener("keydown",event=>{
+    const tabs=Array.from(regions.tabs.querySelectorAll("button"));
+    const current=tabs.indexOf(document.activeElement);
+    if(current<0||!["ArrowLeft","ArrowRight","Home","End"].includes(event.key))return;
+    event.preventDefault();
+    const next=event.key==="Home"?0:event.key==="End"?tabs.length-1:(current+(event.key==="ArrowLeft"?tabs.length-1:1))%tabs.length;
+    tabs[next].focus();
+  });
   bridge.addEventListener("message", event => {
     const next = event.data;
     if (!next || !sections.includes(next.tab) || state && next.generation < state.generation) return;
     const changed = !state || state.generation !== next.generation || state.tab !== next.tab;
-    if (!state || state.generation !== next.generation) {sort="matches";trend="kda";}
+    if (!state || state.generation !== next.generation) {sort="matches";trend="kda";matchupQuery="";}
     state = next;
-    if (changed) window.scrollTo(0,0);
     document.documentElement.lang = state.language;
+    renderNotes(state);
+    if (changed) window.scrollTo(0,0);
     document.body.classList.toggle("motion",state.motion);
     document.documentElement.style.setProperty("--shade",String(state.darkness/100));
     document.documentElement.style.setProperty("--blur",state.blur+"px");
@@ -349,7 +403,7 @@
       Array.from(regions.scope.querySelectorAll("select")).find(select=>select.getAttribute("aria-label")===priorFocus)?.focus();
     }
     regions.scope.querySelector("output").textContent=coverage();
-    regions.scope.querySelector(".retry-details").hidden=state.status!=="cooldown";
+    regions.scope.querySelector(".retry-details").hidden=!state.network||!["cooldown","error"].includes(state.status)||!state.scope;
     renderContent();
     update("source",[state.language,state.updated],() => node("p","",
       pick("Source: Deadlock API public match history and metadata. Statistics describe the selected sample. ","Источник: публичная история и метаданные Deadlock API. Показатели относятся к выбранной выборке. ") +

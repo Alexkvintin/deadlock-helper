@@ -23,7 +23,8 @@ namespace DeadlockOverlay {
   readonly ArchiveList historyList=new ArchiveList(),peopleList=new ArchiveList(),ownList=new ArchiveList(),rosterList=new ArchiveList(),encounterList=new ArchiveList{Compact=true};
   readonly ImageList pictures=new ImageList{ColorDepth=ColorDepth.Depth32Bit,ImageSize=new Size(36,36)};
   readonly System.Windows.Forms.Timer debounce=new System.Windows.Forms.Timer{Interval=420};
-  readonly TextBox query=Input(),matchId=Input();
+  readonly WorkspaceInput queryFrame=new WorkspaceInput("Player search"),matchFrame=new WorkspaceInput("Match ID");
+  readonly TextBox query,matchId;
   bool includeInactive;
   readonly ArchiveFilter sortPeople=new ArchiveFilter(),searchOptions=new ArchiveFilter();
   readonly ArchiveFilter heroFilter=new ArchiveFilter(),modeFilter=new ArchiveFilter(),resultFilter=new ArchiveFilter(),periodFilter=new ArchiveFilter();
@@ -59,16 +60,16 @@ namespace DeadlockOverlay {
   Button Button(string en,string ru,Action click){
    var b=new Button{Text=T(en,ru),AutoSize=true,Height=35,UseVisualStyleBackColor=false};
    localization.Add(()=>b.Text=T(en,ru));
-   b.Click+=(s,e)=>click();Theme.Skin(b);return b;
+   b.Click+=(s,e)=>click();WorkspaceSkin.ButtonStyle(b);return b;
   }
   static Label Status(){return new Label{Dock=DockStyle.Top,Height=32,Padding=new Padding(8,6,4,0),ForeColor=Theme.Muted,AutoEllipsis=true};}
-  static TextBox Input(){return new TextBox{Width=258,BackColor=Theme.Card,ForeColor=Theme.Ink,BorderStyle=BorderStyle.FixedSingle};}
-  static FlowLayoutPanel Bar(){return new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,MinimumSize=new Size(0,36),Padding=new Padding(5,3,2,3),BackColor=Theme.Card};}
+  static FlowLayoutPanel Bar(){return new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,MinimumSize=new Size(0,36),Padding=new Padding(5,3,2,3),BackColor=WorkspaceSkin.Solid};}
   static TRow Chosen<TRow>(ArchiveList list) where TRow:class{return list.SelectedItem==null?null:list.SelectedItem.Tag as TRow;}
   static void FillCombo(ArchiveFilter combo,int selected,params string[] names){combo.Fill(selected,names);}
   public ArchiveWorkspace(MatchArchive archive,PlayerSearchService search,PlayerMemory memory,Func<bool> online,
    Action<long,string,int,Action> profile,Action<MatchSummary> review){
    this.archive=archive;this.search=search;this.memory=memory;this.online=online;this.profile=profile;this.review=review;
+   query=queryFrame.Field;matchId=matchFrame.Field;matchId.MaxLength=19;query.MaxLength=160;
    BackColor=Theme.Background;ForeColor=Theme.Ink;DoubleBuffered=true;Dock=DockStyle.Fill;
    peopleStatus.TextChanged+=(s,e)=>peopleStatus.Visible=peopleStatus.Text.Length>0;
    peopleStatus.Visible=false;
@@ -76,7 +77,7 @@ namespace DeadlockOverlay {
    foreach(var list in new[]{historyList,peopleList,ownList,rosterList,encounterList})list.SmallImageList=pictures;
    var filters=Bar();
    var matchLabel=new Label{Text="Match ID",AutoSize=true,Margin=new Padding(6,5,1,0)};
-   matchId.Width=125;filters.Controls.AddRange(new Control[]{heroFilter,modeFilter,resultFilter,periodFilter,matchLabel,matchId,Button("Refresh","Обновить",()=>RefreshHistory(true))});
+   matchFrame.Width=129;filters.Controls.AddRange(new Control[]{heroFilter,modeFilter,resultFilter,periodFilter,matchLabel,matchFrame,Button("Refresh","Обновить",()=>RefreshHistory(true))});
    var historyActions=Bar();
    historyActions.Controls.Add(Button("Open match","Открыть матч",OpenFromHistory));
    var density=Button("Density","Плотность",()=>{
@@ -90,8 +91,8 @@ namespace DeadlockOverlay {
    matchId.TextChanged+=(s,e)=>{limit=30;RenderHistory();};
    matchId.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Enter){OpenFromHistory();e.SuppressKeyPress=true;}};
    var queryLabel=new Label{Text="⌕",Width=30,Height=36,TextAlign=ContentAlignment.MiddleCenter,ForeColor=Theme.Gold};
-   var searchBar=Bar();searchBar.Controls.AddRange(new Control[]{queryLabel,query,Button("Search","Найти",()=>SearchNow())});
-   query.Margin=new Padding(2,8,3,4);searchBar.SizeChanged+=(s,e)=>query.Width=Math.Max(140,searchBar.ClientSize.Width-171);
+   var searchBar=Bar();searchBar.Controls.AddRange(new Control[]{queryLabel,queryFrame,Button("Search","Найти",()=>SearchNow())});
+   queryFrame.Margin=new Padding(2,3,3,4);searchBar.SizeChanged+=(s,e)=>queryFrame.Width=Math.Max(140,searchBar.ClientSize.Width-171);
    query.TextChanged+=(s,e)=>ScheduleSearch();
    searchOptions.SelectedIndexChanged+=(s,e)=>{includeInactive=searchOptions.SelectedIndex==1;if(!selecting)ScheduleSearch();};
    sortPeople.SelectedIndexChanged+=(s,e)=>{if(!selecting)RenderPeople();};

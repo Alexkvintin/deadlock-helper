@@ -69,8 +69,8 @@ namespace DeadlockOverlay {
       if(match.Success){path=owner.WebImage(match.Groups[1].Value);mime="image/png";}
       else switch(uri.AbsolutePath){
        case "/index.html":path=Path.Combine(files,"index.html");mime="text/html; charset=utf-8";break;
-       case "/profile.css":path=Path.Combine(files,"profile.css");mime="text/css; charset=utf-8";break;
-       case "/charts.js":case "/profile.js":path=Path.Combine(files,uri.AbsolutePath.Substring(1));mime="text/javascript; charset=utf-8";break;
+       case "/tokens.css":case "/profile.css":path=Path.Combine(files,uri.AbsolutePath.Substring(1));mime="text/css; charset=utf-8";break;
+       case "/charts.js":case "/notes.js":case "/profile.js":path=Path.Combine(files,uri.AbsolutePath.Substring(1));mime="text/javascript; charset=utf-8";break;
       }
      }
      Stream content=null;
@@ -80,7 +80,7 @@ namespace DeadlockOverlay {
       "Content-Type: "+mime+"\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store");
     };
     core.WebMessageReceived+=(s,e)=>{
-     if(!string.Equals(e.Source,Page,StringComparison.Ordinal)||e.WebMessageAsJson.Length>4096)return;
+     if(!string.Equals(e.Source,Page,StringComparison.Ordinal)||e.WebMessageAsJson.Length>16384)return;
      try{
       var command=Json.Obj(json.DeserializeObject(e.WebMessageAsJson));
       if(Json.Str(command,"action")=="ready"){ready=true;Publish();return;}

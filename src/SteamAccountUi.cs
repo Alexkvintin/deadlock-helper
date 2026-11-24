@@ -69,20 +69,65 @@ namespace DeadlockOverlay {
    window.ShowSteamMenu();
   }
   void ChooseSteamId(){
-   using(var form=new Form{Text=AccountText("Choose Steam profile","Выбрать профиль Steam"),Size=new Size(540,193),
-    BackColor=WorkspaceSkin.Solid,ForeColor=WorkspaceSkin.Text,StartPosition=FormStartPosition.CenterParent,ShowInTaskbar=false,
-    AutoScaleMode=AutoScaleMode.Dpi,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,
-    Font=new Font("Segoe UI",10),Padding=new Padding(16)}){
-    var hint=new Label{Text=AccountText("Steam Account ID, SteamID64 or /profiles/ link","Steam Account ID, SteamID64 или ссылка /profiles/"),Dock=DockStyle.Top,Height=39};
-    var input=new TextBox{Dock=DockStyle.Top,MaxLength=240,BackColor=WorkspaceSkin.Glass,ForeColor=WorkspaceSkin.Text};
+   string caption=AccountText("Choose local profile","Выбрать локальный профиль");
+   using(var form=new WorkspaceDialog(caption,620,298)){
+    var title=new Label{Text=caption,Dock=DockStyle.Top,Height=44,ForeColor=WorkspaceSkin.Gold,
+     Font=new Font("Palatino Linotype",19,FontStyle.Bold)};
+    var hint=new Label{Text=AccountText("Enter a Steam Account ID, SteamID64 or a /profiles/ link.",
+     "Введите Steam Account ID, SteamID64 или ссылку /profiles/."),Dock=DockStyle.Top,Height=35};
+    var field=new WorkspaceInput(hint.Text){Dock=DockStyle.Top};
+    var input=field.Field;input.MaxLength=240;field.Placeholder(AccountText("Steam ID or profile link","Steam ID или ссылка на профиль"));
+    var status=new Label{Text=AccountText("Used for My Profile and match history on this device.",
+     "На этом устройстве профиль используется для статистики и истории матчей."),Dock=DockStyle.Fill,
+     ForeColor=WorkspaceSkin.Muted,Padding=new Padding(0,12,0,0)};
     var bar=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=44,FlowDirection=FlowDirection.RightToLeft};
-    var button=new Button{Text=AccountText("Link locally","Привязать локально"),Width=173};
+    var inspect=new Button{Text=AccountText("Preview","Предпросмотр"),Width=136};
+    var button=new Button{Text=AccountText("Choose profile","Выбрать профиль"),Width=173,Enabled=false};
     var close=new Button{Text=AccountText("Cancel","Отмена"),Width=101,DialogResult=DialogResult.Cancel};
-    bar.Controls.Add(button);bar.Controls.Add(close);Theme.Skin(bar);
-    SteamQuery choice=null;
-    button.Click+=(s,e)=>{choice=SteamQuery.Parse(input.Text);if(choice==null||choice.Account==0){hint.Text=AccountText("Enter a numeric account or choose a candidate in Player Search.","Введите числовой ID или выберите профиль в поиске.");return;}form.DialogResult=DialogResult.OK;};
-    form.Controls.Add(input);form.Controls.Add(hint);form.Controls.Add(bar);form.AcceptButton=button;form.CancelButton=close;
-    if(form.ShowDialog(window)==DialogResult.OK)LinkProfile(new SteamPerson{Account=choice.Account,Name="Account "+choice.Account});
+    WorkspaceSkin.ButtonStyle(button,true);WorkspaceSkin.ButtonStyle(inspect);WorkspaceSkin.ButtonStyle(close);
+    bar.Controls.Add(button);bar.Controls.Add(inspect);bar.Controls.Add(close);
+    SteamPerson candidate=null;
+    CancellationTokenSource lookup=null;
+    input.TextChanged+=(s,e)=>{
+     var stale=lookup;lookup=null;if(stale!=null)stale.Cancel();
+     candidate=null;button.Enabled=false;inspect.Enabled=true;form.AcceptButton=inspect;
+     status.ForeColor=WorkspaceSkin.Muted;status.Text=AccountText("Used on this device.","Используется на этом устройстве.");
+    };
+    form.FormClosed+=(s,e)=>{var stale=lookup;lookup=null;if(stale!=null)stale.Cancel();};
+    inspect.Click+=async (s,e)=>{
+     var choice=SteamQuery.Parse(input.Text);
+     if(choice==null||choice.Account==0){
+      status.ForeColor=WorkspaceSkin.Warning;
+      status.Text=AccountText("Enter a numeric ID or choose a candidate in Player Search.","Введите числовой ID или выберите профиль в поиске.");
+      input.Focus();return;
+     }
+     var job=new CancellationTokenSource();lookup=job;inspect.Enabled=false;
+     status.ForeColor=WorkspaceSkin.Muted;status.Text=AccountText("Looking up public profile…","Ищем публичный профиль…");
+     SteamPerson person=null;string source="";bool latest;
+     try{
+      if(settings.Scout.Network){
+       var token=job.Token;
+       person=await Task.Run(()=>playerSearch.Search(SteamQuery.Numeric(choice.Account,false),true,token)
+        .FirstOrDefault(p=>p.Account==choice.Account),token);
+      }
+     }catch(OperationCanceledException){return;}
+     catch(Exception){source=AccountText("Public lookup unavailable","Публичный поиск недоступен");}
+     finally{
+      latest=lookup==job;
+      if(latest){lookup=null;inspect.Enabled=true;}
+      job.Dispose();
+     }
+     if(!latest||form.IsDisposed||!form.Visible)return;
+     candidate=person??new SteamPerson{Account=choice.Account,Name="Account "+choice.Account};
+     status.ForeColor=person==null?WorkspaceSkin.Muted:WorkspaceSkin.Teal;
+     if(source.Length==0)source=person==null?AccountText("Local ID","Локальный ID"):AccountText("Public profile","Публичный профиль");
+     status.Text=source+" · "+candidate.Name+" · "+candidate.Account;
+     button.Enabled=true;form.AcceptButton=button;
+    };
+    button.Click+=(s,e)=>{if(candidate!=null)form.DialogResult=DialogResult.OK;};
+    form.Controls.Add(status);form.Controls.Add(field);form.Controls.Add(hint);form.Controls.Add(title);form.Controls.Add(bar);
+    form.AcceptButton=inspect;form.CancelButton=close;form.ActiveControl=input;
+    if(form.ShowDialog(window)==DialogResult.OK&&candidate!=null)LinkProfile(candidate);
    }
   }
   void LinkProfile(SteamPerson person){

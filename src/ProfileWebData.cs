@@ -39,9 +39,9 @@ namespace DeadlockOverlay {
   object WebMetrics(IEnumerable<HeroMetric> metrics){return metrics.Select(m=>new{key=m.Key,label=MetricLabel(m.Key),formatted=MetricValue(m),value=m.Value,n=m.Count}).ToArray();}
   object WebMatchup(HeroMatchup row){return new{id=row.Hero,name=LocalSnapshot.HeroName(row.Hero),n=row.Matches,wins=row.Wins,
     losses=row.Losses,rate=row.Rate,evidence=row.Evidence,lastUnix=row.Last,last=row.Last>0?ScoutProfileData.Date(row.Last):""};}
-  object WebMatch(ScoutMatch match){return new{id=match.Id.ToString(CultureInfo.InvariantCulture),hero=match.Hero,
+  object WebMatch(ScoutMatch match){var detail=Detail(match.Id);return new{id=match.Id.ToString(CultureInfo.InvariantCulture),hero=match.Hero,
     name=LocalSnapshot.HeroName(match.Hero),won=match.Won,mode=match.Mode,date=ScoutProfileData.Date(match.Start),
-    duration=ScoutProfileData.Duration(match.Duration),kills=match.Kills,deaths=match.Deaths,assists=match.Assists,souls=match.Souls};}
+    duration=ScoutProfileData.Duration(match.Duration),kills=match.Kills,deaths=match.Deaths,assists=match.Assists,souls=match.Souls,rank=ScoutProfileData.RankStep(match.Badge).HasValue?Rank(match.Badge.Value):null,hasDetail=detail!=null&&detail.Available};}
   internal object WebSnapshot(){
    if(Service==null||ActiveProfile==null||selected==0)return null;
    var row=ActiveProfile;var data=Data(row);int hero=FocusHero(data,row);
@@ -88,8 +88,9 @@ namespace DeadlockOverlay {
     tags=data.Tags.Select(t=>new{key=t.Key,label=t.Label,reason=t.Reason}).ToArray(),
     likelyParty=historical==null&&party!=null&&Options!=null&&ScoutDecorations.VisibleParty(party,Options)?party.Reason:null,
     note=memo!=null,notesAvailable=Memory!=null,canReview=OpenSavedMatch!=null,
+    noteEditor=WebNotes(row),noteNotice=noteNotice,noticeRevision=noticeRevision,
     loading=details!=null&&details.IsLoading(row.Account)||!data.Profile.Loaded&&data.Profile.Error.Length==0&&Options!=null&&Options.Network,
-    status=details==null?"":details.StatusFor(row.Account),network=Options!=null&&Options.Network,scope=sample.Length,
+    status=!data.Profile.Loaded&&data.Profile.Error.Length>0?"error":details==null?"":details.StatusFor(row.Account),network=Options!=null&&Options.Network,scope=sample.Length,
     verified=verified,processed=details==null?0:details.Processed(row.Account),
     updated=data.Profile.Fetched==DateTime.MinValue?null:data.Profile.Fetched.ToLocalTime().ToString("g",ScoutProfileData.Culture),
     coverage=sample.Count(m=>{var d=Detail(m.Id);return d!=null&&d.Available;}),
@@ -105,7 +106,7 @@ namespace DeadlockOverlay {
     trend=analyticsTab=="heroes"||analyticsTab=="playstyle"?sample.Reverse().Select(m=>{
      var d=Detail(m.Id);
      bool perMinute=analyticsTab=="playstyle";bool known=d!=null&&d.Available;
-     return new{date=ScoutProfileData.Date(m.Start),result=m.Won, kda=ScoutProfileData.Ratio(m),
+     return new{id=m.Id.ToString(CultureInfo.InvariantCulture),name=LocalSnapshot.HeroName(m.Hero),date=ScoutProfileData.Date(m.Start),result=m.Won, kda=ScoutProfileData.Ratio(m),
       souls=perMinute?HeroAnalytics.PerMinute(m.Souls,m.Duration):m.Souls,
       damage=perMinute?HeroAnalytics.PerMinute(known?d.Damage:null,m.Duration):known?d.Damage:null,
       objectives=perMinute?HeroAnalytics.PerMinute(known?d.Objectives:null,m.Duration):known?d.Objectives:null,
@@ -149,19 +150,23 @@ namespace DeadlockOverlay {
    var row=ActiveProfile;
    if(selected==0||row==null||Service==null||Json.Number(command,"generation")!=profileGeneration)return;
    string action=Json.Str(command,"action");
+   if(HandleNoteCommand(action,command,row))return;
    if(action=="back"){BackToTeams();return;}
 #if WEBVIEW2
    if(action=="native"){if(UseNativeProfile!=null)UseNativeProfile();return;}
 #endif
-   if(action=="note"&&Memory!=null){EditNote(row);ProfileSelectionChanged();return;}
    var data=Data(row);
    if(action=="review"){
     long id; if(long.TryParse(Json.Str(command,"match"),out id)&&data.History.Any(m=>m.Id==id)&&OpenSavedMatch!=null)OpenSavedMatch(id);
     return;
    }
    if(action=="global"&&analyticsTab=="matchups"){GlobalLookup(analyticsMode);return;}
-   if(action=="retryDetails"&&details!=null&&details.StatusFor(selected)=="cooldown"){
-    detailSignature="";RefreshProfile();return;
+   if(action=="retryDetails"){
+    if(Options!=null&&Options.Network){
+     if(!data.Profile.Loaded&&data.Profile.Error.Length>0)Service.Enqueue(new[]{row.Account});
+     if(details!=null&&details.StatusFor(selected)=="cooldown"){detailSignature="";RefreshProfile();}
+    }
+    return;
    }
    if(action=="more"&&analyticsTab=="history"){
     historyLimit=Math.Min(historyLimit+30,Math.Max(30,PeriodHistory(data,analyticsHero).Length));ProfileSelectionChanged();return;

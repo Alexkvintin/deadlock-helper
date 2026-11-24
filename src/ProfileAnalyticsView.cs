@@ -47,6 +47,7 @@ namespace DeadlockOverlay {
   }
   void ResetAnalytics(){
    profileGeneration++;
+   ResetWebNote();noteNotice="";
    analyticsTab=ProfileOverview;analyticsHero=0;analyticsMode=0;analyticsLimit=30;analyticsMatch=0;laneLimit=50;historyLimit=30;
    HideLocalProfile();
   }

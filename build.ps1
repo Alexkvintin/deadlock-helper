@@ -38,6 +38,10 @@ if ($WebView2Sdk) {
     Copy-Item (Join-Path $sdk 'LICENSE.txt') (Join-Path $output 'WebView2-LICENSE.txt') -Force
     Copy-Item (Join-Path $sdk 'NOTICE.txt') (Join-Path $output 'WebView2-NOTICE.txt') -Force
     Copy-Item assets\profile-web $assetOutput -Recurse -Force
+} else {
+    $tokenDirectory = Join-Path $assetOutput 'profile-web'
+    New-Item -ItemType Directory -Force $tokenDirectory | Out-Null
+    Copy-Item assets\profile-web\tokens.css $tokenDirectory -Force
 }
 if ($ReleaseAssetsOnly) {
     $register = Get-Content assets/resource-register.json -Raw | ConvertFrom-Json

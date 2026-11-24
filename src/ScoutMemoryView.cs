@@ -60,7 +60,9 @@ namespace DeadlockOverlay {
    OpenProfile(historical);
   }
   void EditNote(ScoutRow row){
-   PlayerMemoryWindow.Edit(FindForm(),Memory,row.Account,row.Name);Invalidate();
+   var rank=Service==null?null:Rank(Service.Get(row.Account).Badge);
+   string avatar=System.IO.Path.Combine(SettingsManager.Folder,"scout-cache","profiles","avatar-"+row.Account+".png");
+   PlayerMemoryWindow.Edit(FindForm(),Memory,row.Account,row.Name,rank,avatar,OpenSavedMatch);Invalidate();
   }
   void OpenNotes(){
    if(Memory==null)return;
@@ -121,15 +123,22 @@ namespace DeadlockOverlay {
    if(Memory==null||!Options.HighlightNotes)return;
    var note=Memory.Note(row.Account);int count=Memory.Count(row.Account,CurrentMatch);
    if(note==null&&count==0)return;
-   var spot=new RectangleF(x+width-102,y+height-21,92,17);
-   string label=(note!=null?T("Note","Заметка"):"")+(count>0?(note!=null?" · ":"")+"×"+count:"");
-   TextAt(g,label,11,Theme.Gold,spot);
+   var spot=new RectangleF(x+width-95,y+height-29,85,23);
+   if(note!=null){
+    WorkspaceSkin.Card(g,spot,VisualSettings);
+    ScoutGlyphs.Draw(g,"note",new RectangleF(spot.X+8,spot.Y+4,14,14),WorkspaceSkin.Gold);
+    TextAt(g,count>0?count.ToString():"",12,WorkspaceSkin.Text,new RectangleF(spot.X+25,spot.Y+3,22,19));
+    var action=spot;action.Y+=rosterTop-offset;
+    action=RectangleF.Intersect(action,new RectangleF(0,rosterTop,W,Math.Max(0,H-rosterTop)));
+    if(!action.IsEmpty)ActionBox(action,()=>EditNote(row),false);
+   }else TextAt(g,"×"+count,11,WorkspaceSkin.Muted,spot);
    var tags=note==null?new PersonalTag[0]:note.Tags;
    for(int i=0;i<Math.Min(3,tags.Length);i++)using(var brush=new SolidBrush(Color.FromArgb(unchecked((int)0xff000000)|tags[i].Color)))
-    g.FillEllipse(brush,x+width-37+i*8,y+height-16,5,5);
+    g.FillEllipse(brush,x+width-42+i*9,spot.Y+9,6,6);
    spot.Y+=rosterTop-offset;
    tips.Add(new System.Collections.Generic.KeyValuePair<RectangleF,string>(spot,
-    T("Previous encounters: ","Предыдущих встреч: ")+count+(tags.Length>0?"\n"+string.Join(", ",tags.Select(t=>t.Name)):"")));
+    note==null?T("Previous encounters: ","Предыдущих встреч: ")+count:
+    T("Open personal note","Открыть личную заметку")+(tags.Length>0?"\n"+string.Join(", ",tags.Take(3).Select(t=>t.Name)):"")));
   }
   int DrawMemory(Graphics g,ScoutRow row,int y,float width){
    if(Memory==null)return y;

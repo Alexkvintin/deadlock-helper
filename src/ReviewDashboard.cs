@@ -48,14 +48,14 @@ namespace DeadlockOverlay {
    for(int team=0;team<2;team++){float x=24+team*568;var logo=art.Get("patron-"+(team+2));if(logo!=null)g.DrawImage(logo,x,143,30,30);Design.Text(g,Patrons.Name(team+2).ToUpperInvariant(),16,team==0?Theme.Gold:Theme.SoulsBlue,new RectangleF(x+40,148,480,26),true);}
    shown=rows;cards=new RectangleF[rows.Length];var best=rows.Where(x=>x.Score.HasValue).OrderByDescending(x=>x.Score).FirstOrDefault();
    for(int i=0;i<rows.Length;i++){var r=rows[i];var p=r.Player;int team=p.Team==2?0:1;int position=rows.Take(i).Count(candidate=>candidate.Player.Team==p.Team);float x=24+team*568+position%6*91,y=190;var box=new RectangleF(x,y,86,222);cards[i]=box;
-    Theme.Fill(g,i==hover?Color.FromArgb(29,54,56):Theme.Card,box,7);Design.Frame(g,box,r==best?Theme.Green:Design.Line);var image=portraits.Get(p.Hero);if(image!=null)g.DrawImage(image,x+13,y+13,60,60);else Design.Text(g,p.HeroName,12,Theme.Muted,new RectangleF(x+7,y+16,72,45));
+    WorkspaceSkin.Card(g,box,null,i==hover||r==best);var image=portraits.Get(p.Hero);if(image!=null)g.DrawImage(image,x+13,y+13,60,60);else Design.Text(g,p.HeroName,12,Theme.Muted,new RectangleF(x+7,y+16,72,45));
     Design.Text(g,p.Name,12,Theme.Ink,new RectangleF(x+7,y+82,72,20),true);Design.Text(g,p.HeroName,11,Theme.Muted,new RectangleF(x+7,y+102,72,20));
     Design.Text(g,r.Score.HasValue?ReviewComparison.Format(r.Score,true)+" "+r.Grade:"—",19,r==best?Theme.Green:Theme.Gold,new RectangleF(x+7,y+128,77,30),true);
     Design.Text(g,MatchSummary.N(p.Kills)+" / "+MatchSummary.N(p.Deaths)+" / "+MatchSummary.N(p.Assists),11,Theme.Ink,new RectangleF(x+7,y+164,77,19));
     Design.Text(g,Compact(p.Damage)+"  /  "+Compact(p.Healing),11,Theme.HeroDamage,new RectangleF(x+7,y+187,77,19));
    }
    Design.Text(g,L.Choose("K / D / A · damage / healing   |   Click a player to explore","K / D / A · урон / лечение   |   Нажмите на игрока для подробностей"),12,Theme.Muted,new RectangleF(24,426,1100,24));
-   Theme.Fill(g,Theme.Card,new RectangleF(24,464,550,266),9);Design.Frame(g,new RectangleF(24,464,550,266),Design.Line);
+   WorkspaceSkin.Card(g,new RectangleF(24,464,550,266),null);
    Design.Text(g,Tabs[metric].ToUpperInvariant()+L.Choose(" / TEAM COMPARISON"," / СРАВНЕНИЕ КОМАНД"),14,Theme.Gold,new RectangleF(42,482,515,24),true);
    Func<Player,long?>[] values=metric==0?new Func<Player,long?>[]{p=>p.Damage,p=>p.ObjectDamage,p=>p.Healing,p=>p.Souls}:new Func<Player,long?>[]{Value};
    string[] labels=metric==0?new[]{L.Choose("Hero damage","Урон героям"),L.Choose("Objective damage","Урон строениям"),L.Choose("Healing","Лечение"),L.Choose("Economy","Экономика")}:new[]{Tabs[metric]};
@@ -75,7 +75,7 @@ namespace DeadlockOverlay {
      DrawBar(g,42+split,y+24,508-split,Theme.SoulsBlue);
     }
    }
-   Theme.Fill(g,Theme.Card,new RectangleF(592,464,544,266),9);Design.Frame(g,new RectangleF(592,464,544,266),Design.Line);Design.Text(g,L.Choose("STANDOUT PERFORMANCE","ЛИДЕР ВКЛАДА"),14,Theme.Gold,new RectangleF(612,482,504,24),true);
+   WorkspaceSkin.Card(g,new RectangleF(592,464,544,266),null);Design.Text(g,L.Choose("STANDOUT PERFORMANCE","ЛИДЕР ВКЛАДА"),14,Theme.Gold,new RectangleF(612,482,504,24),true);
    for(int i=0;i<leaders.Length;i++){
     var leader=leaders[i];float y=513+i*33;
     string name=leader.Players[0].Name+(leader.Players.Length>1?" +"+(leader.Players.Length-1):"");
