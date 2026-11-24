@@ -102,3 +102,9 @@ The local Windows x64 build is `G:/OwerLock/artifacts/DeadlockHelper-1.7.0-dev`.
 Unicode search translates the public API's empty response and falls back to the active-independent index. The profile distinguishes historical, seasonal and recent hero preferences. It now exposes the full eligible history for team matchups, season-aware early game aggregates, purchase frequencies and hero-attributed combat events. The visual treatment was verified in native and WebView2 windows. See [1.7.1 technical notes and real-data verification](PLAYER-ANALYTICS-1.7.1.md).
 
 The local Windows x64 build is `G:/OwerLock/artifacts/DeadlockHelper-1.7.1-dev`. Public Steam hosting, patch-specific peer baselines and ground truth for actual lane opponents remain pending.
+
+### Visual consistency and Notes 2.0 in 1.8.0-dev
+
+The local Windows x64 build is `G:/OwerLock/artifacts/DeadlockHelper-1.8.0-dev`. Native settings and dialogs, Scout, Profile, Playstyle, Matchups, Laning, the archive and Match Review use the shared style. Notes preserve the existing local storage format. The new editor supports colored tags and verified encounters.
+
+See [visual redesign 1.8](VISUAL-REDESIGN-1.8.md) for screenshots, regression, resources and known limits. Live game frame times, physical mixed-DPI window movement and real Steam confirmation remain separate validation tasks.

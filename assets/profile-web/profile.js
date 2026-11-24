@@ -31,6 +31,15 @@
     const control = node("button", className, text); control.type = "button";
     control.addEventListener("click", action); return control;
   }
+  function iconButton(kind,label,activate) {
+    const paths={back:"M14 5 7 12l7 7",note:"M6 3h9l4 4v14H6z M9 11h7m-7 4h7",window:"M4 5h16v14H4z M4 9h16"};
+    const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+    const path=document.createElementNS(svg.namespaceURI,"path");
+    svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("aria-hidden","true");
+    path.setAttribute("d",paths[kind]);svg.append(path);
+    const control=button(label,activate,"ghost icon-button");
+    control.prepend(svg);return control;
+  }
   function image(id, className, alt = "") {
     const img = node("img", className); img.alt = alt; img.decoding = "async";
     img.src = "media/" + id + ".png?v=" + state.generation + "." + state.assets;
@@ -376,10 +385,10 @@
     document.documentElement.style.setProperty("--zoom",String(state.scale/100));
     update("scene",[state.art,state.scene,state.assets],() => state.art && state.scene !== 2 ? image("city","") : document.createDocumentFragment());
     update("toolbar",[state.language,state.generation,state.notesAvailable,state.note],() => {
-      const box = node("div","minor",button(pick("‹ Back","‹ Назад"),() => send("back"),"ghost"),
+      const box = node("div","minor",iconButton("back",pick("Back","Назад"),() => send("back")),
         node("span","caption",pick("Player dossier","Профиль игрока")));
-      const right = node("div","minor",state.notesAvailable?button(state.note?pick("Edit note","Редактировать заметку"):pick("Add note","Добавить заметку"),() => send("note"),"ghost"):null,
-        button(pick("Native view","Нативный вид"),() => send("native"),"ghost"));
+      const right = node("div","minor",state.notesAvailable?iconButton("note",state.note?pick("Edit note","Редактировать заметку"):pick("Add note","Добавить заметку"),() => send("note")):null,
+        iconButton("window",pick("Desktop view","Версия для рабочего стола"),() => send("native")));
       return node("div","spread",box,right);
     });
     update("identity",[state.language,state.generation,state.name,state.rank,state.avatar,state.assets,state.heroArt,state.mainName,state.mainCount,state.mainTotal,state.mainWins,state.mainConfirmed,

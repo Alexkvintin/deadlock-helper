@@ -98,7 +98,7 @@ static class Ui16Tests {
    scout.Rows[0].Name="Ranked profile";
    Render(scout,Path.Combine(output,"profile-en.png"));
    var filter=new ScoutHistoryFilter{Outcome=1};Set(scout,"advancedFilter",filter);
-   foreach(var size in new[]{new Size(1280,720),new Size(1920,1080),new Size(2560,1440)})foreach(int dpi in new[]{96,120,144,192}){
+   foreach(var size in new[]{new Size(1280,720),new Size(1920,1080),new Size(2560,1440)})foreach(int dpi in new[]{96,120,144,168,192}){
     scout.Size=new Size(size.Width-(int)(170*dpi/96f),size.Height-70);
     scout.SetReviewDpi(dpi);
     foreach(int tab in new[]{0,1,2,3}){Set(scout,"profileTab",tab);Render(scout);}

@@ -39,6 +39,7 @@ namespace DeadlockOverlay {
    var portrait=new PictureBox{Size=new Size(51,51),Location=new Point(0,4),SizeMode=PictureBoxSizeMode.Zoom,BackColor=WorkspaceSkin.Elevated};
    if(!string.IsNullOrEmpty(avatar)&&File.Exists(avatar))try{using(var original=Image.FromFile(avatar))portrait.Image=new Bitmap(original,51,51);}
    catch(ArgumentException){}catch(IOException){}
+   if(portrait.Image==null)portrait.Paint+=(s,e)=>ProfileVisuals.Portrait(e.Graphics,null,portrait.ClientRectangle,name);
    portrait.Disposed+=(s,e)=>{if(portrait.Image!=null)portrait.Image.Dispose();};
    var caption=new Label{Text=name,Font=new Font("Palatino Linotype",20,FontStyle.Bold),ForeColor=WorkspaceSkin.Text,Location=new Point(64,0),
     Height=39,AutoEllipsis=true,Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top,Width=553};
@@ -64,10 +65,11 @@ namespace DeadlockOverlay {
    var last=encounters.FirstOrDefault();
    var meeting=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=last==null?0:67};
    if(last!=null){
+    meeting.WrapContents=true;
     var line=Label(T("Our matches","Наши встречи")+" · "+ScoutProfileData.MatchCount(encounters.Length)+" · "+
      last.Date.ToLocalTime().ToString("d",ScoutProfileData.Culture)+" · "+
      (last.Team==last.OwnTeam?T("Teammate","Союзник"):T("Opponent","Противник")),28,true);
-    line.Width=616;meeting.Controls.Add(line);
+    line.Width=616;meeting.Controls.Add(line);meeting.SizeChanged+=(s,e)=>line.Width=Math.Max(100,meeting.ClientSize.Width-8);
     if(review!=null)meeting.Controls.Add(Button(T("Open last match","Открыть последнюю встречу"),()=>OpenMatch(last.Match)));
    }
    var actions=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=46,FlowDirection=FlowDirection.RightToLeft};
@@ -147,7 +149,7 @@ namespace DeadlockOverlay {
    for(int i=0;i<draft.Tags.Count;i++){
     int index=i;var tag=draft.Tags[i];
     var edit=Button("◆  "+tag.Name,()=>EditTag(index));edit.ForeColor=Swatch(tag.Color);edit.Enabled=!store.ReadOnly;
-    var remove=Button("×",()=>{CloseTag();draft.Tags.RemoveAt(index);RebuildChips();});remove.Enabled=!store.ReadOnly;
+    var remove=Button("×",()=>{CloseTag();draft.Tags.RemoveAt(index);RebuildChips();});remove.AutoSize=false;remove.Width=34;remove.Enabled=!store.ReadOnly;
     remove.AccessibleName=T("Remove ","Удалить метку ")+tag.Name;
     var pair=new FlowLayoutPanel{AutoSize=true,WrapContents=false,Margin=new Padding(0,0,4,4),BackColor=WorkspaceSkin.Solid};
     pair.Controls.AddRange(new Control[]{edit,remove});chips.Controls.Add(pair);

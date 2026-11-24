@@ -107,15 +107,20 @@ namespace DeadlockOverlay {
    DrawRowMemory(g,row,x,y,w,box.Height);
    if(!p.Loaded){TextAt(g,!Options.Network?T("Offline","Офлайн"):p.Error.Length>0?T("Source unavailable","Источник недоступен"):T("Loading…","Загрузка…"),13,Theme.Muted,new RectangleF(x+12,y+61,w-24,24));return;}
    var recent=data.Recent;
-   TextAt(g,"WR "+data.WinRate,13,WorkspaceSkin.Text,new RectangleF(x+12,y+57,94,20));
-   if(w>=336){
-    int bx=x+107;
-    foreach(var match in recent.Take(w>=415?5:3)){
-     var chip=new RectangleF(bx,y+60,11,11);bx+=14;
-     Theme.Fill(g,match.Won==true?WorkspaceSkin.Victory:match.Won==false?WorkspaceSkin.Danger:WorkspaceSkin.Border,chip,3);
-     chip.Y+=rosterTop-offset;
-     string outcome=match.Won==true?T("Win","Победа"):match.Won==false?T("Loss","Поражение"):T("Result unavailable","Результат недоступен");
-     tips.Add(new KeyValuePair<RectangleF,string>(chip,outcome+" · "+LocalSnapshot.HeroName(match.Hero)));
+   string winRate="WR "+data.WinRate;
+   TextAt(g,winRate,13,WorkspaceSkin.Text,new RectangleF(x+12,y+57,w*.5f-12,20));
+   if(w>=400){
+    using(var font=new Font("Bahnschrift",13,FontStyle.Regular,GraphicsUnit.Pixel)){
+     int bx=x+20+(int)g.MeasureString(winRate,font).Width;
+     int right=x+(int)(w*.48f)-7;
+     foreach(var match in recent.Take(5)){
+      if(bx+11>right)break;
+      var chip=new RectangleF(bx,y+60,11,11);bx+=14;
+      Theme.Fill(g,match.Won==true?WorkspaceSkin.Victory:match.Won==false?WorkspaceSkin.Danger:WorkspaceSkin.Border,chip,3);
+      chip.Y+=rosterTop-offset;
+      string outcome=match.Won==true?T("Win","Победа"):match.Won==false?T("Loss","Поражение"):T("Result unavailable","Результат недоступен");
+      tips.Add(new KeyValuePair<RectangleF,string>(chip,outcome+" · "+LocalSnapshot.HeroName(match.Hero)));
+     }
     }
    }
    int tagX=x+12;var ordered=data.Tags.Where(t=>t.Key=="main"?Options.HighlightMain:t.Key=="new"?Options.HighlightNew:Options.HighlightTags).ToArray();foreach(var tag in ordered.Take(5)){var rect=new RectangleF(tagX,y+box.Height-28,18,18);ScoutGlyphs.Draw(g,tag.Key,rect,tag.Key=="leaver"?Theme.Loss:Theme.Gold);tips.Add(new KeyValuePair<RectangleF,string>(new RectangleF(rect.X,rect.Y+rosterTop-offset,rect.Width,rect.Height),ScoutProfileData.Tip(tag.Key)));tagX+=23;}
