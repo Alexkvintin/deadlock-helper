@@ -108,3 +108,11 @@ The local Windows x64 build is `G:/OwerLock/artifacts/DeadlockHelper-1.7.1-dev`.
 The local Windows x64 build is `G:/OwerLock/artifacts/DeadlockHelper-1.8.0-dev`. Native settings and dialogs, Scout, Profile, Playstyle, Matchups, Laning, the archive and Match Review use the shared style. Notes preserve the existing local storage format. The new editor supports colored tags and verified encounters.
 
 See [visual redesign 1.8](VISUAL-REDESIGN-1.8.md) for screenshots, regression, resources and known limits. Live game frame times, physical mixed-DPI window movement and real Steam confirmation remain separate validation tasks.
+
+### Match Intelligence and replay in 1.9.0-dev
+
+Native rail painting is isolated from parent transparency. Match Review now supports normal and compact scoreboards, player statistics, MVP, initial lane assignments, measured graphs, comparison and a real 2D replay. Public match 134924960 supplied twelve sampled paths and a verified build 6860 map. Cached analysis survives reopening without the network.
+
+The Windows x64 build is `G:/OwerLock/artifacts/DeadlockHelper-1.9.0-dev`. See [Match Intelligence 1.9](MATCH-INTELLIGENCE-1.9.md) for desktop validation, the exact timing sources and the local screenshots.
+
+Future work requires historical outcome baselines, independently verified lane opponents, stronger inventory semantics and additional demo header codecs. Live frame-time and resource validation remain pending. Exact map version will continue to gate the use of artwork.
