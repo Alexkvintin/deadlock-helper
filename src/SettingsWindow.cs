@@ -68,8 +68,13 @@ namespace DeadlockOverlay {
             pageHost.SuspendLayout();
             for(int i=0;i<pages.Length;i++)pages[i].Visible=i==host;
             pages[host].BringToFront();pages[host].PerformLayout();if(archive&&Archive!=null)Archive.Select(index);
-            pageHost.ResumeLayout(true);pageHost.Invalidate(true);pageTitle.Text=config?PageNames[7]:PageNames[index];
-            foreach(WorkspaceNavButton c in navigation.Controls){int target=(int)c.Tag;c.Text=PageNames[target];c.Active=target==index||target==7&&config;c.Invalidate();}
+            pageHost.ResumeLayout(true);pageTitle.Text=config?PageNames[7]:PageNames[index];
+            var names=PageNames;
+            foreach(WorkspaceNavButton button in navigation.Controls){
+                int target=(int)button.Tag;
+                if(button.Text!=names[target])button.Text=names[target];
+                button.Active=target==index||target==7&&config;
+            }
             foreach(Control c in categories.Controls){int target=(int)c.Tag;c.Text=target==7?"Scout":PageNames[target];c.BackColor=target==index?Theme.SurfaceRaised:Theme.Card;c.ForeColor=target==index?Theme.Gold:Theme.Ink;}
             if(preview!=null){preview.Visible=index==1;preview.Width=Math.Max(300,Math.Min(700,ClientSize.Width/2));preview.Invalidate();}
             FitScenePreview();ResumeLayout(true);FitNavigation();if(fitSearch!=null)fitSearch();
@@ -93,7 +98,22 @@ namespace DeadlockOverlay {
             localAccountButton.Text=L.Choose("Choose local profile","Локальный профиль");
             localAccountButton.Visible=visible;
         }
-        void FitNavigation(){if(navigation==null)return;float dpi=DeviceDpi/96f;var buttons=navigation.Controls.Cast<Control>().ToArray();if(buttons.Length==0)return;int available=Math.Max(1,navigation.ClientSize.Height-navigation.Padding.Vertical);int gap=Math.Min((int)(4*dpi),available/(buttons.Length*6));int height=Math.Max(1,Math.Min((int)(43*dpi),available/buttons.Length-gap));foreach(var button in buttons){button.Height=height;button.Width=Math.Max(1,navigation.ClientSize.Width-navigation.Padding.Horizontal);button.Margin=new Padding(0,0,0,gap);}}
+        void FitNavigation(){
+            int count=navigation.Controls.Count;
+            if(count==0)return;
+            float dpi=DeviceDpi/96f;
+            int available=Math.Max(1,navigation.ClientSize.Height-navigation.Padding.Vertical);
+            int gap=Math.Min((int)(4*dpi),available/(count*6));
+            int height=Math.Max(1,Math.Min((int)(43*dpi),available/count-gap));
+            int width=Math.Max(1,navigation.ClientSize.Width-navigation.Padding.Horizontal);
+            navigation.SuspendLayout();
+            try{
+                foreach(Control button in navigation.Controls){
+                    if(button.Size.Width!=width||button.Size.Height!=height)button.Size=new Size(width,height);
+                    if(button.Margin.Bottom!=gap)button.Margin=new Padding(0,0,0,gap);
+                }
+            }finally{navigation.ResumeLayout(true);}
+        }
         protected override void OnShown(EventArgs e){base.OnShown(e);Design.Fit(this);FitNavigation();}
         protected override void Dispose(bool disposing){if(disposing){noticeTimer.Dispose();if(accountPopup!=null)accountPopup.Dispose();scene.Dispose();if(steamButton.Image!=null){steamButton.Image.Dispose();steamButton.Image=null;}}base.Dispose(disposing);}
         protected override void OnPaintBackground(PaintEventArgs e){
@@ -135,7 +155,7 @@ namespace DeadlockOverlay {
             };
             header.Resize+=(s,e)=>fitSearch();
             quickSearch.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Enter&&Archive!=null){SelectPage(9);Archive.SetQuery(quickSearch.Text.Trim());e.SuppressKeyPress=true;}};
-            navigation.Dock=DockStyle.Left;navigation.Width=168;navigation.FlowDirection=FlowDirection.TopDown;navigation.WrapContents=false;navigation.Padding=new Padding(12,13,10,0);navigation.BackColor=WorkspaceSkin.Background;navigation.VisualSettings=settings;
+            navigation.Dock=DockStyle.Left;navigation.Width=168;navigation.FlowDirection=FlowDirection.TopDown;navigation.WrapContents=false;navigation.Padding=new Padding(12,13,10,0);navigation.SizeChanged+=(s,e)=>FitNavigation();
             foreach(int target in new[]{6,8,9,10,0,1,2,4,7,5}){var b=new WorkspaceNavButton(target){Text=PageNames[target],Tag=target,Width=146,Height=43};b.Click+=(a,e)=>SelectPage(target==7?settingCategory:target);navigation.Controls.Add(b);}
             foreach(int target in new[]{3,7,11,12,13,14}){var b=new Button{Tag=target,AutoSize=true,Height=35,UseMnemonic=false};b.Click+=(s,e)=>SelectPage(target);WorkspaceSkin.ButtonStyle(b);categories.Controls.Add(b);}
             preview=new OverlayPreview(settings){Dock=DockStyle.Right,Width=530};

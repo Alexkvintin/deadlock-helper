@@ -53,40 +53,47 @@ namespace DeadlockOverlay {
   }
  }
  public sealed class WorkspaceNavigation:FlowLayoutPanel {
-  readonly SceneBackdrop scene=new SceneBackdrop();
-  internal Settings VisualSettings;
-  public WorkspaceNavigation(){DoubleBuffered=true;SetStyle(ControlStyles.ResizeRedraw,true);}
-  protected override void OnPaintBackground(PaintEventArgs e){
-   if(Width<1||Height<1)return;
-   var parent=Parent;
-   var frame=parent==null?ClientRectangle:new Rectangle(-Left,-Top,parent.ClientSize.Width,parent.ClientSize.Height);
-   scene.Paint(e.Graphics,frame,VisualSettings,"background");
-   using(var gradient=new LinearGradientBrush(ClientRectangle,Color.FromArgb(172,WorkspaceSkin.Background),Color.FromArgb(232,WorkspaceSkin.Background),90))
-    e.Graphics.FillRectangle(gradient,ClientRectangle);
+  public WorkspaceNavigation(){
+   BackColor=WorkspaceSkin.Background;
+   SetStyle(ControlStyles.Opaque|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);
   }
-  protected override void Dispose(bool disposing){if(disposing)scene.Dispose();base.Dispose(disposing);}
+  protected override void OnPaint(PaintEventArgs e){
+   using(var brush=new SolidBrush(BackColor))e.Graphics.FillRectangle(brush,e.ClipRectangle);
+   if(Width>0){using(var border=new Pen(WorkspaceSkin.Solid))e.Graphics.DrawLine(border,Width-1,0,Width-1,Height);}
+   base.OnPaint(e);
+  }
  }
  internal sealed class WorkspaceNavButton:Button {
   readonly string glyph;
-  bool hovering;
-  internal bool Active;
+  bool hovering,active;
+  internal bool Active {
+   get{return active;}
+   set{if(active!=value){active=value;Invalidate();}}
+  }
   internal WorkspaceNavButton(int target){
    glyph=target==6?"scout":target==8?"history":target==9?"search":target==10?"person":target==7?"settings":
     target==4?"keys":target==2?"chart":target==1?"overlay":target==5?"info":"home";
    FlatStyle=FlatStyle.Flat;FlatAppearance.BorderSize=0;UseMnemonic=false;Cursor=Cursors.Hand;
-   SetStyle(ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.SupportsTransparentBackColor,true);
-   BackColor=Color.Transparent;Font=new Font("Segoe UI Semibold",9.5f);
+   SetStyle(ControlStyles.UserPaint|ControlStyles.Opaque|ControlStyles.AllPaintingInWmPaint|
+    ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);
+   BackColor=WorkspaceSkin.Background;Font=new Font("Segoe UI Semibold",9.5f);
   }
   protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);hovering=true;Invalidate();}
   protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hovering=false;Invalidate();}
   protected override void OnPaint(PaintEventArgs e){
-   var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;float dpi=DeviceDpi/96f;
+   var g=e.Graphics;
+   // A child owns all its pixels. Keep native text within the WinForms update region.
+   using(var brush=new SolidBrush(BackColor))g.FillRectangle(brush,e.ClipRectangle);
+   if(Width<2||Height<4)return;
+   g.SmoothingMode=SmoothingMode.AntiAlias;float dpi=DeviceDpi/96f;
    var box=new RectangleF(0,1,Width,Height-2);
    if(Active||hovering||Focused)Theme.Fill(g,Active?WorkspaceSkin.Elevated:WorkspaceSkin.Glass,box,WorkspaceSkin.ControlRadius*dpi);
    if(Active)Theme.Fill(g,WorkspaceSkin.Teal,new RectangleF(2,Height*.27f,2*dpi,Height*.46f),1);
-   ScoutGlyphs.Draw(g,glyph,new RectangleF(12*dpi,(Height-17*dpi)/2,17*dpi,17*dpi),Active?WorkspaceSkin.Teal:WorkspaceSkin.Muted);
+   float size=Math.Min(17*dpi,Height-4);
+   ScoutGlyphs.Draw(g,glyph,new RectangleF(12*dpi,(Height-size)/2,size,size),Active?WorkspaceSkin.Teal:WorkspaceSkin.Muted);
    TextRenderer.DrawText(g,Text,Font,new Rectangle((int)(37*dpi),0,Math.Max(1,Width-(int)(42*dpi)),Height),
-    Active?WorkspaceSkin.Text:WorkspaceSkin.Muted,TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
+    Active?WorkspaceSkin.Text:WorkspaceSkin.Muted,TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|
+    TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix|TextFormatFlags.PreserveGraphicsClipping|TextFormatFlags.PreserveGraphicsTranslateTransform);
    if(Focused&&ShowFocusCues){using(var pen=new Pen(WorkspaceSkin.Teal))using(var path=Theme.Round(box,WorkspaceSkin.ControlRadius*dpi))g.DrawPath(pen,path);}
   }
  }
