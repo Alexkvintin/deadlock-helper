@@ -7,7 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Collections.Generic;
 namespace DeadlockOverlay {
- public sealed class ReviewItem {public long Id;public string Name,Kind,Image;public bool Shop;}
+ public sealed class ReviewItem {public long Id;public string Name,Kind,Image;public bool Shop,Ability;}
  public sealed class ReviewAssets:IDisposable {
   readonly CancellationTokenSource cancel=new CancellationTokenSource();Task worker;public event Action Changed;
   readonly object iconGate=new object();
@@ -27,12 +27,12 @@ namespace DeadlockOverlay {
     if(json.DeserializeObject(text) is object[]){Directory.CreateDirectory(folder);File.WriteAllText(path,text);}else text=null;
    }catch(WebException){cancel.Token.ThrowIfCancellationRequested();}
    if(text==null&&russian)text=ReadCatalogue(Path.Combine(folder,"items.json"));
-   if(text==null)return;var map=new Dictionary<long,ReviewItem>();foreach(var raw in json.DeserializeObject(text) as object[]??new object[0]){var d=Json.Obj(raw);long id=Json.Number(d,"id")??0;if(id<=0)continue;map[id]=new ReviewItem{Id=id,Name=Json.Str(d,"name"),Kind=Json.Str(d,"item_slot_type"),Shop=Json.Str(d,"type")=="upgrade"&&Json.Bool(d,"shopable"),Image=Json.Str(d,"shop_image").Length>0?Json.Str(d,"shop_image"):Json.Str(d,"image")};}items=map;Notify();if(online)DownloadIcons(ids.Distinct().Take(64).ToArray());
+   if(text==null)return;var map=new Dictionary<long,ReviewItem>();foreach(var raw in json.DeserializeObject(text) as object[]??new object[0]){var d=Json.Obj(raw);long id=Json.Number(d,"id")??0;if(id<=0)continue;map[id]=new ReviewItem{Id=id,Name=Json.Str(d,"name"),Kind=Json.Str(d,"item_slot_type"),Ability=Json.Str(d,"type")=="ability",Shop=Json.Str(d,"type")=="upgrade"&&Json.Bool(d,"shopable"),Image=Json.Str(d,"shop_image").Length>0?Json.Str(d,"shop_image"):Json.Str(d,"image")};}items=map;Notify();if(online)DownloadIcons(ids.Distinct().Take(64).ToArray());
   }catch(OperationCanceledException){}catch(Exception e){Log.Write("Review item assets",e);}});}
   static string ReadCatalogue(string path){return File.Exists(path)&&new FileInfo(path).Length<16*1024*1024?File.ReadAllText(path):null;}
-  public void RequestIcons(IEnumerable<long> ids){
+  public void RequestIcons(IEnumerable<long> ids,bool requestedByPlayer=false){
    lock(iconGate){
-    if(closed||!onlineAssets||worker==null||requested.Count>=128)return;
+    if(closed||(!onlineAssets&&!requestedByPlayer)||worker==null||requested.Count>=128)return;
     var next=ids.Where(id=>!File.Exists(Path.Combine(HudAdvice.IconFolder,id+".png"))&&requested.Add(id)).Take(8).ToArray();
     if(next.Length>0)worker=worker.ContinueWith(_=>{
      try{DownloadIcons(next);}catch(OperationCanceledException){}catch(Exception e){Log.Write("Profile item icons",e);}
@@ -46,7 +46,7 @@ namespace DeadlockOverlay {
     cancel.Token.ThrowIfCancellationRequested();
     var item=Get(id);string file=Path.Combine(HudAdvice.IconFolder,id+".png");
     Uri uri;
-    if(item==null||!item.Shop||File.Exists(file)||!Uri.TryCreate(item.Image,UriKind.Absolute,out uri)||uri.Scheme!="https"||uri.Host!="assets-bucket.deadlock-api.com")continue;
+    if(item==null||(!item.Shop&&!item.Ability)||File.Exists(file)||!Uri.TryCreate(item.Image,UriKind.Absolute,out uri)||uri.Scheme!="https"||uri.Host!="assets-bucket.deadlock-api.com")continue;
     try{
      using(var stream=new MemoryStream(Download(item.Image,4*1024*1024)))using(var image=Image.FromStream(stream)){
       if(image.Width>2048||image.Height>2048)continue;

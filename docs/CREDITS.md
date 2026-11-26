@@ -26,3 +26,7 @@ The portable package includes original application branding, demonstration scree
 ## Microsoft Edge WebView2
 
 Builds with the optional player profile renderer use the Microsoft Edge WebView2 SDK and the Windows Evergreen runtime. The SDK's Microsoft license and notices accompany the binaries as `WebView2-LICENSE.txt` and `WebView2-NOTICE.txt`. [WebView2 distribution guidance](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution)
+
+## Zstandard for replay headers
+
+Builds that specify `-ReplayZstdDirectory` include Meta's Zstandard 1.5.7 Windows x64 library under the BSD 3-Clause option. The library only decompresses a bounded public demo header for verifying the map build. Its independent license accompanies it as `Zstd-LICENSE.txt`. [Upstream release](https://github.com/meta/zstd/releases/tag/v1.5.7) · [Upstream license](https://github.com/meta/zstd/blob/v1.5.7/LICENSE)

@@ -145,10 +145,29 @@ namespace DeadlockOverlay {
             window.SelectPage(6);window.Scout.OpenHistorical(account,name,hero,()=>{window.SelectPage(origin);restored();},
                 origin==9?L.Choose("← Player search","← Поиск игроков"):origin==10?L.Choose("← My profile","← Мой профиль"):L.Choose("← Match history","← История матчей"),30);
         }
-        void OpenHistoricalMatch(long match){
-            int origin=window.SelectedPage;
-            window.SelectPage(8);
-            archiveWorkspace.OpenHistorical(match,null,()=>window.SelectPage(origin));
+        CancellationTokenSource historicalLookup;
+        async void OpenHistoricalMatch(long match){
+            if(match<=0)return;
+            if(historicalLookup!=null)historicalLookup.Cancel();
+            var task=new CancellationTokenSource();historicalLookup=task;var token=task.Token;
+            ArchiveMatch result=null;
+            try{
+                result=await Task.Run(()=>{
+                    var saved=archive.CachedDetails(match)??archive.LoadLocal(token).FirstOrDefault(m=>m.Id==match);
+                    if(saved!=null||!settings.Scout.Network)return saved;
+                    return archive.Details(match,token);
+                },token);
+            }catch(OperationCanceledException){}
+            catch(Exception){}
+            finally{
+                bool active=historicalLookup==task;
+                if(active)historicalLookup=null;
+                task.Dispose();
+                if(active&&!closing){
+                    if(result!=null)ShowSavedSummary(result.Summary);
+                    else window.Notify(L.Choose("No saved or public records for this match","Нет сохранённых или публичных записей этого матча"));
+                }
+            }
         }
         SummaryWindow CreateSummary(MatchSummary summary){
             return new SummaryWindow(summary,memory,(report,player)=>{
@@ -159,7 +178,7 @@ namespace DeadlockOverlay {
         SummaryWindow savedSummaryWindow;
         void ShowSavedSummary(MatchSummary summary){
             if(summaryWindow!=null&&!summaryWindow.IsDisposed&&lastSummary==summary){summaryWindow.Show();summaryWindow.Activate();return;}
-            if(savedSummaryWindow!=null&&!savedSummaryWindow.IsDisposed)savedSummaryWindow.UpdateSummary(summary);
+            if(savedSummaryWindow!=null&&!savedSummaryWindow.IsDisposed&&savedSummaryWindow.Visible)savedSummaryWindow.UpdateSummary(summary);
             else savedSummaryWindow=CreateSummary(summary);
             savedSummaryWindow.Show();savedSummaryWindow.Activate();
         }
@@ -312,6 +331,7 @@ namespace DeadlockOverlay {
             window.SetStatus(text);
         }
         void Cleanup() {
+            if(historicalLookup!=null)historicalLookup.Cancel();
             if(!closing)memory.Flush();
 #if TEST_FIXTURES
             if(demo!=null){demo.Dispose();demo=null;}

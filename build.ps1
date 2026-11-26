@@ -1,4 +1,4 @@
-param([string]$OutputDirectory = 'dist', [switch]$ReleaseAssetsOnly, [switch]$TestFixtures, [string]$WebView2Sdk)
+param([string]$OutputDirectory = 'dist', [switch]$ReleaseAssetsOnly, [switch]$TestFixtures, [string]$WebView2Sdk, [string]$ReplayZstdDirectory)
 
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -20,6 +20,15 @@ if ($WebView2Sdk) {
 }
 & $compiler @buildFlags /nologo /target:winexe /platform:x64 /optimize+ /warn:4 "/out:$exe" /win32manifest:src\app.manifest /win32icon:assets\companion.ico /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:System.Web.dll /r:System.Security.dll /r:vendor\Tesseract.dll $sources
 if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+
+if ($ReplayZstdDirectory) {
+    $replayDependencies = (Resolve-Path -LiteralPath $ReplayZstdDirectory).Path
+    foreach ($name in @('libzstd.dll','Zstd-LICENSE.txt')) {
+        $dependency = Join-Path $replayDependencies $name
+        if (!(Test-Path -LiteralPath $dependency -PathType Leaf)) { throw "Missing replay dependency $name." }
+        Copy-Item -LiteralPath $dependency -Destination $output -Force
+    }
+}
 
 Copy-Item vendor\Tesseract.dll,vendor\LICENSE*,vendor\THIRD-PARTY.md,src\DeadlockHelper.exe.config,README.md,LICENSE $output -Force
 foreach ($folder in @('x64','tessdata')) {

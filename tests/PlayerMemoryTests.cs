@@ -158,9 +158,9 @@ static class PlayerMemoryTests {
    Check(Field<bool>(dash,"showShare"),"team share switch works");
   }
   using(var window=new SummaryWindow(summary,notes,(report,p)=>{})){
-   var dash=Field<ReviewDashboard>(window,"canvas");dash.Metric=5;
+   window.Center.SetCompact(true);window.Center.ShowRoute("compare");
    window.OpenPlayer(players[6]);Check(Field<Panel>(window,"detailPane")!=null&&!window.Visible,"embedded drilldown stays headless during test");
-   window.ReturnToMatch();Check(Field<Panel>(window,"detailPane")==null&&dash.Metric==5,"drilldown retains dashboard context");
+   window.ReturnToMatch();Check(Field<Panel>(window,"detailPane")==null&&window.Center.Route=="compare"&&window.Center.Compact,"drilldown retains dashboard context");
   }
  }
  [STAThread] static void Main(string[] args){

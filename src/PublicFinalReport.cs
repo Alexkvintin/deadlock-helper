@@ -40,7 +40,7 @@ namespace DeadlockOverlay {
    }
    return new MatchSummary{MatchId=early.MatchId,Reason=L.Choose("Match completed · verified public final snapshot","Матч завершён · подтверждённый публичный итог"),
     Players=corrected.ToArray(),Captured=captured,DurationSeconds=duration,WinningTeam=winner,Fresh=true,Source="public-final",
-    OriginalCapture=early.Captured,MatchStartUnix=Json.Number(info,"start_time")??early.MatchStartUnix,PublicSnapshotSeconds=snapshotSeconds.ToArray()};
+    OriginalCapture=early.Captured,Mode=(int)(Json.Number(info,"match_mode")??early.Mode),OwnerAccount=early.OwnerAccount,MatchStartUnix=Json.Number(info,"start_time")??early.MatchStartUnix,PublicSnapshotSeconds=snapshotSeconds.ToArray()};
   }
   static bool Different(Dictionary<string,object> left,Dictionary<string,object> right) {
    return Json.Number(left,"player_damage")!=Json.Number(right,"player_damage")||Json.Number(left,"boss_damage")!=Json.Number(right,"boss_damage")||
@@ -70,7 +70,15 @@ namespace DeadlockOverlay {
    if(target==null||attempts>=3||now<next||now.Ticks<Interlocked.Read(ref retryAfterTicks))return null;
    var initial=target;attempts++;next=now.AddSeconds(attempts==1?45:90);
    work=Task.Run(()=>{
-    try{return PublicFinalReport.Create(initial,fetch("https://api.deadlock-api.com/v1/matches/"+initial.MatchId+"/metadata"));}
+    try{
+     var raw=fetch("https://api.deadlock-api.com/v1/matches/"+initial.MatchId+"/metadata");
+     var result=PublicFinalReport.Create(initial,raw);
+     if(result!=null&&!UiReview.Active){
+      long id;
+      if(long.TryParse(result.MatchId,out id))new ReviewMetadataStore(SettingsManager.Folder).Remember(id,raw,CancellationToken.None);
+     }
+     return result;
+    }
     catch(WebException e){
      using(var response=e.Response as HttpWebResponse){
       if(response!=null&&((int)response.StatusCode==429||(int)response.StatusCode==503||(int)response.StatusCode==504))

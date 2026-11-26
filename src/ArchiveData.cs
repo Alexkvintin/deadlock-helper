@@ -77,7 +77,7 @@ namespace DeadlockOverlay {
   public DateTime Updated;
   public bool FullRoster{get{return Summary!=null&&Summary.Players.Count(p=>p.Team==2)==6&&Summary.Players.Count(p=>p.Team==3)==6;}}
   public int KnownTotals{get{return Summary==null?0:Summary.Players.Count(p=>p.Damage.HasValue&&p.ObjectDamage.HasValue&&p.Healing.HasValue&&p.Souls.HasValue&&p.Kills.HasValue&&p.Deaths.HasValue&&p.Assists.HasValue);}}
-  public static ArchiveMatch FromPublic(long id,object value){
+  public static ArchiveMatch FromPublic(long id,object value,MatchIntelligence reviewed=null){
    var header=Json.Obj(Json.Get(Json.Obj(value),"match_info"));
    if(id<=0||Json.Number(header,"match_id")!=id)return null;
    var duration=Json.Number(header,"duration_s");
@@ -89,7 +89,8 @@ namespace DeadlockOverlay {
     long account=Json.Number(row,"account_id")??0;
     if(account>uint.MaxValue||account>0&&candidates.Count(p=>Json.Number(p,"account_id")==account)>1)continue;
     int hero=(int)Json.Number(row,"hero_id").Value;
-    var detail=account>0?ScoutMatchDetail.Parse(value,id,account):null;
+    var cached=reviewed==null?null:reviewed.Players.FirstOrDefault(p=>p.Account==account&&p.Hero==hero&&p.Team==Json.Number(row,"team")+2);
+    var detail=account>0?(cached==null?ScoutMatchDetail.Parse(value,id,account):cached.Detail):null;
     var rank=Json.Obj(Json.Get(row,"player_rank_data"));
     var player=new Player{Slot=players.Count,SteamId=account>0?account.ToString(CultureInfo.InvariantCulture):"",
      Team=(int)Json.Number(row,"team").Value+2,Hero=hero,HeroName=LocalSnapshot.HeroName(hero),HeroSource="public-metadata",HeroObserved=DateTime.UtcNow,
@@ -104,7 +105,7 @@ namespace DeadlockOverlay {
    return new ArchiveMatch{Id=id,Start=Json.Number(header,"start_time")??0,Mode=(int)(Json.Number(header,"match_mode")??0),Updated=now,
     Summary=new MatchSummary{MatchId=id.ToString(CultureInfo.InvariantCulture),Players=players.ToArray(),Source="archive-public",
      WinningTeam=winning<=1?(int?)winning+2:null,DurationSeconds=duration>0&&duration<=14400?duration:null,Captured=now,
-     MatchStartUnix=Json.Number(header,"start_time"),Reason="Public match metadata"}};
+     MatchStartUnix=Json.Number(header,"start_time"),Mode=(int)(Json.Number(header,"match_mode")??0),Reason="Public match metadata"}};
   }
  }
 
@@ -144,8 +145,9 @@ namespace DeadlockOverlay {
   readonly string folder,summaries,scoutCache;
   readonly object disk=new object();
   readonly Func<string,CancellationToken,object> get;
+  readonly ReviewMetadataStore intelligence;
   public MatchArchive(string root,Func<string,CancellationToken,object> fetch=null){
-   folder=Path.Combine(root,"match-archive");summaries=Path.Combine(root,"summaries");scoutCache=Path.Combine(root,"scout-cache");get=fetch??ArchiveTransport.Get;
+   folder=Path.Combine(root,"match-archive");summaries=Path.Combine(root,"summaries");scoutCache=Path.Combine(root,"scout-cache");get=fetch??ArchiveTransport.Get;intelligence=new ReviewMetadataStore(root,get);
   }
   string FileFor(string prefix,long id){return Path.Combine(folder,prefix+id.ToString(CultureInfo.InvariantCulture)+".json");}
   public ArchiveMatch[] LoadLocal(CancellationToken token){
@@ -221,7 +223,9 @@ namespace DeadlockOverlay {
    var cached=CachedDetails(match);
    if(Valid(cached)&&(DateTime.UtcNow-cached.Updated).TotalMinutes<(cached.FullRoster?1440:5))return cached;
    try{
-    var parsed=ArchiveMatch.FromPublic(match,get("/v1/matches/"+match+"/metadata",token));token.ThrowIfCancellationRequested();
+    var raw=get("/v1/matches/"+match+"/metadata",token);
+    var details=intelligence.Remember(match,raw,token);
+    var parsed=ArchiveMatch.FromPublic(match,raw,details);token.ThrowIfCancellationRequested();
     if(!Valid(parsed)||Valid(cached)&&(cached.FullRoster&&!parsed.FullRoster||cached.KnownTotals>parsed.KnownTotals))return Valid(cached)?cached:null;
     Store(file,parsed,"public-",80);return parsed;
    }catch(IOException){token.ThrowIfCancellationRequested();if(Valid(cached))return cached;throw;}

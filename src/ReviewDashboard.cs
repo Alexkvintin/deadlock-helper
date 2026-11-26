@@ -28,6 +28,11 @@ namespace DeadlockOverlay {
    first=FindPrevious(previous.first);second=first==null?null:FindPrevious(previous.second);
    sort=previous.sort;descending=previous.descending;pairExpanded=previous.pairExpanded;showShare=previous.showShare;Metric=previous.Metric;
   }
+  internal void SelectPlayers(Player primary,Player secondary){
+   if(secondary==null)return;
+   first=rows.FirstOrDefault(r=>r.Player==primary);second=rows.FirstOrDefault(r=>r.Player==secondary);
+   FitHeight();Invalidate();
+  }
   ImpactRow FindPrevious(ImpactRow prior){return prior==null?null:rows.FirstOrDefault(r=>r.Player.Slot==prior.Player.Slot&&r.Player.Team==prior.Player.Team&&r.Player.AccountId==prior.Player.AccountId&&r.Player.Hero==prior.Player.Hero);}
   void FitHeight(){int height=(int)((metric==5?(second!=null?(pairExpanded?1450:1150):800):760)*Width/1160f);if(height>0&&Height!=height)Height=height;}
   long? Value(Player p){return metric==1?p.Souls:metric==3?p.Healing:metric==4?p.ObjectDamage:p.Damage;}
