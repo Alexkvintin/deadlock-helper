@@ -26,6 +26,7 @@ static class MatchReview19Tests {
  static void Wait(int milliseconds){
   var watch=Stopwatch.StartNew();while(watch.ElapsedMilliseconds<milliseconds){Application.DoEvents();Thread.Sleep(15);}
  }
+ [DllImport("user32.dll")]static extern int GetGuiResources(IntPtr handle,uint flags);
  [DllImport("user32.dll")]static extern bool PrintWindow(IntPtr hwnd,IntPtr dc,uint flags);
  [DllImport("user32.dll")]static extern bool SetProcessDpiAwarenessContext(IntPtr context);
  static void Capture(Form form,string file){
@@ -126,9 +127,13 @@ static class MatchReview19Tests {
    return a.HasValue&&b.HasValue&&a.Value!=b.Value;
   }),"authoritative coordinates move through time");
   Check(data.Moments.Any(e=>e.Kind=="death"&&e.X.HasValue)&&data.Moments.Any(e=>e.Kind=="midboss")&&data.Players.Count(p=>p.AssignedLane.HasValue)==12,"events and recorded starting assignments");
-  Check(data.Damage.Any(d=>d.Amount>0),"recorded damage matrix loaded");
+  Check(data.VerifiedDamageMatrix&&data.Damage.Any(d=>d.Amount>0),"verified damage-only source rollups loaded");
+  Check(data.DamageSources.Length>10&&data.DamageSources.All(s=>new[]{"weapon","melee","ability","other"}.Contains(s.Category)),
+   "healing and mitigation are excluded from damage source totals");
+  var necro=data.Player(summary.Players[0]);
+  Check(data.DamageSources.Single(x=>x.Slot==necro.Slot&&x.Category=="weapon").Amount==8512,"bullet rollup excludes targets outside the verified opposing roster");
  }
- static void Review(Screen fhd,Screen qhd,MatchSummary summary,MatchSummary partial){
+ static void Review(Screen fhd,Screen qhd,MatchSummary summary,MatchSummary partial,MatchSummary secondMatch){
   var prefs=new Settings{Language="en",Scout=new ScoutOptions{Network=false,AutoOpen=false}};prefs.Validate();
   L.Language="en";
   Player opened=null;
@@ -141,6 +146,26 @@ static class MatchReview19Tests {
    Call(center,"Sort",6);Check(Get<int>(center,"sortColumn")==6,"compact table changes sorting");
    center.OpenPlayer(summary.Players[0]);Capture(report,"07-player-stats-fhd");
    center.SelectComparison(summary.Players[6]);center.ShowRoute("graphs");Capture(report,"10-graphs-fhd");
+   var sheet=Get<Control>(board,"sheet");
+   var plots=(System.Collections.IList)Get<object>(sheet,"plots");
+   Check(plots.Count>=6,"linked graph panels render known samples");
+   var plot=plots[0];var area=Get<RectangleF>(plot,"Area");
+   float unit=sheet.DeviceDpi/96f;
+   Func<int,Point> location=t=>new Point((int)((area.X+area.Width*t/2310)*unit),(int)((area.Y+area.Height*.5f)*unit));
+   var from=location(360);var to=location(900);
+   var tip=(string)Call(sheet,"GraphTip",new MouseEventArgs(MouseButtons.None,0,from.X,from.Y,0));
+   Check(tip.Contains("06:00"),"hover snaps to an exact recorded sample");
+   var gap=location(80);
+   var missing=(string)Call(sheet,"GraphTip",new MouseEventArgs(MouseButtons.None,0,gap.X,gap.Y,0));
+   Check(missing.Contains("No recorded sample"),"graph gap is explicit");
+   Call(sheet,"GraphDown",new MouseEventArgs(MouseButtons.Left,1,from.X,from.Y,0));
+   Call(sheet,"GraphTip",new MouseEventArgs(MouseButtons.Left,0,to.X,to.Y,0));
+   Call(sheet,"GraphUp");
+   Check((int?)sheet.GetType().GetProperty("IntervalStart").GetValue(sheet)==360&&
+    (int?)sheet.GetType().GetProperty("IntervalEnd").GetValue(sheet)==900,"graph interval is shared across plots");
+   Capture(report,"10b-graphs-selection-fhd");
+   board.GetType().GetProperty("GraphMetric").SetValue(board,8);Capture(report,"10c-team-graphs-fhd");
+   board.GetType().GetProperty("GraphMetric").SetValue(board,0);
    center.ShowRoute("mvp");Capture(report,"08-mvp-fhd");center.ShowRoute("lanes");
    Until(()=>Get<ReviewCorridorObservation[]>(center,"corridorEvidence")!=null);
    var observations=Get<ReviewCorridorObservation[]>(center,"corridorEvidence");
@@ -151,25 +176,88 @@ static class MatchReview19Tests {
    object replay=Get<object>(center,"replay"),map=Get<object>(replay,"map");
    Until(()=> (int)map.GetType().GetProperty("MapBuild").GetValue(map)==6860);
    Call(replay,"SetSecond",464,true);Capture(report,"13-replay-qhd");
-   var slider=Get<RangeSlider>(replay,"slider");Call(replay,"Jump",1);Check(slider.Value>464,"recorded next event advances time");
-   int initial=slider.Value;
-   var process=Process.GetCurrentProcess();var cpu=process.TotalProcessorTime;
-   Call(replay,"Toggle");Wait(1200);
-   Console.WriteLine("1.2 s native replay window, process CPU "+(process.TotalProcessorTime-cpu).TotalMilliseconds+" ms, working set "+(process.WorkingSet64/(1024*1024))+" MiB.");
-   Check(slider.Value>initial,"play advances from wall time");
-   Call(replay,"Toggle");int paused=slider.Value;Wait(180);Check(slider.Value==paused,"pause freezes the clock");
-   Call(replay,"SetSecond",1000,true);Check(slider.Value==1000,"seek keeps selected timestamp");
+   var slider=Get<Control>(replay,"slider");
+   Func<int> playhead=()=> (int)slider.GetType().GetProperty("Value").GetValue(slider);
+   var entries=Get<ReplaySequence>(replay,"sequence").Entries;
+   Check(entries.Any(e=>e.Category==ReplayCategory.Objective)&&entries.Any(e=>e.Category==ReplayCategory.Combat),"objective and combat events come from real metadata");
+   Until(()=>Get<ReplaySequence>(replay,"sequence").Entries.Any(e=>e.Category==ReplayCategory.Acquisition));
+   entries=Get<ReplaySequence>(replay,"sequence").Entries;
+   Check(entries.Any(e=>e.Category==ReplayCategory.Sale)&&entries.Where(e=>e.Item>0).All(e=>e.Actor!=null),"catalogue confirms acquisitions and sales");
+   var markers=(System.Collections.IList)Get<object>(slider,"markers");
+   Check(markers.Count>0&&markers.Count<=entries.Length,"visible timeline clusters actual recorded events");
+   var marker=markers[0];var markerBox=Get<RectangleF>(marker,"Box");
+   int eventTime=Get<ReplayEntry[]>(marker,"Events")[0].Second;
+   Call(slider,"OnMouseDown",new MouseEventArgs(MouseButtons.Left,1,(int)(markerBox.Left+markerBox.Width/2),(int)(markerBox.Top+markerBox.Height/2),0));
+   Check(playhead()==eventTime,"clicking a timeline marker seeks to its logged time");
+   Call(replay,"SetSecond",464,true);
+   var filter=Get<Control>(replay,"filter");
+   Call(filter,"SetSelection",1);
+   Check(Get<ReplayEntry[]>(replay,"shown").All(e=>e.Category==ReplayCategory.Combat),"timeline and journal filter combat");
+   Call(filter,"SetSelection",0);
+   var journal=Get<Control>(replay,"journal");journal.Refresh();
+   Check((int)journal.GetType().GetProperty("RenderedRows").GetValue(journal)<30,"journal renders only its viewport");
+   var canvas=(Control)map;
+   Call(map,"ZoomAt",new Point(canvas.Width/2,canvas.Height/2),120);
+   Check((float)map.GetType().GetProperty("Zoom").GetValue(map)>1,"cursor zoom magnifies the map");
+   Call(replay,"SetFollow",true);
+   Capture(report,"13b-replay-follow-qhd");
+   Call(replay,"SetFollow",false);Call(map,"ResetCamera");
+   Call(replay,"Jump",1);Check(playhead()>464,"recorded next event advances time");
+   int initial=playhead();
+   var process=Process.GetCurrentProcess();
+   Func<int> paints=()=> (int)map.GetType().GetProperty("PaintCount").GetValue(map);
+   int firstPaint=paints();var cpu=process.TotalProcessorTime;
+   Call(replay,"Toggle");Wait(3000);process.Refresh();
+   Console.WriteLine("Replay playing / 3 s: CPU {0:F1} ms, working set {1} MiB, map paints {2}.",(process.TotalProcessorTime-cpu).TotalMilliseconds,process.WorkingSet64/(1024*1024),paints()-firstPaint);
+   Check(playhead()>initial,"play advances from wall time");
+   Call(replay,"Toggle");int paused=playhead();firstPaint=paints();cpu=process.TotalProcessorTime;Wait(3000);process.Refresh();
+   Console.WriteLine("Replay paused / 3 s: CPU {0:F1} ms, working set {1} MiB, map paints {2}.",(process.TotalProcessorTime-cpu).TotalMilliseconds,process.WorkingSet64/(1024*1024),paints()-firstPaint);
+   Check(playhead()==paused&&paints()==firstPaint,"pause freezes the clock and map paints");
+   Call(replay,"SetSecond",1000,true);Check(playhead()==1000,"seek keeps selected timestamp");
    Call(replay,"Toggle");center.ShowRoute("graphs");center.ShowRoute("replay");Wait(200);
-   Check(slider.Value==1000,"tab change stops background playback and retains seek position");
+   Check(playhead()==1000,"tab change stops background playback and retains seek position");
+   Call(replay,"Toggle");report.WindowState=FormWindowState.Minimized;Wait(100);report.WindowState=FormWindowState.Normal;
+   Check(playhead()==1000,"minimize pauses playback");
+   summary.Players[0].Name="Очень длинное имя игрока и универсальный ник 🔥 " + new string('W',45);
+   report.Size=new Size(1280,720);center.ShowRoute("replay");Call(replay,"SetSecond",465,true);Capture(report,"13c-replay-1280");
+   var railPanel=Get<Panel>(replay,"side");
+   Check(railPanel.Right<=((Control)replay).Width&&railPanel.Width>200,"replay side panel remains inside 1280px window");
+   report.WindowState=FormWindowState.Maximized;Wait(160);Capture(report,"13d-replay-maximized");
+   report.WindowState=FormWindowState.Normal;
    center.ShowRoute("graphs");
    Check(center.SelectedPlayer==summary.Players[0]&&center.ComparedPlayer==summary.Players[6]&&center.Compact,"selected players and display mode survive navigation");
+   var processHandle=process.Handle;
+   int beforeHandles=GetGuiResources(processHandle,0);
+   for(int i=0;i<24;i++){
+    center.ShowRoute(i%2==0?"compare":"replay");
+    center.ShowRoute("graphs");Application.DoEvents();
+   }
+   GC.Collect();GC.WaitForPendingFinalizers();
+   int afterHandles=GetGuiResources(processHandle,0);
+   Check(afterHandles<=beforeHandles+24,"repeated replay, graph and compare navigation has bounded GDI usage");
+   Console.WriteLine("GDI handles before/after 48 route changes: {0}/{1}.",beforeHandles,afterHandles);
    center.ShowRoute("player");
    var commands=Get<FlowLayoutPanel>(center,"actions");commands.Controls.OfType<Button>().Single(b=>b.Text=="Open profile").PerformClick();
    Check(opened==summary.Players[0],"profile action returns exact player identity");
-   L.Language="ru";report.UpdateSummary(partial);center.ShowRoute("summary");Capture(report,"14-review-partial-qhd-ru");
+   report.UpdateSummary(secondMatch);center.ShowRoute("replay");
+   Until(()=>center.Recorded!=null&&center.Positions!=null);
+   Check(center.Recorded.Match==center.Positions.Match&&center.Recorded.Match==134319322&&center.SelectedPlayer!=summary.Players[0],
+    "switching real matches pairs the correct clock, roster and position cache");
+   L.Language="ru";Call(report,"Localize");Capture(report,"13e-replay-second-match-ru");
+   report.UpdateSummary(partial);center.ShowRoute("summary");Capture(report,"14-review-partial-qhd-ru");
    center.ShowRoute("replay");Capture(report,"15-replay-unavailable-qhd-ru");
    Check(center.Positions==null&&center.SelectedPlayer.AccountId==partial.Players[0].AccountId,"other match clears old replay and selected identity");
   }
+ }
+ static void Movement(){
+  var set=new ReviewPositions{Interval=1,ResolutionX=100,ResolutionY=100};
+  var track=new ReviewTrack{MinX=0,MaxX=100,MinY=0,MaxY=100,
+   X=new[]{20,40,-1,80,90},Y=new[]{10,10,10,10,10},Health=new[]{100,100,100,100,0}};
+  Check(ReplayMovement.At(set,track,.5,true,null).Value.X==30,"tween stays between consecutive observed positions");
+  Check(ReplayMovement.At(set,track,.5,true,(a,b)=>b>=1).Value.X==20,"recorded death blocks tween");
+  Check(ReplayMovement.At(set,track,1.75,true,null).Value.X==40&&!ReplayMovement.At(set,track,2.5,true,null).HasValue,"missing positions cannot be bridged");
+  Check(!ReplayMovement.At(set,track,.75,true,(a,b)=>b>=.6).HasValue,"observed death hides an earlier position");
+  Check(ReplayMovement.At(set,track,3.5,true,null).Value.X==80&&!ReplayMovement.At(set,track,4,true,null).HasValue,"health zero is not a position");
  }
  [STAThread] static void Main(string[] args){
   try{SetProcessDpiAwarenessContext(new IntPtr(-4));}catch{}
@@ -177,6 +265,7 @@ static class MatchReview19Tests {
   string root=Path.Combine(evidence,"isolated");Directory.CreateDirectory(root);
   typeof(SettingsManager).GetField("Folder").SetValue(null,root);
   AssetLibrary.Import(args[2]);
+  Movement();
   var raw=Read(args[1]);const long match=134924960;
   var record=new ReviewMetadataStore(root);
   var data=record.Remember(match,raw,CancellationToken.None);var replay=record.Positions(match);
@@ -197,7 +286,7 @@ static class MatchReview19Tests {
   Check(reduced.Rank().All(p=>!p.Score.HasValue),"partial fixture has no fabricated score");
   var screens=Screen.AllScreens.OrderBy(s=>s.Bounds.Width).ToArray();
   var roster=report.Players.Select(p=>new ScoutRow{Account=p.AccountId,Name=p.Name,Hero=p.Hero,Team=p.Team,Slot=p.Slot}).ToArray();
-  Review(screens.First(),screens.Last(),report,reduced);
+  Review(screens.First(),screens.Last(),report,reduced,partial);
   Navigation(screens.First(),screens.Last(),roster,root,args.Length>4?int.Parse(args[4]):0);
   Console.WriteLine("Passed "+checks+" checks, including native WinForms captures and recorded metadata.");
  }

@@ -47,22 +47,23 @@ namespace DeadlockOverlay {
    settings=options;this.openProfile=openProfile;this.openNote=openNote;
    this.store=store??new ReviewMetadataStore(SettingsManager.Folder);
    Dock=DockStyle.Fill;BackColor=WorkspaceSkin.Background;ForeColor=WorkspaceSkin.Text;
-   var hero=new Panel{Dock=DockStyle.Top,Height=103,Padding=new Padding(16,11,16,7),BackColor=WorkspaceSkin.Solid};
-   source=new Label{Dock=DockStyle.Bottom,Height=24,ForeColor=WorkspaceSkin.Muted,AutoEllipsis=true};
-   header=new Label{Dock=DockStyle.Fill,Font=new Font("Palatino Linotype",23,FontStyle.Bold),TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true};
+   var hero=new Panel{Dock=DockStyle.Top,Height=70,Padding=new Padding(16,4,16,5),BackColor=WorkspaceSkin.Solid};
+   source=new Label{Dock=DockStyle.Bottom,Height=20,ForeColor=WorkspaceSkin.Muted,AutoEllipsis=true};
+   header=new Label{Dock=DockStyle.Fill,Font=new Font("Palatino Linotype",20,FontStyle.Bold),TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true};
    hero.Controls.Add(header);hero.Controls.Add(source);
    navigation=Bar();actions=Bar();
    board=new MatchReviewBoard(options,catalogue);board.Chosen+=OpenPlayer;board.Compare+=SelectComparison;board.Sort+=Sort;
-   replay=new ReviewReplayPane(options,catalogue);replay.PlayerSelected+=p=>{primary=p;RefreshActions();};replay.OpenDetails+=OpenPlayer;
+   replay=new ReviewReplayPane(options,catalogue);replay.PlayerSelected+=p=>{primary=p;if(secondary==primary)secondary=null;};replay.OpenDetails+=OpenPlayer;
+   if(openProfile!=null)replay.OpenProfile+=openProfile;
    Controls.Add(host);Controls.Add(actions);Controls.Add(navigation);Controls.Add(hero);
    catalogue.Changed+=CatalogueChanged;
    UpdateMatch(summary);
-   catalogue.Load(new long[0],false,L.Language);
+   catalogue.Load(new long[0],settings!=null&&settings.Scout.Network,L.Language);
   }
   static FlowLayoutPanel Bar(){return new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,WrapContents=true,Padding=new Padding(13,2,13,3),BackColor=WorkspaceSkin.Solid};}
   static Button Button(FlowLayoutPanel bar,string text,Action click,bool active=false){
    var b=new Button{Text=text,AutoSize=true,UseMnemonic=false,Margin=new Padding(3,2,3,2),Padding=new Padding(6,0,6,0)};
-   WorkspaceSkin.ButtonStyle(b,active);b.Click+=(s,e)=>click();bar.Controls.Add(b);return b;
+   WorkspaceSkin.ButtonStyle(b,active);b.Height=32;b.Click+=(s,e)=>click();bar.Controls.Add(b);return b;
   }
   static void Clear(FlowLayoutPanel bar){while(bar.Controls.Count>0)bar.Controls[0].Dispose();}
   protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);if(!loaded)LoadData(false);}
@@ -121,7 +122,7 @@ namespace DeadlockOverlay {
      legacy.PlayerSelected+=OpenPlayer;
     }
     legacy.SelectPlayers(primary,secondary);
-    ShowContent(new ReviewScroll(legacy));
+    if(legacy.Parent!=visible||visible==null)ShowContent(new ReviewScroll(legacy));
    }else{
     SyncBoard();ShowContent(board);
     int offset;if(switched)board.Offset=scrollPositions.TryGetValue(route,out offset)?offset:0;
@@ -133,26 +134,34 @@ namespace DeadlockOverlay {
    if(visible!=null){
     var old=visible;
     host.Controls.Remove(old);
-    if(old!=board&&old!=replay){if(legacy!=null)old.Controls.Remove(legacy);old.Dispose();}
+    if(old!=board&&old!=replay){
+     var dashboard=old.Controls.OfType<ReviewDashboard>().FirstOrDefault();
+     if(dashboard!=null)old.Controls.Remove(dashboard);
+     old.Dispose();
+    }
    }
    visible=next;next.Dock=DockStyle.Fill;host.Controls.Add(next);
   }
   void RefreshNavigation(){
-   if(routeButtons.Count==0){
-    RouteButton("summary",T("Match Summary","Итоги матча"));
-    RouteButton("player",T("Player Stats","Статистика игрока"));
-    RouteButton("mvp","MVP");
-    RouteButton("lanes",T("Lanes","Линии"));
-    RouteButton("graphs",T("Graphs","Графики"));
-    RouteButton("replay",T("2D Replay","2D-повтор"));
-    RouteButton("compare",T("Compare","Сравнение"));
-   }
-   foreach(var item in routeButtons){
-    item.Value.BackColor=route==item.Key?WorkspaceSkin.Teal:WorkspaceSkin.Elevated;
-    item.Value.ForeColor=route==item.Key?WorkspaceSkin.Background:WorkspaceSkin.Text;
-   }
+   NavigationButton("summary",T("Match Summary","Итоги матча"));
+   NavigationButton("player",T("Player Stats","Статистика игрока"));
+   NavigationButton("mvp","MVP");
+   NavigationButton("lanes",T("Lanes","Линии"));
+   NavigationButton("graphs",T("Graphs","Графики"));
+   NavigationButton("replay",T("2D Replay","2D-повтор"));
+   NavigationButton("compare",T("Compare","Сравнение"));
   }
-  void RouteButton(string key,string label){routeButtons[key]=Button(navigation,label,()=>ShowRoute(key));}
+  void NavigationButton(string key,string label){
+   Button button;
+   if(!routeButtons.TryGetValue(key,out button))routeButtons[key]=button=Button(navigation,label,()=>ShowRoute(key));
+   else if(button.Text!=label)button.Text=label;
+   button.BackColor=route==key?WorkspaceSkin.Teal:WorkspaceSkin.Elevated;
+   button.ForeColor=route==key?WorkspaceSkin.Background:WorkspaceSkin.Text;
+  }
+  internal void Localize(){
+   header.Text=summary.WinningTeam.HasValue?Patrons.Name(summary.WinningTeam.Value)+" · "+T("Victory","Победа"):T("Match Review","Разбор матча");
+   SetSource();RefreshNavigation();RefreshActions();replay.Localize();SyncBoard();
+  }
   void RefreshActions(){
    if(layingOut)return;layingOut=true;actions.SuspendLayout();
    try{
@@ -168,11 +177,11 @@ namespace DeadlockOverlay {
       var metrics=new ArchiveFilter{Width=153,AccessibleName=T("Graph metric","Показатель графика")};
       metrics.Fill(graphMetric,new[]{T("All graphs","Все графики"),T("Economy","Экономика"),T("Damage","Урон"),
        T("Structures","Строения"),T("Ally healing","Лечение союзников"),T("Kills","Убийства"),T("Deaths","Смерти"),
-       T("Team difference","Разница команд")});
+       T("Team difference","Разница команд"),T("Team totals","Командные итоги")});
       metrics.SelectedIndexChanged+=(s,e)=>{graphMetric=metrics.SelectedIndex;board.GraphMetric=graphMetric;};
       actions.Controls.Add(metrics);
      }
-     if(primary.AccountId>0&&openProfile!=null)Button(actions,T("Open profile","Открыть профиль"),()=>openProfile(primary));
+     if(route!="replay"&&primary.AccountId>0&&openProfile!=null)Button(actions,T("Open profile","Открыть профиль"),()=>openProfile(primary));
      if(primary.AccountId>0&&openNote!=null&&route=="player")Button(actions,T("Personal note","Личная заметка"),()=>openNote(primary));
      if(route=="player"&&RecordedDetails!=null)Button(actions,T("Item and event history","История предметов и событий"),()=>RecordedDetails(primary));
     }
@@ -180,11 +189,11 @@ namespace DeadlockOverlay {
      Button(actions,T("Player comparison","Сравнить игроков"),()=>{comparisonMetric=5;if(legacy!=null)legacy.Metric=5;RefreshActions();},comparisonMetric==5);
      Button(actions,T("Team breakdown","Сравнить команды"),()=>{comparisonMetric=6;if(legacy!=null)legacy.Metric=6;RefreshActions();},comparisonMetric==6);
     }
-    if(data==null||route=="replay"&&replayData==null||route=="graphs"&&!data.Players.Any(p=>p.Detail.Timeline.Length>0)){
+    if(data==null||route=="player"&&!data.VerifiedDamageMatrix||route=="replay"&&replayData==null||route=="graphs"&&!data.Players.Any(p=>p.Detail.Timeline.Length>0)){
      var b=Button(actions,request!=null?T("Loading recorded data…","Загрузка записей…"):T("Load recorded data","Загрузить записи"),()=>LoadData(true));
      b.Enabled=request==null&&(settings==null||settings.Scout.Network);
     }
-   }finally{actions.ResumeLayout(true);layingOut=false;}
+   }finally{actions.Visible=actions.Controls.Count>0;actions.ResumeLayout(true);layingOut=false;}
   }
   void Picker(Player selected,bool second){
    var drop=new ArchiveFilter{Width=205};
@@ -254,7 +263,7 @@ namespace DeadlockOverlay {
   }
   void CatalogueChanged(){
    if(IsDisposed||!IsHandleCreated)return;
-   try{BeginInvoke((Action)(()=>{if(!IsDisposed){board.RefreshCatalogue();replay.Invalidate();}}));}catch(InvalidOperationException){}
+   try{BeginInvoke((Action)(()=>{if(!IsDisposed){board.RefreshCatalogue();replay.RefreshCatalogue();}}));}catch(InvalidOperationException){}
   }
   protected override void OnVisibleChanged(EventArgs e){base.OnVisibleChanged(e);if(!Visible)CancelCorridors();else if(route=="lanes")LoadCorridors();}
   protected override void Dispose(bool disposing){

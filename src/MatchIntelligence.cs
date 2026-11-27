@@ -21,10 +21,16 @@ namespace DeadlockOverlay {
   public int Dealer,Target;
   public long Amount;
  }
+ public sealed class ReviewDamageSource {
+  public int Slot;
+  public string Category;
+  public long Amount;
+ }
  public sealed class ReviewMoment {
   public int Second,Slot,OtherSlot,Team;
   public string Kind;
   public double? X,Y;
+  public int? ObjectiveId;
  }
  public sealed class ReviewTrack {
   public int Slot;
@@ -51,6 +57,8 @@ namespace DeadlockOverlay {
   public int? HiddenKingBadge,ArchmotherBadge;
   public ReviewParticipant[] Players=new ReviewParticipant[0];
   public ReviewDamage[] Damage=new ReviewDamage[0];
+  public bool VerifiedDamageMatrix;
+  public ReviewDamageSource[] DamageSources=new ReviewDamageSource[0];
   public ReviewMoment[] Moments=new ReviewMoment[0];
   public ReviewParticipant Player(Player player){
    return player==null||player.AccountId<=0?null:Players.FirstOrDefault(p=>p.Account==player.AccountId&&p.Team==player.Team&&p.Hero==player.Hero);
@@ -63,6 +71,9 @@ namespace DeadlockOverlay {
   static object[] ArrayField(Dictionary<string,object> row,string key){return Json.Get(row,key) as object[]??new object[0];}
   static int Int(Dictionary<string,object> row,string key,int fallback=-1){
    var result=Json.Number(row,key);return result<=int.MaxValue?(int)result.Value:fallback;
+  }
+  static string DamageCategory(string value){
+   switch(value){case "Bullet":return "weapon";case "Melee":return "melee";case "Ability":return "ability";case "Misc":return "other";default:return null;}
   }
   static long Tick(object value){long result;return long.TryParse(Convert.ToString(value,CultureInfo.InvariantCulture),out result)&&result>=0?result:-1;}
   static int[] Values(Dictionary<string,object> row,string key,int limit){
@@ -96,25 +107,35 @@ namespace DeadlockOverlay {
      Team=Int(p,"team")+2,X=DecimalField(xy,"x"),Y=DecimalField(xy,"y")});
    }
    foreach(var e in ArrayField(info,"objectives").Select(Json.Obj).Take(96)){
-    int t=Int(e,"destroyed_time_s");if(t>0&&t<=duration)deaths.Add(new ReviewMoment{Kind="objective",Second=t,Slot=-1,OtherSlot=-1,Team=Int(e,"team")+2});
+    int t=Int(e,"destroyed_time_s");if(t>0&&t<=duration)deaths.Add(new ReviewMoment{Kind="objective",Second=t,Slot=-1,OtherSlot=-1,Team=Int(e,"team")+2,ObjectiveId=(int?)Json.Number(e,"team_objective_id")});
    }
    foreach(var e in ArrayField(info,"mid_boss").Select(Json.Obj).Take(32)){
     int t=Int(e,"destroyed_time_s");if(t>0&&t<=duration)deaths.Add(new ReviewMoment{Kind="midboss",Second=t,Slot=-1,OtherSlot=-1,Team=Int(e,"team_killed")+2});
    }
    var matrix=Json.Obj(Json.Get(info,"damage_matrix"));
    var times=Values(matrix,"sample_time_s",512);
-   var damage=new List<ReviewDamage>();
+   var damage=new List<ReviewDamage>();var bySource=new List<ReviewDamageSource>();
+   var sourceDetails=Json.Obj(Json.Get(matrix,"source_details"));
+   var sourceTypes=Values(sourceDetails,"stat_type",4096);
+   var sourceNames=ArrayField(sourceDetails,"source_name").Take(4096).Select(o=>o as string).ToArray();
    if(times.Length>0&&Math.Abs(times.Last()-duration)<=3&&times.All(t=>t>=0)&&times.SequenceEqual(times.Distinct().OrderBy(t=>t))){
     foreach(var dealer in ArrayField(matrix,"damage_dealers").Select(Json.Obj).Take(12)){
      int from=Int(dealer,"dealer_player_slot");if(!participants.ContainsKey(from))continue;
      foreach(var source in ArrayField(dealer,"damage_sources").Select(Json.Obj).Take(256)){
+      int index=Int(source,"source_details_index");
+      // CMsgMatchPlayerDamageMatrix also carries healing, mitigations and CC.
+      // Use the emitted aggregate labels without adding their named children again.
+      if(index<0||index>=sourceTypes.Length||index>=sourceNames.Length||sourceTypes[index]!=0)continue;
+      string category=DamageCategory(sourceNames[index]);if(category==null)continue;
       foreach(var target in ArrayField(source,"damage_to_players").Select(Json.Obj).Take(12)){
        int to=Int(target,"target_player_slot");ReviewParticipant defender;
        if(!participants.TryGetValue(to,out defender)||defender.Team==participants[from].Team)continue;
        // The public matrix is cumulative. A source that stops contributing may have a shorter tail.
        var samples=ArrayField(target,"damage").Select(Tick).Take(times.Length+1).ToArray();
-       if(samples.Length>0&&samples.Length<=times.Length&&samples.All(n=>n>=0&&n<=100000000)&&samples.SequenceEqual(samples.OrderBy(n=>n)))
+       if(samples.Length>0&&samples.Length<=times.Length&&samples.All(n=>n>=0&&n<=100000000)&&samples.SequenceEqual(samples.OrderBy(n=>n))){
         damage.Add(new ReviewDamage{Dealer=from,Target=to,Amount=samples.Last()});
+        bySource.Add(new ReviewDamageSource{Slot=from,Category=category,Amount=samples.Last()});
+       }
       }
      }
     }
@@ -122,8 +143,11 @@ namespace DeadlockOverlay {
    positions=ParsePaths(info,participants,id,duration);
    return new MatchIntelligence{Match=id,Duration=duration,ClientBuild=Int(info,"client_version",0),Players=records,
     HiddenKingBadge=(int?)Json.Number(info,"average_badge_team0"),ArchmotherBadge=(int?)Json.Number(info,"average_badge_team1"),
+    VerifiedDamageMatrix=true,
+    DamageSources=bySource.GroupBy(d=>Tuple.Create(d.Slot,d.Category)).Select(g=>
+     new ReviewDamageSource{Slot=g.Key.Item1,Category=g.Key.Item2,Amount=g.Sum(d=>d.Amount)}).ToArray(),
     Damage=damage.GroupBy(d=>Tuple.Create(d.Dealer,d.Target)).Select(g=>new ReviewDamage{Dealer=g.Key.Item1,Target=g.Key.Item2,Amount=g.Sum(d=>d.Amount)}).ToArray(),
-    Moments=deaths.GroupBy(m=>new{m.Kind,m.Second,m.Slot,m.OtherSlot,m.Team}).Select(g=>g.First()).OrderBy(m=>m.Second).ToArray()};
+    Moments=deaths.GroupBy(m=>new{m.Kind,m.Second,m.Slot,m.OtherSlot,m.Team,m.ObjectiveId}).Select(g=>g.First()).OrderBy(m=>m.Second).ToArray()};
   }
   static ReviewPositions ParsePaths(Dictionary<string,object> info,Dictionary<int,ReviewParticipant> roster,long id,int duration){
    var paths=Json.Obj(Json.Get(info,"match_paths"));

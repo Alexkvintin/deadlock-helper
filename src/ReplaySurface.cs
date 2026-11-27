@@ -1,0 +1,366 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+
+namespace DeadlockOverlay {
+ sealed class ReplaySurface:Control {
+  static string T(string en,string ru){return L.Choose(en,ru);}
+  readonly HeroImages heroes=new HeroImages();
+  readonly ToolTip tooltip=new ToolTip{InitialDelay=150};
+  readonly List<KeyValuePair<RectangleF,Player>> hits=new List<KeyValuePair<RectangleF,Player>>();
+  ReviewPositions positions;
+  ReplaySequence sequence;
+  ReviewMapResource renderMap;
+  Bitmap terrain,scaledTerrain;
+  Rectangle terrainRectangle;
+  ReviewMoment[] deaths=new ReviewMoment[0];
+  bool trails=true,following,smooth,moved,pressed;
+  int trailScope;
+  double time;
+  float zoom=1;
+  PointF offset;
+  Point down,lastDrag;
+  Control wheelParent;
+  Player selected;
+  string lastTip="";
+  public int PaintCount{get;private set;}
+  public float Zoom{get{return zoom;}}
+  public int MapBuild{get{return renderMap==null?0:renderMap.Build;}}
+  public Player Selected{get{return selected;}}
+  public event Action<Player> Changed;
+  public event Action StatusChanged,ManualPan;
+  public ReplaySurface(){
+   DoubleBuffered=true;ResizeRedraw=true;BackColor=WorkspaceSkin.Background;TabStop=true;
+   AccessibleName=T("Interactive match map","Интерактивная карта матча");
+  }
+  public void Select(Player p){
+   if(selected==p)return;
+   selected=p;Invalidate();if(Changed!=null)Changed(p);
+  }
+  public void SetMatch(MatchIntelligence info,ReviewPositions tracks,ReplaySequence events,Player p){
+   positions=tracks;sequence=events;selected=p;
+   deaths=info==null?new ReviewMoment[0]:info.Moments.Where(e=>e.Kind=="death"&&e.X.HasValue&&e.Y.HasValue).ToArray();
+   Invalidate();
+  }
+  public void UpdateSequence(ReplaySequence value){sequence=value;Invalidate();}
+  public void SetMap(ReviewMapResource resource){
+   if(renderMap!=null)renderMap.Dispose();if(terrain!=null){terrain.Dispose();terrain=null;}
+   ClearScaledTerrain();
+   renderMap=resource;Invalidate();if(StatusChanged!=null)StatusChanged();
+  }
+  public void SetTime(double value,bool useMotion){
+   if(time==value&&smooth==useMotion)return;
+   time=value;smooth=useMotion;Invalidate();
+  }
+  public void ShowTrails(bool value){trails=value;Invalidate();}
+  public void SetTrailScope(int value){trailScope=value;Invalidate();}
+  public void Follow(bool enabled){
+   following=enabled;if(enabled)zoom=Math.Max(zoom,1.65f);Invalidate();
+  }
+  public void ResetCamera(){zoom=1;offset=PointF.Empty;Invalidate();}
+  float Unit{get{return DeviceDpi/96f;}}
+  RectangleF Viewport{get{return new RectangleF(10*Unit,7*Unit,Math.Max(1,Width-15*Unit),Math.Max(1,Height-13*Unit));}}
+  float BaseSize{get{var area=Viewport;return Math.Max(1,Math.Min(area.Width,area.Height)-12*Unit);}}
+  RectangleF Square(){
+   var area=Viewport;float edge=BaseSize*zoom;
+   return new RectangleF(area.X+(area.Width-edge)/2+offset.X,area.Y+(area.Height-edge)/2+offset.Y,edge,edge);
+  }
+  PointF Project(double x,double y,RectangleF box){
+   if(renderMap!=null)return renderMap.Map(x,y,box);
+   const double radius=12288;
+   return new PointF(box.X+(float)((.5+x/(2*radius))*box.Width),box.Y+(float)((.5-y/(2*radius))*box.Height));
+  }
+  PointF? PointAt(ReviewTrack track,Player player){
+   if(positions==null)return null;
+   return ReplayMovement.At(positions,track,time,smooth,(a,b)=>sequence!=null&&sequence.HasDeath(player,a,b));
+  }
+  void CenterSelected(){
+   if(selected==null||positions==null||sequence==null)return;
+   var track=positions.Tracks.FirstOrDefault(t=>sequence.Players.ContainsKey(t.Slot)&&sequence.Players[t.Slot]==selected);
+   var position=track==null?null:PointAt(track,selected);
+   if(!position.HasValue)return;
+   float edge=BaseSize*zoom;
+   var point=Project(position.Value.X,position.Value.Y,new RectangleF(0,0,edge,edge));
+   offset=new PointF(edge/2-point.X,edge/2-point.Y);Clamp();
+  }
+  void Clamp(){
+   float max=BaseSize*(zoom-.85f)/2;
+   if(zoom<=1){offset=PointF.Empty;return;}
+   offset=new PointF(Math.Max(-max,Math.Min(max,offset.X)),Math.Max(-max,Math.Min(max,offset.Y)));
+  }
+  void BuildTerrain(){
+   const int edge=1000;
+   terrain=new Bitmap(edge,edge,PixelFormat.Format32bppPArgb);
+   var square=new RectangleF(0,0,edge,edge);
+   using(var g=Graphics.FromImage(terrain)){
+    g.SmoothingMode=SmoothingMode.AntiAlias;g.InterpolationMode=InterpolationMode.HighQualityBicubic;
+    if(renderMap!=null){
+     // Preserve original geometry and transparency. Lift the map's dark walls above the slate plate.
+     using(var attributes=new ImageAttributes()){
+      var matrix=new ColorMatrix(new[]{
+       new[]{.92f,0f,0f,0f,0f},new[]{0f,1.05f,0f,0f,0f},new[]{0f,0f,1.17f,0f,0f},
+       new[]{0f,0f,0f,.91f,0f},new[]{.13f,.19f,.23f,0f,1f}});
+      attributes.SetColorMatrix(matrix);
+      var image=renderMap.Image;g.DrawImage(image,new Rectangle(0,0,edge,edge),0,0,image.Width,image.Height,GraphicsUnit.Pixel,attributes);
+     }
+     using(var line=new Pen(Color.FromArgb(94,WorkspaceSkin.Teal),2f))foreach(var lane in renderMap.Lanes)
+      if(lane.Length>1)g.DrawLines(line,lane.Select(p=>Project(p.X,p.Y,square)).ToArray());
+     using(var pen=new Pen(Color.FromArgb(155,WorkspaceSkin.Gold),1.4f))
+      foreach(var p in renderMap.Objectives){
+       float x=edge*p.X,y=edge*p.Y;
+       g.DrawPolygon(pen,new[]{new PointF(x,y-5),new PointF(x+5,y),new PointF(x,y+5),new PointF(x-5,y)});
+      }
+    }else using(var pen=new Pen(Color.FromArgb(100,WorkspaceSkin.Border)))for(int i=0;i<=8;i++){
+     float d=i*edge/8f;g.DrawLine(pen,d,0,d,edge);g.DrawLine(pen,0,d,edge,d);
+    }
+   }
+  }
+  protected override void OnPaint(PaintEventArgs e){
+   base.OnPaint(e);PaintCount++;hits.Clear();
+   var area=Viewport;if(area.Width<2||area.Height<2)return;
+   var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
+   using(var background=new LinearGradientBrush(area,WorkspaceSkin.Solid,WorkspaceSkin.Background,72f))
+   using(var frame=Theme.Round(area,WorkspaceSkin.Radius*Unit))g.FillPath(background,frame);
+   if(positions!=null){
+    if(following)CenterSelected();else Clamp();
+    var square=Square();var saved=g.Save();g.SetClip(area,CombineMode.Intersect);
+    if(terrain==null)BuildTerrain();
+    DrawTerrain(g,square);
+    DrawDeaths(g,square,area);
+    DrawPlayers(g,square,area);
+    g.Restore(saved);
+   }else Design.Text(g,T("No recorded positions","Нет записанных позиций"),17*Unit,WorkspaceSkin.Muted,
+    new RectangleF(area.X+16*Unit,area.Y+48*Unit,area.Width-27*Unit,30*Unit),true);
+   Legend(g,area);
+  }
+  void ClearScaledTerrain(){if(scaledTerrain!=null){scaledTerrain.Dispose();scaledTerrain=null;}}
+  void DrawTerrain(Graphics g,RectangleF square){
+   var rect=Rectangle.Round(square);
+   if(following||zoom>1||rect.Width<1||rect.Width>1600){
+    g.InterpolationMode=InterpolationMode.Bilinear;g.DrawImage(terrain,square);return;
+   }
+   if(scaledTerrain==null||terrainRectangle.Size!=rect.Size){
+    ClearScaledTerrain();scaledTerrain=new Bitmap(rect.Width,rect.Height,PixelFormat.Format32bppPArgb);
+    using(var target=Graphics.FromImage(scaledTerrain)){
+     target.InterpolationMode=InterpolationMode.HighQualityBilinear;
+     target.DrawImage(terrain,new Rectangle(Point.Empty,rect.Size));
+    }
+   }
+   terrainRectangle=rect;g.DrawImageUnscaled(scaledTerrain,rect.Location);
+  }
+  void Legend(Graphics g,RectangleF area){
+   if(area.Width<=80*Unit)return;
+   var key=new RectangleF(area.X+7*Unit,area.Y+7*Unit,Math.Min(area.Width-14*Unit,205*Unit),26*Unit);
+   Theme.Fill(g,Color.FromArgb(229,WorkspaceSkin.Background),key,6*Unit);
+   Design.Text(g,"● Hidden King",11*Unit,WorkspaceSkin.Gold,new RectangleF(key.X+7*Unit,key.Y+6*Unit,93*Unit,19*Unit),true);
+   if(key.Width>174*Unit)Design.Text(g,"● Archmother",11*Unit,WorkspaceSkin.Blue,new RectangleF(key.X+101*Unit,key.Y+6*Unit,97*Unit,19*Unit),true);
+   if(positions!=null&&area.Width>=340*Unit)
+    Design.Text(g,zoom.ToString("0.0",ScoutProfileData.Culture)+"×",11*Unit,WorkspaceSkin.Muted,new RectangleF(area.Right-45*Unit,key.Y+5*Unit,40*Unit,18*Unit),true);
+  }
+  void DrawDeaths(Graphics g,RectangleF square,RectangleF area){
+   if(deaths.Length==0)return;
+   int now=(int)time;
+   using(var pen=new Pen(WorkspaceSkin.Danger,1.5f*Unit))foreach(var death in deaths){
+    if(death.Second<now-8)continue;
+    if(death.Second>now)break;
+    var pos=Project(death.X.Value,death.Y.Value,square);
+    if(!area.Contains(pos))continue;
+    float r=5*Unit;
+    g.DrawLine(pen,pos.X-r,pos.Y-r,pos.X+r,pos.Y+r);g.DrawLine(pen,pos.X-r,pos.Y+r,pos.X+r,pos.Y-r);
+   }
+  }
+  bool Trail(Player p){
+   return trails&&(trailScope==0||trailScope==1&&p.Team==3||trailScope==2&&p.Team==2||trailScope==3&&p==selected);
+  }
+  void DrawPlayers(Graphics g,RectangleF square,RectangleF viewport){
+   if(sequence==null)return;
+   for(int layer=0;layer<2;layer++)foreach(var track in positions.Tracks){
+    Player p;if(!sequence.Players.TryGetValue(track.Slot,out p)||(p==selected)!=(layer==1))continue;
+    var at=PointAt(track,p);if(Trail(p))DrawTrail(g,square,track,p,at);
+    if(!at.HasValue)continue;
+    var pixel=Project(at.Value.X,at.Value.Y,square);
+    if(!viewport.Contains(pixel))continue;
+    float radius=(p==selected?17f:12.5f)*Unit;
+    var circle=new RectangleF(pixel.X-radius,pixel.Y-radius,2*radius,2*radius);
+    if(p==selected){
+     var glow=circle;glow.Inflate(4*Unit,4*Unit);
+     using(var ink=new SolidBrush(Color.FromArgb(72,ReplayEntry.TeamColor(p.Team))))g.FillEllipse(ink,glow);
+    }
+    var saved=g.Save();
+    using(var clip=new GraphicsPath()){
+     clip.AddEllipse(circle);g.SetClip(clip,CombineMode.Intersect);
+     var image=heroes.Get(p.Hero);
+     if(image!=null)g.DrawImage(image,circle);
+     else ProfileVisuals.Portrait(g,null,circle,p.HeroName);
+     if(selected!=null&&p!=selected)using(var shade=new SolidBrush(Color.FromArgb(46,WorkspaceSkin.Background)))g.FillEllipse(shade,circle);
+    }
+    g.Restore(saved);
+    using(var outline=new Pen(ReplayEntry.TeamColor(p.Team),(p==selected?2.4f:1.5f)*Unit))g.DrawEllipse(outline,circle);
+    hits.Add(new KeyValuePair<RectangleF,Player>(circle,p));
+   }
+  }
+  void DrawTrail(Graphics g,RectangleF square,ReviewTrack track,Player p,PointF? now){
+   int current=positions.Frame(time);
+   int length=(int)Math.Ceiling((p==selected?45:12)/positions.Interval),first=Math.Max(0,current-length);
+   int last=Math.Min(current,track.X.Length-1);if(last<first)return;
+   var pens=new Pen[4];
+   try{
+    for(int i=0;i<pens.Length;i++)pens[i]=new Pen(Color.FromArgb((p==selected?45:24)+(p==selected?50:28)*i,ReplayEntry.TeamColor(p.Team)),(p==selected?2.1f:1.35f)*Unit);
+    PointF? previous=null;
+    for(int n=first;n<=last;n++){
+     var next=track.At(n,positions.ResolutionX,positions.ResolutionY);
+     if(previous.HasValue&&next.HasValue&&ReplayMovement.Continuous(previous.Value,next.Value,positions.Interval)&&
+       !sequence.HasDeath(p,(n-1)*positions.Interval,n*positions.Interval)){
+      var a=Project(previous.Value.X,previous.Value.Y,square);var b=Project(next.Value.X,next.Value.Y,square);
+      int age=Math.Min(3,Math.Max(0,3-4*(current-n)/Math.Max(1,length)));
+      g.DrawLine(pens[age],a,b);
+     }
+     previous=next;
+    }
+    if(now.HasValue&&previous.HasValue&&last==current&&now.Value!=previous.Value)
+     g.DrawLine(pens[3],Project(previous.Value.X,previous.Value.Y,square),Project(now.Value.X,now.Value.Y,square));
+   }finally{foreach(var pen in pens)if(pen!=null)pen.Dispose();}
+  }
+  internal void ZoomAt(Point at,int delta){
+   if(positions==null||delta==0||!Viewport.Contains(at))return;
+   float next=Math.Max(1,Math.Min(4,zoom*(float)Math.Pow(1.22,delta/120d)));if(Math.Abs(next-zoom)<.001)return;
+   if(following&&ManualPan!=null)ManualPan();
+   var before=Square();float ratio=next/zoom;zoom=next;
+   var after=Square();
+   offset=new PointF(offset.X+at.X-after.X-(at.X-before.X)*ratio,offset.Y+at.Y-after.Y-(at.Y-before.Y)*ratio);
+   Clamp();Invalidate();
+  }
+  Player Hit(Point point){return hits.Where(pair=>pair.Key.Contains(point)).Select(pair=>pair.Value).LastOrDefault();}
+  protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);DetachWheel();wheelParent=Parent;if(wheelParent!=null)wheelParent.MouseWheel+=OnParentWheel;}
+  void DetachWheel(){if(wheelParent!=null){wheelParent.MouseWheel-=OnParentWheel;wheelParent=null;}}
+  protected override void OnParentChanged(EventArgs e){DetachWheel();base.OnParentChanged(e);}
+  protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);DetachWheel();tooltip.Hide(this);}
+  void OnParentWheel(object sender,MouseEventArgs e){
+   if(Parent!=null&&!Focused)ZoomAt(PointToClient(Parent.PointToScreen(e.Location)),e.Delta);
+  }
+  protected override void OnMouseWheel(MouseEventArgs e){base.OnMouseWheel(e);ZoomAt(e.Location,e.Delta);}
+  protected override void OnMouseDown(MouseEventArgs e){
+   base.OnMouseDown(e);
+   if(e.Button!=MouseButtons.Left||!Viewport.Contains(e.Location))return;
+   Focus();down=lastDrag=e.Location;moved=false;pressed=true;Capture=true;
+  }
+  protected override void OnMouseMove(MouseEventArgs e){
+   base.OnMouseMove(e);
+   if(pressed&&Capture&&zoom>1){
+    if(Math.Abs(e.X-down.X)+Math.Abs(e.Y-down.Y)>4)moved=true;
+    if(moved){
+     if(following&&ManualPan!=null)ManualPan();
+     offset=new PointF(offset.X+e.X-lastDrag.X,offset.Y+e.Y-lastDrag.Y);Clamp();lastDrag=e.Location;
+     Cursor=Cursors.SizeAll;Invalidate();return;
+    }
+   }
+   var p=Hit(e.Location);
+   string tip=p==null?"":p.HeroName+(string.IsNullOrWhiteSpace(p.Name)?"":" · "+p.Name);
+   Cursor=p==null?(zoom>1?Cursors.SizeAll:Cursors.Default):Cursors.Hand;
+   if(tip!=lastTip){lastTip=tip;tooltip.SetToolTip(this,tip);}
+  }
+  protected override void OnMouseUp(MouseEventArgs e){
+   if(pressed&&e.Button==MouseButtons.Left&&!moved){var p=Hit(e.Location);if(p!=null)Select(p);}
+   pressed=false;Capture=false;base.OnMouseUp(e);
+  }
+  protected override void OnMouseCaptureChanged(EventArgs e){base.OnMouseCaptureChanged(e);if(!Capture)pressed=false;}
+  protected override void OnMouseDoubleClick(MouseEventArgs e){
+   base.OnMouseDoubleClick(e);
+   var p=Hit(e.Location);if(p==null||e.Button!=MouseButtons.Left)return;
+   Select(p);zoom=Math.Max(zoom,1.65f);CenterSelected();Invalidate();
+  }
+  protected override void Dispose(bool disposing){
+   if(disposing){DetachWheel();heroes.Dispose();tooltip.Dispose();if(renderMap!=null)renderMap.Dispose();if(terrain!=null)terrain.Dispose();ClearScaledTerrain();}
+   base.Dispose(disposing);
+  }
+ }
+ sealed class ReplayPlayerCard:Control {
+  static string T(string en,string ru){return L.Choose(en,ru);}
+  readonly ReviewAssets assets;
+  readonly HeroImages heroes=new HeroImages();
+  readonly ProfileImages icons=new ProfileImages();
+  readonly ToolTip tool=new ToolTip{InitialDelay=160};
+  readonly List<KeyValuePair<RectangleF,string>> hints=new List<KeyValuePair<RectangleF,string>>();
+  Player player;
+  ReviewParticipant participant;
+  ReplayEntry[] events=new ReplayEntry[0];
+  ReviewSample snapshot;
+  long[] acquired=new long[0];
+  int second=-1,currentEvent=-1,purchaseIndex=-1;
+  string lastTip="";
+  public ReplayPlayerCard(ReviewAssets assets){
+   this.assets=assets;BackColor=WorkspaceSkin.Solid;DoubleBuffered=true;ResizeRedraw=true;
+   AccessibleName=T("Selected hero at playback time","Выбранный герой на текущем времени");
+  }
+  public void Bind(Player p,MatchIntelligence data,ReplaySequence sequence){
+   player=p;participant=data==null?null:data.Player(p);
+   events=p==null||sequence==null?new ReplayEntry[0]:sequence.Entries.Where(e=>e.Actor==p||e.Target==p).ToArray();
+   second=-1;currentEvent=-1;purchaseIndex=-1;acquired=new long[0];snapshot=null;Invalidate();
+  }
+  public void SetTime(int value){
+   if(second==value)return;second=value;
+   var measure=participant==null?null:participant.Detail.Timeline.LastOrDefault(s=>s.Second<=value);
+   int latest=ReplaySequence.AtOrBefore(events,value);
+   int purchase=latest;while(purchase>=0&&events[purchase].Category!=ReplayCategory.Acquisition&&events[purchase].Category!=ReplayCategory.Sale)purchase--;
+   if(purchase!=purchaseIndex){
+    purchaseIndex=purchase;
+    acquired=events.Take(purchase+1).Where(e=>e.Actor==player&&(e.Category==ReplayCategory.Acquisition||e.Category==ReplayCategory.Sale))
+     .GroupBy(e=>e.Item).Select(g=>g.Last()).Where(e=>e.Category==ReplayCategory.Acquisition).OrderByDescending(e=>e.Second).Select(e=>e.Item).Take(12).ToArray();
+   }
+   if(!ReferenceEquals(snapshot,measure)||currentEvent!=latest){
+    snapshot=measure;currentEvent=latest;Invalidate();
+   }
+  }
+  protected override void OnPaint(PaintEventArgs e){
+   base.OnPaint(e);hints.Clear();
+   var g=e.Graphics;float u=DeviceDpi/96f,w=Width/u;g.ScaleTransform(u,u);g.SmoothingMode=SmoothingMode.AntiAlias;
+   if(player==null){Design.Text(g,T("Select a hero","Выберите героя"),16,WorkspaceSkin.Muted,new RectangleF(12,12,w-24,25),true);return;}
+   Color tone=ReplayEntry.TeamColor(player.Team);
+   var portrait=new RectangleF(10,10,43,43);ProfileVisuals.Portrait(g,heroes.Get(player.Hero),portrait,player.HeroName);
+   Design.Text(g,player.HeroName,17,tone,new RectangleF(62,8,w-70,25),true);
+   string name=string.IsNullOrWhiteSpace(player.Name)?T("Player ","Игрок ")+(player.Slot+1):player.Name;
+   Design.Text(g,name,11,WorkspaceSkin.Muted,new RectangleF(62,32,w-70,20));
+   var stamp=new RectangleF(62,31,w-70,21);
+   if(player.RankBadge.HasValue&&ScoutProfileData.RankStep(player.RankBadge).HasValue)
+    hints.Add(new KeyValuePair<RectangleF,string>(stamp,name+" · "+ScoutView.Rank(player.RankBadge.Value)));
+   else hints.Add(new KeyValuePair<RectangleF,string>(stamp,name+" · "+Patrons.Name(player.Team)));
+   string rank=ScoutProfileData.RankStep(player.RankBadge).HasValue?" · "+ScoutView.Rank(player.RankBadge.Value):"";
+   Design.Text(g,Patrons.Name(player.Team)+rank,10,tone,new RectangleF(62,49,w-67,17));
+   if(snapshot==null)Design.Text(g,T("No stat sample yet","На этот момент нет среза"),12,WorkspaceSkin.Muted,new RectangleF(11,69,w-22,23));
+   else{
+    string souls=ScoutProfileData.N(snapshot.Souls)+" "+T("souls","душ");
+    string kda=ScoutProfileData.N(snapshot.Kills)+" / "+ScoutProfileData.N(snapshot.Deaths)+" / "+ScoutProfileData.N(snapshot.Assists);
+    Design.Text(g,souls,16,WorkspaceSkin.Teal,new RectangleF(11,68,w*.44f,24),true);
+    Design.Text(g,kda,14,WorkspaceSkin.Text,new RectangleF(w*.49f,70,w*.48f,22),true);
+    Design.Text(g,T("Sample ","Срез ")+ReviewReplayPane.Format(snapshot.Second),10,WorkspaceSkin.Muted,new RectangleF(11,94,w-22,17));
+   }
+   for(int i=0;i<Math.Min(acquired.Length,(int)((w-22)/25));i++){
+    long item=acquired[i];var box=new RectangleF(11+i*25,113,22,22);
+    var icon=icons.Get(Path.Combine(HudAdvice.IconFolder,item+".png"));
+    if(icon!=null)g.DrawImage(icon,box);
+    else{
+     Theme.Fill(g,WorkspaceSkin.Elevated,box,4);Design.Text(g,"◇",11,WorkspaceSkin.Muted,new RectangleF(box.X+5,box.Y+2,16,19));
+    }
+    var entry=assets.Get(item);
+    hints.Add(new KeyValuePair<RectangleF,string>(box,entry==null?T("Recorded item","Предмет в записи"):entry.Name));
+   }
+   if(acquired.Length==0)Design.Text(g,T("No known purchases yet","Пока нет известных покупок"),10,WorkspaceSkin.Muted,new RectangleF(11,115,w-22,20));
+   if(currentEvent>=0){
+    var item=events[currentEvent];string text=ReviewReplayPane.Format(item.Second)+"  "+item.Label(assets.Get);
+    Design.Text(g,text,10,item.Color,new RectangleF(11,143,w-22,21));
+    hints.Add(new KeyValuePair<RectangleF,string>(new RectangleF(11,141,w-22,23),text));
+   }
+  }
+  protected override void OnMouseMove(MouseEventArgs e){
+   base.OnMouseMove(e);float u=DeviceDpi/96f;
+   var tip=hints.Where(h=>h.Key.Contains(e.X/u,e.Y/u)).Select(h=>h.Value).FirstOrDefault()??"";
+   if(tip!=lastTip){lastTip=tip;tool.SetToolTip(this,tip);}
+  }
+  protected override void Dispose(bool disposing){if(disposing){heroes.Dispose();icons.Dispose();tool.Dispose();}base.Dispose(disposing);}
+ }
+}

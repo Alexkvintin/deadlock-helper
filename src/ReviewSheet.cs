@@ -66,12 +66,12 @@ namespace DeadlockOverlay {
   MatchIntelligence data;
   ReviewCorridorObservation[] observations;
   ImpactRow[] rows=new ImpactRow[0];
-  Player primary,secondary;
+  Player primary,secondary,hovered;
   string route="",lastTip="";
   bool compact,descending;
   int sort;
   int graphMetric;
-  public int GraphMetric{get{return graphMetric;}set{graphMetric=value;Invalidate();}}
+  public int GraphMetric{get{return graphMetric;}set{graphMetric=value;ResetGraphLayer(false);Invalidate();}}
   public event Action<Player> Chosen,Compare;
   public event Action<int> Sort;
   public ReviewSheet(Settings settings,ReviewAssets catalogue){
@@ -84,13 +84,14 @@ namespace DeadlockOverlay {
   public int ContentHeight{
    get{
     float logical=route=="summary"?(compact?675:W>=1010?655:895):
-     route=="player"?915:route=="mvp"?920:route=="graphs"?(graphMetric>0?445:W>=760?940:1550):
+     route=="player"?1080:route=="mvp"?745:route=="graphs"?(graphMetric==8?940:graphMetric>0?445:W>=760?940:1550):
      route=="lanes"?Math.Max(260,84+Lanes().Length*375+ObservationHeight()):640;
     return (int)(logical*Unit);
    }
   }
   public void Bind(MatchSummary summary,ImpactRow[] rows,MatchIntelligence data,Player primary,Player secondary,string route,bool compact,int sort,bool descending,ReviewCorridorObservation[] observations){
-   this.summary=summary;this.rows=rows;this.data=data;this.primary=primary;this.secondary=secondary;this.route=route;
+   ResetGraphLayer(graphMatch!=summary.MatchId);graphMatch=summary.MatchId;
+   this.summary=summary;this.rows=rows;this.data=data;this.primary=primary;this.secondary=secondary;this.route=route;hovered=null;
    this.compact=compact;this.sort=sort;this.descending=descending;this.observations=observations;Invalidate();
   }
   protected override void OnPaintBackground(PaintEventArgs e){
@@ -101,13 +102,13 @@ namespace DeadlockOverlay {
   protected override void OnPaint(PaintEventArgs e){
    base.OnPaint(e);
    hints.Clear();hits.Clear();columns.Clear();
+   if(route=="graphs"&&summary!=null&&W>=340){PaintGraphPage(e.Graphics);return;}
    if(summary==null||W<340)return;
    var g=e.Graphics;g.ScaleTransform(Unit,Unit);g.SmoothingMode=SmoothingMode.AntiAlias;
    switch(route){
     case "summary":if(compact)DrawCompact(g);else DrawNormal(g);break;
     case "player":DrawPlayer(g);break;
     case "mvp":DrawMvp(g);break;
-    case "graphs":DrawGraphs(g);break;
     case "lanes":DrawLanes(g);break;
    }
   }
@@ -120,7 +121,7 @@ namespace DeadlockOverlay {
    if(w>0&&h>0)Design.Text(g,s,size,color,new RectangleF(x,y,w,h),strong);
   }
   static void Plate(Graphics g,RectangleF box,bool solid=false){
-   Theme.Fill(g,solid?WorkspaceSkin.Solid:Color.FromArgb(229,WorkspaceSkin.Background),box,WorkspaceSkin.Radius);
+   WorkspaceSkin.ReviewPanel(g,box,solid);
   }
   void Portrait(Graphics g,Player p,RectangleF box){ProfileVisuals.Portrait(g,p==null?null:heroImages.Get(p.Hero),box,p==null?"":p.HeroName);}
   static void Meter(Graphics g,float x,float y,float w,double? part,Color color){
@@ -185,7 +186,7 @@ namespace DeadlockOverlay {
   }
   void DrawNormalPlayer(Graphics g,ImpactRow row,RectangleF box){
    var p=row.Player;
-   Theme.Fill(g,p==primary?WorkspaceSkin.Elevated:WorkspaceSkin.Solid,box,8);
+   Theme.Fill(g,p==primary||p==hovered?WorkspaceSkin.Elevated:WorkspaceSkin.Solid,box,WorkspaceSkin.ControlRadius);
    if(p==primary||p==secondary)using(var pen=new Pen(p==primary?WorkspaceSkin.Teal:WorkspaceSkin.Blue))g.DrawRectangle(pen,Rectangle.Round(box));
    float x=box.X+6,w=box.Width-12;
    float edge=Math.Min(50,box.Width-14);
@@ -226,7 +227,7 @@ namespace DeadlockOverlay {
     WriteText(g,Patrons.Name(team)+"  ·  "+Outcome(team),15,Team(team),25,y,W-50,24,true);y+=26;
     foreach(var row in Ordered(team)){
      var p=row.Player;var line=new RectangleF(22,y,W-44,37);
-     if(p==primary||p==secondary)Theme.Fill(g,WorkspaceSkin.Elevated,line,6);
+     if(p==primary||p==secondary||p==hovered)Theme.Fill(g,WorkspaceSkin.Elevated,line,6);
      Portrait(g,p,new RectangleF(26,y+4,30,30));
      string[] labels={p.HeroName,DisplayName(p),Rank(p),row.Score.HasValue?N(row.Score,true)+" "+row.Grade:"—",N(p.Souls),Triplet(p),N(p.Damage),N(p.ObjectDamage),N(p.Healing)};
      Color[] colors={WorkspaceSkin.Text,WorkspaceSkin.Text,WorkspaceSkin.Muted,WorkspaceSkin.Teal,WorkspaceSkin.Blue,WorkspaceSkin.Text,Theme.HeroDamage,Theme.StructureDamage,Theme.Healing};
@@ -266,11 +267,25 @@ namespace DeadlockOverlay {
   }
   protected override void OnMouseMove(MouseEventArgs e){
    base.OnMouseMove(e);var p=new PointF(e.X/Unit,e.Y/Unit);
-   string tip=hints.Where(h=>h.Key.Contains(p)).Select(h=>h.Value).FirstOrDefault()??"";
+   HoverPlayer(p);
+   string tip=GraphTip(e)??hints.Where(h=>h.Key.Contains(p)).Select(h=>h.Value).FirstOrDefault()??"";
    if(tip!=lastTip){lastTip=tip;tips.Hide(this);tips.SetToolTip(this,tip);}
-   Cursor=hits.Any(h=>h.Key.Contains(p))||columns.Any(h=>h.Key.Contains(p))?Cursors.Hand:Cursors.Default;
+   Cursor=route=="graphs"?Cursors.Cross:hovered!=null||columns.Any(h=>h.Key.Contains(p))?Cursors.Hand:Cursors.Default;
   }
-  protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);lastTip="";tips.Hide(this);}
+  void HoverPlayer(PointF at){
+   if(route!="summary"||hits.Count==0)return;
+   var next=hits.FirstOrDefault(p=>p.Key.Contains(at)).Value;
+   if(next==hovered)return;
+   var prior=hovered;hovered=next;
+   foreach(var row in hits.Where(p=>p.Value==prior||p.Value==next)){
+    var box=row.Key;box.Inflate(2,2);
+    Invalidate(Rectangle.Ceiling(new RectangleF(box.X*Unit,box.Y*Unit,box.Width*Unit,box.Height*Unit)));
+   }
+  }
+  protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);HoverPlayer(new PointF(-1,-1));lastTip="";tips.Hide(this);if(route=="graphs"&&!pinned&&!graphDragging){graphTime=null;Invalidate();}}
+  protected override void OnMouseDown(MouseEventArgs e){base.OnMouseDown(e);GraphDown(e);}
+  protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);GraphUp();}
+  protected override void OnMouseCaptureChanged(EventArgs e){base.OnMouseCaptureChanged(e);if(!Capture&&graphDragging)GraphUp();}
   protected override void OnMouseClick(MouseEventArgs e){
    base.OnMouseClick(e);var p=new PointF(e.X/Unit,e.Y/Unit);
    foreach(var header in columns)if(header.Key.Contains(p)&&e.Button==MouseButtons.Left){if(Sort!=null)Sort(header.Value);return;}
@@ -280,6 +295,6 @@ namespace DeadlockOverlay {
     return;
    }
   }
-  protected override void Dispose(bool disposing){if(disposing){heroImages.Dispose();pictures.Dispose();art.Dispose();background.Dispose();tips.Dispose();}base.Dispose(disposing);}
+  protected override void Dispose(bool disposing){if(disposing){ResetGraphLayer(true);heroImages.Dispose();pictures.Dispose();art.Dispose();background.Dispose();tips.Dispose();}base.Dispose(disposing);}
  }
 }

@@ -52,11 +52,18 @@ namespace DeadlockOverlay {
    }
    float bottom=332;
    Plate(g,new RectangleF(x,bottom,b,75));var allies=summary.Players.Where(m=>m.Team==p.Team&&m.Souls.HasValue).ToArray();
-   WriteText(g,T("Compared with team mean","Относительно среднего по команде"),14,WorkspaceSkin.Muted,x+14,bottom+10,b-28,22);
+   float split=b*.52f;
+   WriteText(g,T("Souls vs team average","Души к среднему по команде"),12,WorkspaceSkin.Muted,x+14,bottom+10,split-22,22);
    double? delta=allies.Length==6&&p.Souls.HasValue?p.Souls.Value-allies.Average(m=>m.Souls.Value):(double?)null;
-   WriteText(g,T("Economy ","Экономика ")+ReviewComparison.Format(delta,false,true),18,WorkspaceSkin.Blue,x+14,bottom+34,b-28,30,true);
+   WriteText(g,ReviewComparison.Format(delta,false,true),18,WorkspaceSkin.Blue,x+14,bottom+34,split-20,30,true);
+   long? teamKills=ReviewComparison.TeamTotal(summary.Players,p.Team,m=>m.Kills);
+   var participation=ReviewComparison.TeamShare(p.Kills+p.Assists,teamKills);
+   WriteText(g,T("Kill participation","Участие в убийствах"),12,WorkspaceSkin.Muted,x+split,bottom+10,b-split-12,22);
+   WriteText(g,participation.HasValue?participation.Value.ToString("0.#",ScoutProfileData.Culture)+"%":"—",18,WorkspaceSkin.Gold,x+split,bottom+34,b-split-12,30,true);
+   hints.Add(new KeyValuePair<RectangleF,string>(new RectangleF(x+split,bottom+34,b-split-12,30),
+    T("Kills + assists ÷ team kills","(Убийства + помощь) ÷ убийства команды")));
    float half=(W-50)/2,y0=422;
-   var edges=data==null||entry==null?new ReviewDamage[0]:data.Damage;
+   var edges=data==null||entry==null||!data.VerifiedDamageMatrix?new ReviewDamage[0]:data.Damage;
    var dealt=edges.Where(e=>entry!=null&&e.Dealer==entry.Slot).OrderByDescending(e=>e.Amount).ToArray();
    var received=edges.Where(e=>entry!=null&&e.Target==entry.Slot).OrderByDescending(e=>e.Amount).ToArray();
    DrawRival(g,T("Most damage dealt to","Больше всего урона нанесено"),dealt,true,new RectangleF(16,y0,half,120));
@@ -68,13 +75,40 @@ namespace DeadlockOverlay {
    var counts=known.UniqueShopCategories.OrderByDescending(v=>v.Value)
     .Select(v=>(v.Key=="weapon"?T("Weapon","Оружие"):v.Key=="spirit"?T("Spirit","Дух"):v.Key=="vitality"?T("Vitality","Живучесть"):T("Other","Другое"))+
      " "+(100d*v.Value/known.UniqueShopItems).ToString("0",ScoutProfileData.Culture)+"%");
-   WriteText(g,string.Join(" · ",counts),12,WorkspaceSkin.Muted,30,661,half-28,24);
+      var lastEvents=known.Events.Reverse().Where(v=>v.Item!=null).Take(2).ToArray();
+   for(int i=0;i<lastEvents.Length;i++){
+    var ev=lastEvents[i];
+    WriteText(g,Clock(ev.Second)+" · "+(ev.Sale?T("Sold ","Продан "):"")+ev.Item.Name,
+     11,ev.Sale?WorkspaceSkin.Violet:WorkspaceSkin.Muted,30,642+i*18,half-28,18);
+   }
+   if(lastEvents.Length==0)WriteText(g,string.Join(" · ",counts),12,WorkspaceSkin.Muted,30,661,half-28,24);
    Plate(g,new RectangleF(32+half,555,half,143));
    WriteText(g,T("Match highlights","Достижения в матче"),18,WorkspaceSkin.Text,46+half,569,half-26,25,true);
    var highlights=ReviewComparison.Leaders(rows).Where(l=>l.Available==summary.Players.Length&&l.Value>0&&l.Players.Contains(p)).ToArray();
    for(int i=0;i<highlights.Length&&i<4;i++)WriteText(g,highlights[i].Label+" · "+N(highlights[i].Value),13,WorkspaceSkin.Teal,46+half,599+i*20,half-28,20);
    if(highlights.Length==0)WriteText(g,ScoutProfileData.Missing,13,WorkspaceSkin.Muted,46+half,599,half-28,22);
-   DrawIncrements(g,record,new RectangleF(16,710,W-32,177));
+   bool columns=W>=760;
+   DrawIncrements(g,record,new RectangleF(16,710,columns?half:W-32,181));
+   DrawDamageSources(g,entry,new RectangleF(columns?32+half:16,columns?710:905,columns?half:W-32,158));
+  }
+  void DrawDamageSources(Graphics g,ReviewParticipant entry,RectangleF box){
+   Plate(g,box,true);
+   WriteText(g,T("Damage by source","Урон по источникам"),16,WorkspaceSkin.Text,box.X+13,box.Y+11,box.Width-27,25,true);
+   WriteText(g,T("Damage matrix · linked opponents","Матрица урона · подтверждённые соперники команды"),10,WorkspaceSkin.Muted,box.X+13,box.Y+37,box.Width-27,18);
+   var source=entry==null||data==null||!data.VerifiedDamageMatrix||data.DamageSources==null?new ReviewDamageSource[0]:
+    data.DamageSources.Where(s=>s.Slot==entry.Slot).OrderByDescending(s=>s.Amount).ToArray();
+   if(source.Length==0){WriteText(g,ScoutProfileData.Missing,12,WorkspaceSkin.Muted,box.X+13,box.Y+68,box.Width-28,22);return;}
+   long maximum=source.Max(s=>s.Amount);
+   for(int i=0;i<source.Length&&i<4;i++){
+    var row=source[i];
+    string label=row.Category=="weapon"?T("Bullets","Пули"):row.Category=="melee"?T("Melee","Ближний бой"):
+     row.Category=="ability"?T("Abilities","Способности"):T("Miscellaneous","Прочее");
+    float y=box.Y+60+i*21;
+    Color color=row.Category=="ability"?WorkspaceSkin.Violet:row.Category=="weapon"?WorkspaceSkin.Gold:WorkspaceSkin.Teal;
+    WriteText(g,label,11,WorkspaceSkin.Muted,box.X+13,y,box.Width*.29f,19);
+    Meter(g,box.X+box.Width*.33f,y+7,box.Width*.43f,maximum>0?(double?)row.Amount/maximum:null,color);
+    WriteText(g,N(row.Amount),11,color,box.X+box.Width*.80f,y,box.Width*.20f-8,19,true);
+   }
   }
   void DrawRival(Graphics g,string label,ReviewDamage[] links,bool dealt,RectangleF box){
    Plate(g,box);
@@ -95,10 +129,12 @@ namespace DeadlockOverlay {
     .Where(pair=>pair!=null&&pair.Item1>=0&&pair.Item2<=record.Seconds).ToArray();
    if(intervals.Length==0){WriteText(g,ScoutProfileData.Missing,13,WorkspaceSkin.Muted,box.X+15,box.Y+55,box.Width-28,25);return;}
    float width=(box.Width-39)/Math.Max(1,intervals.Length);long max=Math.Max(1,intervals.Max(p=>p.Item3));
+   var peak=intervals.OrderByDescending(p=>p.Item3).First();
+   WriteText(g,Clock(peak.Item1)+" – "+Clock(peak.Item2)+" · "+N(peak.Item3),11,WorkspaceSkin.Gold,box.X+14,box.Y+37,box.Width-28,18);
    for(int i=0;i<intervals.Length;i++){
     var interval=intervals[i];float x=box.X+18+i*width,bar=(float)(interval.Item3*80d/max);
     if(bar>0)Theme.Fill(g,interval.Item3==max?WorkspaceSkin.Gold:WorkspaceSkin.Teal,new RectangleF(x,box.Bottom-35-bar,Math.Max(1,width-7),bar),2);
-    if(width>=44)WriteText(g,Clock(interval.Item2),10,WorkspaceSkin.Muted,x,box.Bottom-27,width-5,19);
+    if(width>=32)WriteText(g,Clock(interval.Item2),9,WorkspaceSkin.Muted,x,box.Bottom-27,width-3,19);
     hints.Add(new KeyValuePair<RectangleF,string>(new RectangleF(x,box.Bottom-116,width,90),Clock(interval.Item1)+" – "+Clock(interval.Item2)+" · "+N(interval.Item3)));
    }
   }
@@ -119,35 +155,50 @@ namespace DeadlockOverlay {
     WriteText(g,N(best.Score,true)+" "+best.Grade,34,WorkspaceSkin.Victory,W-198,58,168,54,true);
     hits.Add(new KeyValuePair<RectangleF,Player>(new RectangleF(16,16,W-32,185),p));
    }
-   float y=218;
+   var cards=new List<Tuple<string,Player,string,Color,string>>();
    foreach(int team in new[]{2,3}){
     var top=rows.FirstOrDefault(r=>r.Player.Team==team&&r.Score.HasValue);
-    if(top!=null)DrawLeader(g,Patrons.Name(team)+" · "+T("Team MVP","MVP команды"),top.Player,N(top.Score,true),y,Team(team));
-    y+=66;
+    if(top!=null)cards.Add(Tuple.Create(Patrons.Name(team)+" · "+T("Team MVP","MVP команды"),top.Player,N(top.Score,true),Team(team),
+      SummaryView.Strength(top)));
    }
    foreach(var leader in ReviewComparison.Leaders(rows).Where(r=>r.Unit!=" pts"&&r.Unit!=" баллов").Concat(
     new[]{ReviewComparison.TeamDamageLeader(summary.Players)}.Where(r=>r!=null))){
     if(leader.Value<=0)continue;
-    string count=leader.Available==summary.Players.Length?"":T(" · known "," · известны ")+leader.Available+"/"+summary.Players.Length;
-    DrawLeader(g,leader.Label+count,leader.Players[0],N(leader.Value,leader.Unit=="%")+leader.Unit,y,WorkspaceSkin.Teal,
-     leader.Players.Length>1?string.Join(T(", ",", "),leader.Players.Select(DisplayName)):null);
-    y+=66;
+    string reason=leader.Players.Length>1?T("Joint lead","Совместное лидерство")+" · "+string.Join(", ",leader.Players.Select(DisplayName)):
+     leader.Available==summary.Players.Length?T("Highest recorded value","Наибольшее записанное значение"):
+      leader.Available+"/"+summary.Players.Length+" "+T("stat lines available","строк с данными");
+    cards.Add(Tuple.Create(leader.Label,leader.Players[0],N(leader.Value,leader.Unit=="%")+leader.Unit,WorkspaceSkin.Teal,reason));
    }
-   Plate(g,new RectangleF(16,y,W-32,141));
-   WriteText(g,T("Score methodology","Методика индекса"),16,WorkspaceSkin.Muted,30,y+9,W-60,27,true);
+   float y=218,w=(W-48)/2;
+   for(int i=0;i<cards.Count;i++){
+    var c=cards[i];var box=new RectangleF(16+(i%2)*(w+16),y+(i/2)*85,w,75);
+    DrawLeader(g,c.Item1,c.Item2,c.Item3,c.Item4,c.Item5,box);
+   }
+   y+=((cards.Count+1)/2)*85;
+   Plate(g,new RectangleF(16,y,W-32,145));
+   WriteText(g,T("Deadlock Helper impact methodology","Методика индекса Deadlock Helper"),16,WorkspaceSkin.Muted,30,y+9,W-60,27,true);
    using(var brush=new SolidBrush(WorkspaceSkin.Muted))using(var font=new Font("Segoe UI",12,GraphicsUnit.Pixel))
-    g.DrawString(ImpactProcessor.Explanation,font,brush,new RectangleF(30,y+42,W-60,95));
+    g.DrawString(ImpactProcessor.Explanation,font,brush,new RectangleF(30,y+42,W-60,98));
   }
-  void DrawLeader(Graphics g,string title,Player p,string amount,float y,Color tone,string shared=null){
-   float width=W-32;Plate(g,new RectangleF(16,y,width,59));
-   Portrait(g,p,new RectangleF(30,y+9,40,40));
-   WriteText(g,title,11,WorkspaceSkin.Muted,81,y+8,width*.50f,19);
-   WriteText(g,shared??DisplayName(p)+" · "+p.HeroName,15,WorkspaceSkin.Text,81,y+27,width*.66f,25,true);
-   WriteText(g,amount,17,tone,W-210,y+19,181,28,true);
-   hits.Add(new KeyValuePair<RectangleF,Player>(new RectangleF(16,y,width,59),p));
+  void DrawLeader(Graphics g,string title,Player player,string amount,Color tone,string reason,RectangleF box){
+   Plate(g,box,true);
+   Portrait(g,player,new RectangleF(box.X+11,box.Y+11,40,40));
+   WriteText(g,title,10,WorkspaceSkin.Muted,box.X+60,box.Y+7,box.Width-70,20);
+   WriteText(g,DisplayName(player),14,WorkspaceSkin.Text,box.X+60,box.Y+26,Math.Max(20,box.Width*.60f-66),22,true);
+   WriteText(g,amount,14,tone,box.X+box.Width*.61f,box.Y+26,box.Width*.39f-8,23,true);
+   WriteText(g,reason,10,WorkspaceSkin.Muted,box.X+60,box.Y+51,box.Width-70,19);
+   hits.Add(new KeyValuePair<RectangleF,Player>(box,player));
+   hints.Add(new KeyValuePair<RectangleF,string>(box,title+" · "+amount+"\n"+reason));
   }
   IGrouping<int,ReviewParticipant>[] Lanes(){return data==null?new IGrouping<int,ReviewParticipant>[0]:data.Players.Where(p=>p.AssignedLane.HasValue)
    .GroupBy(p=>p.AssignedLane.Value).OrderBy(p=>p.Key).ToArray();}
+  static string LaneName(int lane){
+   switch(lane){
+    case 1:return T("Yellow lane","Жёлтая линия");case 3:return T("Green lane","Зелёная линия");
+    case 4:return T("Blue lane","Синяя линия");case 6:return T("Purple lane","Фиолетовая линия");
+    default:return T("Recorded lane assignment","Стартовое назначение");
+   }
+  }
   void DrawLanes(Graphics g){
    var lanes=Lanes();if(lanes.Length==0){Empty(g,T("No starting lane assignments were recorded.","Стартовое распределение линий не записано."));return;}
    WriteText(g,T("Starting assignments · first measured checkpoint", "Стартовое распределение · первый записанный срез"),
@@ -158,7 +209,7 @@ namespace DeadlockOverlay {
    foreach(var lane in lanes){
     var first=lane.Where(p=>p.Team==2).ToArray();var second=lane.Where(p=>p.Team==3).ToArray();
     Plate(g,new RectangleF(16,top,W-32,350));
-    WriteText(g,T("Assignment ","Назначение ")+lane.Key,18,WorkspaceSkin.Text,31,top+12,W-62,29,true);
+    WriteText(g,LaneName(lane.Key),18,WorkspaceSkin.Text,31,top+12,W-62,29,true);
     for(int side=0;side<2;side++){
      float left=side==0?32:W*.60f;
      WriteText(g,Patrons.Name(side+2),13,Team(side+2),left,top+51,W*.36f,22,true);
@@ -212,7 +263,10 @@ namespace DeadlockOverlay {
      var p=AtSlot(groups[j].Key);var rect=new RectangleF(x+35*j,y+90,29,32);
      if(p==null)continue;
      Portrait(g,p,rect);
-     hints.Add(new KeyValuePair<RectangleF,string>(rect,DisplayName(p)+" · "+string.Join(", ",groups[j].Select(v=>Clock(v.Minute*60)))));
+     var minutes=new HashSet<int>(groups[j].Select(v=>v.Minute));
+     using(var ink=new SolidBrush(Team(p.Team)))foreach(int minute in minutes)g.FillRectangle(ink,rect.X+(minute-1)*4,rect.Bottom+6,3,4);
+     var target=rect;target.Height+=15;
+     hints.Add(new KeyValuePair<RectangleF,string>(target,DisplayName(p)+" · "+string.Join(", ",minutes.OrderBy(m=>m).Select(m=>Clock(m*60)))));
     }
    }
    return height;
@@ -231,7 +285,16 @@ namespace DeadlockOverlay {
    var metrics=new Func<ReviewSample,long?>[]{s=>s.Souls,s=>s.Damage,s=>s.Objectives,s=>s.Healing,s=>s.Kills,s=>s.Deaths};
    if(graphMetric>0){
     var full=new RectangleF(16,99,W-32,325);
-    if(graphMetric==7)DrawGraph(g,T("Team economy difference","Разница экономики команд"),full,TeamEconomy(),null,s=>s.Souls,data.Duration);
+    if(graphMetric==8){
+     Func<ReviewSample,long?>[] values={v=>v.Souls,v=>v.Damage,v=>v.Objectives,v=>v.Healing};
+     bool sideBySide=W>=760;float gw=sideBySide?(W-46)/2:W-32;
+     var left=SumTeam(2);var right=SumTeam(3);
+     for(int i=0;i<values.Length;i++){
+      var box=new RectangleF(16+(sideBySide?i%2*(gw+14):0),99+(sideBySide?i/2:i)*196,gw,184);
+      DrawGraph(g,HumanMetrics[i],box,left,right,values[i],data.Duration,true);
+     }
+    }
+    else if(graphMetric==7)DrawGraph(g,T("Team economy difference","Разница экономики команд"),full,TeamEconomy(),null,s=>s.Souls,data.Duration);
     else {int i=graphMetric-1;DrawGraph(g,HumanMetrics[i],full,selected.Detail.Timeline,compare==null?null:compare.Detail.Timeline,metrics[i],data.Duration);}
     return;
    }
@@ -252,18 +315,33 @@ namespace DeadlockOverlay {
    return last!=null&&(p.Kills.HasValue&&last.Kills.HasValue&&p.Kills!=last.Kills||
     p.Deaths.HasValue&&last.Deaths.HasValue&&p.Deaths!=last.Deaths||p.Assists.HasValue&&last.Assists.HasValue&&p.Assists!=last.Assists);
   }
+  ReviewSample[] SumTeam(int team){
+   var teamPlayers=data.Players.Where(p=>p.Team==team).ToArray();
+   if(teamPlayers.Length!=6)return new ReviewSample[0];
+   return teamPlayers.SelectMany(p=>p.Detail.Timeline.Where(s=>s.Second<=data.Duration))
+    .GroupBy(s=>s.Second).Where(group=>group.Count()==6).OrderBy(group=>group.Key).Select(group=>{
+     var sample=group.ToArray();
+     return new ReviewSample{Second=group.Key,Souls=SumRecorded(sample,s=>s.Souls),Damage=SumRecorded(sample,s=>s.Damage),
+      Objectives=SumRecorded(sample,s=>s.Objectives),Healing=SumRecorded(sample,s=>s.Healing)};
+    }).ToArray();
+  }
+  static long? SumRecorded(ReviewSample[] source,Func<ReviewSample,long?> value){
+   return source.All(s=>value(s).HasValue)?(long?)source.Sum(s=>value(s).Value):null;
+  }
   ReviewSample[] TeamEconomy(){
-   if(data.Players.Length!=12||data.Players.Count(p=>p.Team==2)!=6)return new ReviewSample[0];
-   var groups=data.Players.SelectMany(p=>p.Detail.Timeline.Where(s=>s.Souls.HasValue&&s.Second<=data.Duration)
-    .Select(s=>new{p.Team,Sample=s})).GroupBy(e=>e.Sample.Second);
-   return groups.Where(ts=>ts.Count()==12&&ts.Count(p=>p.Team==2)==6)
-    .Select(ts=>new ReviewSample{Second=ts.Key,Souls=ts.Sum(e=>(e.Team==2?1:-1)*e.Sample.Souls.Value)}).OrderBy(ts=>ts.Second).ToArray();
+   var second=SumTeam(3).Where(t=>t.Souls.HasValue).ToDictionary(t=>t.Second,t=>t.Souls);
+   return SumTeam(2).Where(t=>t.Souls.HasValue&&second.ContainsKey(t.Second)).
+    Select(t=>new ReviewSample{Second=t.Second,Souls=t.Souls-second[t.Second]}).ToArray();
   }
   void DrawLegend(Graphics g,Player first,Player second,float y){
-   WriteText(g,"●  "+DisplayName(first),13,WorkspaceSkin.Teal,18,y,W/2-28,21);
-   if(second!=null)WriteText(g,"●  "+DisplayName(second),13,WorkspaceSkin.Blue,W/2+8,y,W/2-26,21);
+   if(graphMetric==8){
+    WriteText(g,"● Hidden King     ● Archmother",13,WorkspaceSkin.Text,18,y,W*.55f-26,21);
+   }else{
+    WriteText(g,"●  "+DisplayName(first),13,WorkspaceSkin.Teal,18,y,W*.29f-16,21);
+    if(second!=null)WriteText(g,"◆  "+DisplayName(second),13,WorkspaceSkin.Blue,W*.30f,y,W*.26f-10,21);
+   }
   }
-  void DrawGraph(Graphics g,string label,RectangleF box,ReviewSample[] first,ReviewSample[] second,Func<ReviewSample,long?> value,int duration){
+  void DrawGraph(Graphics g,string label,RectangleF box,ReviewSample[] first,ReviewSample[] second,Func<ReviewSample,long?> value,int duration,bool teams=false){
    Plate(g,box,true);
    WriteText(g,label,15,WorkspaceSkin.Text,box.X+13,box.Y+11,box.Width-26,24,true);
    Func<ReviewSample[],ReviewSample[]> known=src=>(src??new ReviewSample[0]).Where(s=>s.Second>=0&&s.Second<=duration&&value(s).HasValue).ToArray();
@@ -271,6 +349,8 @@ namespace DeadlockOverlay {
    if(points.Length==0){WriteText(g,ScoutProfileData.Missing,13,WorkspaceSkin.Muted,box.X+14,box.Y+65,box.Width-28,24);return;}
    long lo=Math.Min(0,points.Min(s=>value(s).Value)),hi=Math.Max(1,points.Max(s=>value(s).Value));
    float left=box.X+63,top=box.Y+44,w=box.Width-89,h=box.Height-78;
+   var plot=new GraphPlot{Area=new RectangleF(left,top,w,h),Label=label,First=teams?WorkspaceSkin.Gold:WorkspaceSkin.Teal,Second=WorkspaceSkin.Blue};
+   plots.Add(plot);
    using(var pen=new Pen(WorkspaceSkin.Elevated))for(int i=0;i<=3;i++){
     float y=top+h*i/3f;
     g.DrawLine(pen,left,y,left+w,y);
@@ -279,10 +359,11 @@ namespace DeadlockOverlay {
    for(int i=0;i<=4;i++)WriteText(g,Clock(duration*i/4),10,WorkspaceSkin.Muted,left+w*i/4-12,top+h+9,46,16);
    for(int pass=0;pass<2;pass++){
     var source=pass==0?a:b;
-    using(var brush=new SolidBrush(pass==0?WorkspaceSkin.Teal:WorkspaceSkin.Blue))foreach(var sample in source){
+    using(var brush=new SolidBrush(pass==0?plot.First:plot.Second))foreach(var sample in source){
      float px=left+w*sample.Second/duration,py=top+h*(float)((hi-value(sample).Value)/(double)(hi-lo));
-     g.FillEllipse(brush,px-3.5f,py-3.5f,7,7);
-     hints.Add(new KeyValuePair<RectangleF,string>(new RectangleF(px-7,py-7,14,14),Clock(sample.Second)+" · "+label+" · "+N(value(sample))));
+     if(pass==0)g.FillEllipse(brush,px-3.5f,py-3.5f,7,7);
+     else g.FillPolygon(brush,new[]{new PointF(px,py-4),new PointF(px+4,py),new PointF(px,py+4),new PointF(px-4,py)});
+     plot.Points.Add(new GraphPoint{Second=sample.Second,Series=pass,Value=value(sample).Value,Location=new PointF(px,py)});
     }
    }
   }

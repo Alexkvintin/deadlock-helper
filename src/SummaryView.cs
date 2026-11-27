@@ -67,6 +67,7 @@ namespace DeadlockOverlay {
         protected override bool ShowWithoutActivation{get{return true;}}
         readonly PlayerMemory memory;
         readonly Action<SummaryWindow,Player> openProfile;
+        readonly Button exportButton;
         public MatchReviewCenter Center{get;private set;}
         Panel detailPane;
         MatchSummary current;
@@ -80,19 +81,22 @@ namespace DeadlockOverlay {
             Center=new MatchReviewCenter(summary,visualSettings,openProfile==null?(Action<Player>)null:p=>openProfile(this,p),
                 memory==null?(Action<Player>)null:p=>PlayerMemoryWindow.Edit(this,memory,p.AccountId,p.Name,ScoutView.Rank(p.RankBadge??0)));
             Center.RecordedDetails+=OpenPlayer;
-            var report=new Button{Text=L.Choose("Open HTML report","Открыть HTML-отчёт"),Dock=DockStyle.Bottom,Height=37};
-            WorkspaceSkin.ButtonStyle(report);
-            report.Click+=(s,e)=>{
+            exportButton=new Button{Text=L.Choose("Open HTML report","Открыть HTML-отчёт"),Dock=DockStyle.Bottom,Height=37};
+            WorkspaceSkin.ButtonStyle(exportButton);
+            exportButton.Click+=(s,e)=>{
                 if(string.IsNullOrEmpty(current.SavedPath)||!File.Exists(current.SavedPath))current.Save();
                 System.Diagnostics.Process.Start(current.SavedPath);
             };
-            Controls.Add(Center);Controls.Add(report);current=summary;SetTitle();
+            Controls.Add(Center);Controls.Add(exportButton);current=summary;SetTitle();
+        }
+        internal void Localize(){
+            SetTitle();exportButton.Text=L.Choose("Open HTML report","Открыть HTML-отчёт");Center.Localize();
         }
         void SetTitle(){Text=L.Choose("Deadlock · Match Review ","Deadlock · Разбор матча ")+current.MatchId;}
         public void UpdateSummary(MatchSummary summary){
             var player=detailPlayer==null||summary.MatchId!=current.MatchId?null:summary.Players.FirstOrDefault(p=>
                 p.Slot==detailPlayer.Slot&&p.Team==detailPlayer.Team&&p.AccountId==detailPlayer.AccountId&&p.Hero==detailPlayer.Hero);
-            ReturnToMatch();current=summary;Center.UpdateMatch(summary);SetTitle();
+            ReturnToMatch();current=summary;Center.UpdateMatch(summary);Localize();
             if(player!=null)OpenPlayer(player);
         }
         public void OpenPlayer(Player player){

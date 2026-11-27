@@ -14,6 +14,7 @@ namespace DeadlockOverlay {
    Text=ColorToken("text",0xf4ecdd),Muted=ColorToken("muted",0xb2bec4),Gold=ColorToken("gold",0xe4ba7a),
    Teal=ColorToken("teal",0x7edacb),Danger=ColorToken("danger",0xf49b9b),Warning=ColorToken("warning",0xebc482),
    Victory=ColorToken("victory",0x8addae),Copper=ColorToken("copper",0xbc865d),Blue=ColorToken("blue",0xa7c9ee),
+   Violet=ColorToken("violet",0xc6b4fb),
    Shadow=Color.FromArgb(51,0,0,0);
   public static readonly int Radius=SizeToken("corner-card",12),ControlRadius=SizeToken("corner-control",9),
    Gap=SizeToken("space-2",8),ControlHeight=SizeToken("control-height",38);
@@ -35,6 +36,10 @@ namespace DeadlockOverlay {
    Theme.Fill(g,Shadow,new RectangleF(rect.X,rect.Y+2,rect.Width,rect.Height),Radius);
    Theme.Fill(g,selected?Elevated:Translucent(settings),rect,Radius);
    using(var path=Theme.Round(rect,Radius))using(var pen=new Pen(Color.FromArgb(selected?210:100,selected?Gold:Border)))g.DrawPath(pen,path);
+  }
+  internal static void ReviewPanel(Graphics g,RectangleF box,bool dense){
+   Theme.Fill(g,dense?Solid:Color.FromArgb(229,Background),box,Radius);
+   using(var shape=Theme.Round(box,Radius))using(var edge=new Pen(Color.FromArgb(dense?56:36,Border)))g.DrawPath(edge,shape);
   }
   public static void ButtonStyle(Button button,bool primary=false){
    button.UseVisualStyleBackColor=false;button.FlatStyle=FlatStyle.Flat;
