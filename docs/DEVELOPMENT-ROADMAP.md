@@ -116,3 +116,9 @@ Native rail painting is isolated from parent transparency. Match Review now supp
 The Windows x64 build is `G:/OwerLock/artifacts/DeadlockHelper-1.9.0-dev`. See [Match Intelligence 1.9](MATCH-INTELLIGENCE-1.9.md) for desktop validation, the exact timing sources and the local screenshots.
 
 Future work requires historical outcome baselines, independently verified lane opponents, stronger inventory semantics and additional demo header codecs. Live frame-time and resource validation remain pending. Exact map version will continue to gate the use of artwork.
+
+### Replay 2.0 and Match Review polish in 1.9.1-dev
+
+The Windows x64 build is `G:/OwerLock/artifacts/DeadlockHelper-1.9.1-dev`. Review now has event-based playback and a virtualized journal, zoom and following, scoped trails, synchronized graph cursors, selected intervals, team series and verified damage-source rolls. The existing match cache supports known and incomplete recordings.
+
+See [Replay 2.0 and Match Review 1.9.1](REPLAY-2.0-1.9.1.md) for native screenshots, resource measurements and limitations. Next validation covers live frame times, physical mixed-DPI movement, older map headers and full inventory semantics.

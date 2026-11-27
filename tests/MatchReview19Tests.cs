@@ -234,7 +234,8 @@ static class MatchReview19Tests {
    }
    GC.Collect();GC.WaitForPendingFinalizers();
    int afterHandles=GetGuiResources(processHandle,0);
-   Check(afterHandles<=beforeHandles+24,"repeated replay, graph and compare navigation has bounded GDI usage");
+   GC.KeepAlive(process);
+   Check(beforeHandles>0&&afterHandles>0&&afterHandles<=beforeHandles+24,"repeated replay, graph and compare navigation has bounded GDI usage");
    Console.WriteLine("GDI handles before/after 48 route changes: {0}/{1}.",beforeHandles,afterHandles);
    center.ShowRoute("player");
    var commands=Get<FlowLayoutPanel>(center,"actions");commands.Controls.OfType<Button>().Single(b=>b.Text=="Open profile").PerformClick();
@@ -243,7 +244,7 @@ static class MatchReview19Tests {
    Until(()=>center.Recorded!=null&&center.Positions!=null);
    Check(center.Recorded.Match==center.Positions.Match&&center.Recorded.Match==134319322&&center.SelectedPlayer!=summary.Players[0],
     "switching real matches pairs the correct clock, roster and position cache");
-   L.Language="ru";Call(report,"Localize");Capture(report,"13e-replay-second-match-ru");
+   L.Language="ru";Call(report,"Localize");Call(replay,"SetSecond",480,true);Capture(report,"13e-replay-second-match-ru");
    report.UpdateSummary(partial);center.ShowRoute("summary");Capture(report,"14-review-partial-qhd-ru");
    center.ShowRoute("replay");Capture(report,"15-replay-unavailable-qhd-ru");
    Check(center.Positions==null&&center.SelectedPlayer.AccountId==partial.Players[0].AccountId,"other match clears old replay and selected identity");

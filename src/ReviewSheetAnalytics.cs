@@ -276,10 +276,12 @@ namespace DeadlockOverlay {
    if(selected==null||selected.Detail.Timeline.Length==0){
     Empty(g,T("No measured checkpoints for this player.","У этого игрока нет записанных срезов."));return;
    }
-   WriteText(g,T("Measured checkpoints","Записанные срезы")+"  ·  "+DisplayName(primary)+(secondary==null?"":" / "+DisplayName(secondary)),
-    19,WorkspaceSkin.Text,18,10,W-36,35,true);
+   string heading=graphMetric==8?T("Team totals · recorded checkpoints","Командные итоги · записанные срезы"):
+    graphMetric==7?T("Team economy · recorded checkpoints","Экономика команд · записанные срезы"):
+    T("Measured checkpoints","Записанные срезы")+"  ·  "+DisplayName(primary)+(secondary==null?"":" / "+DisplayName(secondary));
+   WriteText(g,heading,19,WorkspaceSkin.Text,18,10,W-36,35,true);
    DrawLegend(g,primary,secondary,47);
-   if(DifferentScoreboard(primary,selected)||DifferentScoreboard(secondary,compare))
+   if(graphMetric!=7&&graphMetric!=8&&(DifferentScoreboard(primary,selected)||DifferentScoreboard(secondary,compare)))
     WriteText(g,T("Last recorded K/D/A differs from the final scoreboard for a selected player.",
      "Последний записанный K/D/A выбранного игрока отличается от итоговой таблицы."),12,WorkspaceSkin.Warning,18,73,W-40,23);
    var metrics=new Func<ReviewSample,long?>[]{s=>s.Souls,s=>s.Damage,s=>s.Objectives,s=>s.Healing,s=>s.Kills,s=>s.Deaths};
@@ -334,8 +336,9 @@ namespace DeadlockOverlay {
     Select(t=>new ReviewSample{Second=t.Second,Souls=t.Souls-second[t.Second]}).ToArray();
   }
   void DrawLegend(Graphics g,Player first,Player second,float y){
-   if(graphMetric==8){
-    WriteText(g,"● Hidden King     ● Archmother",13,WorkspaceSkin.Text,18,y,W*.55f-26,21);
+   if(graphMetric==8||graphMetric==7){
+    WriteText(g,"● Hidden King",13,WorkspaceSkin.Gold,18,y,W*.25f,21);
+    WriteText(g,"◆ Archmother",13,WorkspaceSkin.Blue,W*.28f,y,W*.25f,21);
    }else{
     WriteText(g,"●  "+DisplayName(first),13,WorkspaceSkin.Teal,18,y,W*.29f-16,21);
     if(second!=null)WriteText(g,"◆  "+DisplayName(second),13,WorkspaceSkin.Blue,W*.30f,y,W*.26f-10,21);
