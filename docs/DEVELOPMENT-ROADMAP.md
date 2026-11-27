@@ -122,3 +122,9 @@ Future work requires historical outcome baselines, independently verified lane o
 The Windows x64 build is `G:/OwerLock/artifacts/DeadlockHelper-1.9.1-dev`. Review now has event-based playback and a virtualized journal, zoom and following, scoped trails, synchronized graph cursors, selected intervals, team series and verified damage-source rolls. The existing match cache supports known and incomplete recordings.
 
 See [Replay 2.0 and Match Review 1.9.1](REPLAY-2.0-1.9.1.md) for native screenshots, resource measurements and limitations. Next validation covers live frame times, physical mixed-DPI movement, older map headers and full inventory semantics.
+
+### Replay Intelligence and Match Review UX 1.10.0-dev
+
+Delivered Replay 2.1 with cursor zoom, sampled heatmaps, five event bands, time-range filtering, linked combat participants and inferred nearby-kill clusters. The selected hero, replay event and comparison identities stay separate. Player Stats includes economy share and confirmed named damage sources; MVP compares team leaders without changing the score formula. Graphs use targeted hover invalidation and observed endpoint differences. Lanes adds early measured economies for assigned cohorts.
+
+The production Windows x64 build is `G:/OwerLock/artifacts/DeadlockHelper-1.10.0-dev`; 1.9.1 remains available. See [Replay 2.1 verification and limitations](REPLAY-2.1-1.10.md) for the native real-match evidence (482 checks), supporting regression (888 checks), resource measurements and comparison screenshots. Next priorities are controlled live frame-time validation, longer playback, mixed physical DPI, historical map codecs, and verified inventory and lane semantics. No GitHub release was published.
