@@ -132,6 +132,7 @@ static class MatchReview19Tests {
    "healing and mitigation are excluded from damage source totals");
   var necro=data.Player(summary.Players[0]);
   Check(data.DamageSources.Single(x=>x.Slot==necro.Slot&&x.Category=="weapon").Amount==8512,"bullet rollup excludes targets outside the verified opposing roster");
+  Check(data.VerifiedNamedDamageSources&&data.NamedDamageSources.Any(s=>s.Slot==necro.Slot&&s.Category=="ability_necro_hauntingskull"&&s.Amount>0),"named damage retained separately without changing aggregate rollup");
  }
  static void Review(Screen fhd,Screen qhd,MatchSummary summary,MatchSummary partial,MatchSummary secondMatch){
   var prefs=new Settings{Language="en",Scout=new ScoutOptions{Network=false,AutoOpen=false}};prefs.Validate();
@@ -145,6 +146,9 @@ static class MatchReview19Tests {
    var board=Get<Control>(center,"board");Get<Control>(board,"sheet");
    Call(center,"Sort",6);Check(Get<int>(center,"sortColumn")==6,"compact table changes sorting");
    center.OpenPlayer(summary.Players[0]);Capture(report,"07-player-stats-fhd");
+   var catalogue=Get<ReviewAssets>(center,"catalogue");Until(()=>catalogue.CatalogueRevision>0);
+   Check(catalogue.DamageAbilities(center.Recorded.Player(summary.Players[0]),center.Recorded).Any(a=>a.ClassName=="ability_necro_hauntingskull"&&a.Hero==summary.Players[0].Hero),"exact hero and catalogue class link recorded ability damage even when ability_stats is absent");
+   board.GetType().GetProperty("Offset").SetValue(board,400);Capture(report,"07b-player-analytics-fhd");board.GetType().GetProperty("Offset").SetValue(board,0);
    center.SelectComparison(summary.Players[6]);center.ShowRoute("graphs");Capture(report,"10-graphs-fhd");
    var sheet=Get<Control>(board,"sheet");
    var plots=(System.Collections.IList)Get<object>(sheet,"plots");
@@ -172,6 +176,7 @@ static class MatchReview19Tests {
    Console.WriteLine("Observed "+observations.Length+" unambiguous player-minute windows near mapped routes.");
    Check(observations.Length==68&&observations.All(a=>a.Samples>=28&&a.Minute>=1&&a.Minute<8),"real recorded dwell near versioned map routes");
    Capture(report,"09-lanes-fhd");
+   board.GetType().GetProperty("Offset").SetValue(board,300);Capture(report,"09b-lane-economy-fhd");board.GetType().GetProperty("Offset").SetValue(board,0);
    Place(report,qhd,new Size(1530,1050));center.ShowRoute("replay");
    object replay=Get<object>(center,"replay"),map=Get<object>(replay,"map");
    Until(()=> (int)map.GetType().GetProperty("MapBuild").GetValue(map)==6860);
@@ -189,6 +194,14 @@ static class MatchReview19Tests {
    int eventTime=Get<ReplayEntry[]>(marker,"Events")[0].Second;
    Call(slider,"OnMouseDown",new MouseEventArgs(MouseButtons.Left,1,(int)(markerBox.Left+markerBox.Width/2),(int)(markerBox.Top+markerBox.Height/2),0));
    Check(playhead()==eventTime,"clicking a timeline marker seeks to its logged time");
+   var kill=entries.First(e=>e.Kill);
+   Call(replay,"SelectEvent",kill);Check(playhead()==kill.Second&&ReferenceEquals(Get<ReplayEntry>(replay,"activeEvent"),kill),"exact kill is selected at its recorded time");
+   Check(ReferenceEquals(map.GetType().GetProperty("Selected").GetValue(map),kill.Actor),"kill selects recorded attacker");
+   Call(slider,"SelectRange",300,600);Check(Get<ReplayEntry[]>(replay,"shown").All(e=>e.Second>=300&&e.Second<=600),"range filters journal and timeline");
+   Call(replay,"ToggleRange");
+   Call(map,"ShowHeat",true);Check(Get<int[,]>(map,"heat").Cast<int>().Sum()>0,"real recorded samples produce heatmap");
+   Capture(report,"13f-replay-heat-qhd");Call(map,"ShowHeat",false);
+   var clashes=Get<ReplayClash[]>(replay,"clashes");Check(clashes.All(c=>c.Events.Length>=2&&c.End-c.Start<=25),"clash markers use bounded verified deaths");
    Call(replay,"SetSecond",464,true);
    var filter=Get<Control>(replay,"filter");
    Call(filter,"SetSelection",1);
@@ -207,8 +220,8 @@ static class MatchReview19Tests {
    var process=Process.GetCurrentProcess();
    Func<int> paints=()=> (int)map.GetType().GetProperty("PaintCount").GetValue(map);
    int firstPaint=paints();var cpu=process.TotalProcessorTime;
-   Call(replay,"Toggle");Wait(3000);process.Refresh();
-   Console.WriteLine("Replay playing / 3 s: CPU {0:F1} ms, working set {1} MiB, map paints {2}.",(process.TotalProcessorTime-cpu).TotalMilliseconds,process.WorkingSet64/(1024*1024),paints()-firstPaint);
+   Call(replay,"Toggle");Wait(15000);process.Refresh();
+   Console.WriteLine("Replay playing / 15 s: CPU {0:F1} ms, working set {1} MiB, map paints {2}.",(process.TotalProcessorTime-cpu).TotalMilliseconds,process.WorkingSet64/(1024*1024),paints()-firstPaint);
    Check(playhead()>initial,"play advances from wall time");
    Call(replay,"Toggle");int paused=playhead();firstPaint=paints();cpu=process.TotalProcessorTime;Wait(3000);process.Refresh();
    Console.WriteLine("Replay paused / 3 s: CPU {0:F1} ms, working set {1} MiB, map paints {2}.",(process.TotalProcessorTime-cpu).TotalMilliseconds,process.WorkingSet64/(1024*1024),paints()-firstPaint);
@@ -222,8 +235,11 @@ static class MatchReview19Tests {
    report.Size=new Size(1280,720);center.ShowRoute("replay");Call(replay,"SetSecond",465,true);Capture(report,"13c-replay-1280");
    var railPanel=Get<Panel>(replay,"side");
    Check(railPanel.Right<=((Control)replay).Width&&railPanel.Width>200,"replay side panel remains inside 1280px window");
+   var selectedMap=(Player)map.GetType().GetProperty("Selected").GetValue(map);
+   var rosterFilter=Get<Control>(replay,"roster");Check((int)rosterFilter.GetType().GetProperty("SelectedIndex").GetValue(rosterFilter)==Array.IndexOf(summary.Players,selectedMap),"roster and replay card remain consistent after route changes");
    report.WindowState=FormWindowState.Maximized;Wait(160);Capture(report,"13d-replay-maximized");
    report.WindowState=FormWindowState.Normal;
+   map.GetType().GetMethod("Select",new[]{typeof(Player)}).Invoke(map,new object[]{summary.Players[0]});
    center.ShowRoute("graphs");
    Check(center.SelectedPlayer==summary.Players[0]&&center.ComparedPlayer==summary.Players[6]&&center.Compact,"selected players and display mode survive navigation");
    var processHandle=process.Handle;
@@ -259,6 +275,8 @@ static class MatchReview19Tests {
   Check(ReplayMovement.At(set,track,1.75,true,null).Value.X==40&&!ReplayMovement.At(set,track,2.5,true,null).HasValue,"missing positions cannot be bridged");
   Check(!ReplayMovement.At(set,track,.75,true,(a,b)=>b>=.6).HasValue,"observed death hides an earlier position");
   Check(ReplayMovement.At(set,track,3.5,true,null).Value.X==80&&!ReplayMovement.At(set,track,4,true,null).HasValue,"health zero is not a position");
+  Check(ReplayInsights.Heat(set,track,100,0,4).Cast<int>().Sum()==3,"heat counts only observed live positions");
+  Check(ReplayInsights.Heat(set,track,100,1,2).Cast<int>().Sum()==1,"heat respects analysis interval and missing coordinates");
  }
  [STAThread] static void Main(string[] args){
   try{SetProcessDpiAwarenessContext(new IntPtr(-4));}catch{}

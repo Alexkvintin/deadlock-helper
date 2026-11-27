@@ -7,7 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Collections.Generic;
 namespace DeadlockOverlay {
- public sealed class ReviewItem {public long Id;public string Name,Kind,Image;public bool Shop,Ability;}
+ public sealed class ReviewItem {public long Id;public int Hero;public string Name,Kind,Image,ClassName;public bool Shop,Ability;}
  public sealed class ReviewAssets:IDisposable {
   readonly CancellationTokenSource cancel=new CancellationTokenSource();Task worker;public event Action Changed;
   readonly object iconGate=new object();
@@ -16,6 +16,12 @@ namespace DeadlockOverlay {
   volatile Dictionary<long,ReviewItem> items=new Dictionary<long,ReviewItem>();
   public int CatalogueRevision{get{return items.Count>0?1:0;}}
   public ReviewItem Get(long id){ReviewItem item;return items.TryGetValue(id,out item)?item:null;}
+  public ReviewItem[] DamageAbilities(ReviewParticipant player,MatchIntelligence data){
+   if(player==null||data==null||data.NamedDamageSources==null)return new ReviewItem[0];
+   var names=new HashSet<string>(data.NamedDamageSources.Where(s=>s.Slot==player.Slot&&s.Amount>0).Select(s=>s.Category),StringComparer.Ordinal);
+   return items.Values.Where(a=>a.Ability&&names.Contains(a.ClassName)&&(a.Hero==player.Hero||player.AbilityIds.Contains(a.Id)))
+    .GroupBy(a=>a.ClassName,StringComparer.Ordinal).Where(g=>g.Count()==1).Select(g=>g.Single()).ToArray();
+  }
   public void Load(long[] ids,bool online,string language="en"){if(worker!=null)return;onlineAssets=online;worker=Task.Run(()=>{try{
    string folder=Path.Combine(SettingsManager.Folder,"counter-helper");
    bool russian=language=="ru";
@@ -27,7 +33,7 @@ namespace DeadlockOverlay {
     if(json.DeserializeObject(text) is object[]){Directory.CreateDirectory(folder);File.WriteAllText(path,text);}else text=null;
    }catch(WebException){cancel.Token.ThrowIfCancellationRequested();}
    if(text==null&&russian)text=ReadCatalogue(Path.Combine(folder,"items.json"));
-   if(text==null)return;var map=new Dictionary<long,ReviewItem>();foreach(var raw in json.DeserializeObject(text) as object[]??new object[0]){var d=Json.Obj(raw);long id=Json.Number(d,"id")??0;if(id<=0)continue;map[id]=new ReviewItem{Id=id,Name=Json.Str(d,"name"),Kind=Json.Str(d,"item_slot_type"),Ability=Json.Str(d,"type")=="ability",Shop=Json.Str(d,"type")=="upgrade"&&Json.Bool(d,"shopable"),Image=Json.Str(d,"shop_image").Length>0?Json.Str(d,"shop_image"):Json.Str(d,"image")};}items=map;Notify();if(online)DownloadIcons(ids.Distinct().Take(64).ToArray());
+   if(text==null)return;var map=new Dictionary<long,ReviewItem>();foreach(var raw in json.DeserializeObject(text) as object[]??new object[0]){var d=Json.Obj(raw);long id=Json.Number(d,"id")??0;if(id<=0)continue;map[id]=new ReviewItem{Id=id,Hero=(int)(Json.Number(d,"hero")??0),Name=Json.Str(d,"name"),ClassName=Json.Str(d,"class_name"),Kind=Json.Str(d,"item_slot_type"),Ability=Json.Str(d,"type")=="ability",Shop=Json.Str(d,"type")=="upgrade"&&Json.Bool(d,"shopable"),Image=Json.Str(d,"shop_image").Length>0?Json.Str(d,"shop_image"):Json.Str(d,"image")};}items=map;Notify();if(online)DownloadIcons(ids.Distinct().Take(64).ToArray());
   }catch(OperationCanceledException){}catch(Exception e){Log.Write("Review item assets",e);}});}
   static string ReadCatalogue(string path){return File.Exists(path)&&new FileInfo(path).Length<16*1024*1024?File.ReadAllText(path):null;}
   public void RequestIcons(IEnumerable<long> ids,bool requestedByPlayer=false){

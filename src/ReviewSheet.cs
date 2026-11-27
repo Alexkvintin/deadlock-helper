@@ -84,8 +84,8 @@ namespace DeadlockOverlay {
   public int ContentHeight{
    get{
     float logical=route=="summary"?(compact?675:W>=1010?655:895):
-     route=="player"?1080:route=="mvp"?745:route=="graphs"?(graphMetric==8?940:graphMetric>0?445:W>=760?940:1550):
-     route=="lanes"?Math.Max(260,84+Lanes().Length*375+ObservationHeight()):640;
+     route=="player"?(W>=760?1090:1260):route=="mvp"?970:route=="graphs"?(graphMetric==8?940:graphMetric>0?445:W>=760?940:1550):
+     route=="lanes"?Math.Max(260,84+Lanes().Length*500+ObservationHeight()):640;
     return (int)(logical*Unit);
    }
   }
@@ -282,7 +282,7 @@ namespace DeadlockOverlay {
     Invalidate(Rectangle.Ceiling(new RectangleF(box.X*Unit,box.Y*Unit,box.Width*Unit,box.Height*Unit)));
    }
   }
-  protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);HoverPlayer(new PointF(-1,-1));lastTip="";tips.Hide(this);if(route=="graphs"&&!pinned&&!graphDragging){graphTime=null;Invalidate();}}
+  protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);HoverPlayer(new PointF(-1,-1));lastTip="";tips.Hide(this);if(route=="graphs"&&!pinned&&!graphDragging){SetGraphCursor(null);}}
   protected override void OnMouseDown(MouseEventArgs e){base.OnMouseDown(e);GraphDown(e);}
   protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);GraphUp();}
   protected override void OnMouseCaptureChanged(EventArgs e){base.OnMouseCaptureChanged(e);if(!Capture&&graphDragging)GraphUp();}

@@ -17,6 +17,7 @@ namespace DeadlockOverlay {
    public RectangleF Area;
    public string Label;
    public Color First,Second;
+   public bool Teams,Difference;
    public readonly List<GraphPoint> Points=new List<GraphPoint>();
   }
   readonly List<GraphPlot> plots=new List<GraphPlot>();
@@ -86,6 +87,16 @@ namespace DeadlockOverlay {
    var nearest=plot.Points.OrderBy(p=>Math.Abs(p.Location.X-x)).FirstOrDefault();
    return nearest!=null&&Math.Abs(nearest.Location.X-x)<=6?nearest.Second:TimeAt(plot,x);
   }
+  void SetGraphCursor(int? value){
+   if(graphTime==value)return;
+   int? old=graphTime;graphTime=value;
+   if(graphLayer==null||data==null||data.Duration<=0){Invalidate();return;}
+   foreach(var plot in plots)foreach(var t in new[]{old,value})if(t.HasValue){
+    float x=Coordinate(plot.Area,data.Duration,t.Value);
+    Invalidate(Rectangle.Ceiling(new RectangleF((x-7)*Unit,(plot.Area.Top-7)*Unit,15*Unit,(plot.Area.Height+14)*Unit)));
+   }
+   Invalidate(Rectangle.Ceiling(new RectangleF(W*.57f*Unit,45*Unit,(W*.43f)*Unit,25*Unit)));
+  }
   GraphPlot dragPlot;
   void GraphDown(MouseEventArgs e){
    if(route!="graphs"||data==null)return;
@@ -107,16 +118,22 @@ namespace DeadlockOverlay {
     return "";
    }
    if(plot==null){
-    if(!pinned&&!IntervalStart.HasValue&&graphTime.HasValue){graphTime=null;Invalidate();}
+    if(!pinned&&!IntervalStart.HasValue&&graphTime.HasValue)SetGraphCursor(null);
     return "";
    }
    int value=SnapTime(plot,p.X);
-   if(!pinned&&graphTime!=value){graphTime=value;Invalidate();}
+   if(!pinned&&graphTime!=value)SetGraphCursor(value);
    var points=plot.Points.Where(r=>r.Second==value).OrderBy(r=>r.Series).ToArray();
-   if(points.Length==0)return Clock(value)+" · "+T("No recorded sample","Нет записанного среза");
-   return Clock(value)+"  ·  "+plot.Label+"\n"+string.Join("\n",points.Select(s=>
-    (plot.First==WorkspaceSkin.Gold&&plot.Second==WorkspaceSkin.Blue?Patrons.Name(s.Series==0?2:3):
-     s.Series==0?DisplayName(primary):DisplayName(secondary))+" · "+N(s.Value)));
+   Func<int,string> name=series=>plot.Difference?"Hidden King − Archmother":plot.Teams?Patrons.Name(series==0?2:3):series==0?DisplayName(primary):DisplayName(secondary);
+   string result=points.Length==0?Clock(value)+" · "+T("No recorded sample","Нет записанного среза"):
+    Clock(value)+"  ·  "+plot.Label+"\n"+string.Join("\n",points.Select(s=>name(s.Series)+" · "+N(s.Value)));
+   if(IntervalStart.HasValue&&IntervalStart!=IntervalEnd){
+    foreach(var series in plot.Points.GroupBy(s=>s.Series)){
+     var start=series.FirstOrDefault(s=>s.Second==IntervalStart);var end=series.FirstOrDefault(s=>s.Second==IntervalEnd);
+     if(start!=null&&end!=null)result+="\n"+name(series.Key)+" Δ "+ReviewComparison.Format((double)end.Value-start.Value,false,true);
+    }
+   }
+   return result;
   }
   void GraphUp(){
    if(!graphDragging)return;

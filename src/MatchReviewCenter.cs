@@ -189,7 +189,7 @@ namespace DeadlockOverlay {
      Button(actions,T("Player comparison","Сравнить игроков"),()=>{comparisonMetric=5;if(legacy!=null)legacy.Metric=5;RefreshActions();},comparisonMetric==5);
      Button(actions,T("Team breakdown","Сравнить команды"),()=>{comparisonMetric=6;if(legacy!=null)legacy.Metric=6;RefreshActions();},comparisonMetric==6);
     }
-    if(data==null||route=="player"&&!data.VerifiedDamageMatrix||route=="replay"&&replayData==null||route=="graphs"&&!data.Players.Any(p=>p.Detail.Timeline.Length>0)){
+    if(data==null||route=="player"&&(!data.VerifiedDamageMatrix||!data.VerifiedNamedDamageSources)||route=="replay"&&replayData==null||route=="graphs"&&!data.Players.Any(p=>p.Detail.Timeline.Length>0)){
      var b=Button(actions,request!=null?T("Loading recorded data…","Загрузка записей…"):T("Load recorded data","Загрузить записи"),()=>LoadData(true));
      b.Enabled=request==null&&(settings==null||settings.Scout.Network);
     }
@@ -211,7 +211,8 @@ namespace DeadlockOverlay {
    actions.Controls.Add(drop);
   }
   internal static string PlayerCaption(Player p){return string.IsNullOrWhiteSpace(p.Name)?p.HeroName:p.Name+" · "+p.HeroName;}
-  void SyncBoard(){board.Bind(summary,ranked,data,primary,secondary,route,compact,sortColumn,descending,corridorEvidence);}
+  void RequestAbilityIcons(){if(route=="player"&&data!=null)catalogue.RequestIcons(catalogue.DamageAbilities(data.Player(primary),data).Select(a=>a.Id));}
+  void SyncBoard(){board.Bind(summary,ranked,data,primary,secondary,route,compact,sortColumn,descending,corridorEvidence);RequestAbilityIcons();}
   void CancelCorridors(){var old=corridorRequest;corridorRequest=null;if(old!=null)old.Cancel();}
   async void LoadCorridors(){
    if(!IsHandleCreated||!Visible||data==null||replayData==null||corridorRequest!=null||corridorEvidence!=null)return;
@@ -263,7 +264,7 @@ namespace DeadlockOverlay {
   }
   void CatalogueChanged(){
    if(IsDisposed||!IsHandleCreated)return;
-   try{BeginInvoke((Action)(()=>{if(!IsDisposed){board.RefreshCatalogue();replay.RefreshCatalogue();}}));}catch(InvalidOperationException){}
+   try{BeginInvoke((Action)(()=>{if(!IsDisposed){board.RefreshCatalogue();replay.RefreshCatalogue();RequestAbilityIcons();}}));}catch(InvalidOperationException){}
   }
   protected override void OnVisibleChanged(EventArgs e){base.OnVisibleChanged(e);if(!Visible)CancelCorridors();else if(route=="lanes")LoadCorridors();}
   protected override void Dispose(bool disposing){

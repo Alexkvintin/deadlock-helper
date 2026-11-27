@@ -58,7 +58,9 @@ namespace DeadlockOverlay {
   public ReviewParticipant[] Players=new ReviewParticipant[0];
   public ReviewDamage[] Damage=new ReviewDamage[0];
   public bool VerifiedDamageMatrix;
+  public bool VerifiedNamedDamageSources;
   public ReviewDamageSource[] DamageSources=new ReviewDamageSource[0];
+  public ReviewDamageSource[] NamedDamageSources=new ReviewDamageSource[0];
   public ReviewMoment[] Moments=new ReviewMoment[0];
   public ReviewParticipant Player(Player player){
    return player==null||player.AccountId<=0?null:Players.FirstOrDefault(p=>p.Account==player.AccountId&&p.Team==player.Team&&p.Hero==player.Hero);
@@ -114,11 +116,12 @@ namespace DeadlockOverlay {
    }
    var matrix=Json.Obj(Json.Get(info,"damage_matrix"));
    var times=Values(matrix,"sample_time_s",512);
-   var damage=new List<ReviewDamage>();var bySource=new List<ReviewDamageSource>();
+   var damage=new List<ReviewDamage>();var bySource=new List<ReviewDamageSource>();var named=new List<ReviewDamageSource>();
    var sourceDetails=Json.Obj(Json.Get(matrix,"source_details"));
    var sourceTypes=Values(sourceDetails,"stat_type",4096);
    var sourceNames=ArrayField(sourceDetails,"source_name").Take(4096).Select(o=>o as string).ToArray();
-   if(times.Length>0&&Math.Abs(times.Last()-duration)<=3&&times.All(t=>t>=0)&&times.SequenceEqual(times.Distinct().OrderBy(t=>t))){
+   bool validTimes=times.Length>0&&Math.Abs(times.Last()-duration)<=3&&times.All(t=>t>=0)&&times.SequenceEqual(times.Distinct().OrderBy(t=>t));
+   if(validTimes){
     foreach(var dealer in ArrayField(matrix,"damage_dealers").Select(Json.Obj).Take(12)){
      int from=Int(dealer,"dealer_player_slot");if(!participants.ContainsKey(from))continue;
      foreach(var source in ArrayField(dealer,"damage_sources").Select(Json.Obj).Take(256)){
@@ -126,15 +129,16 @@ namespace DeadlockOverlay {
       // CMsgMatchPlayerDamageMatrix also carries healing, mitigations and CC.
       // Use the emitted aggregate labels without adding their named children again.
       if(index<0||index>=sourceTypes.Length||index>=sourceNames.Length||sourceTypes[index]!=0)continue;
-      string category=DamageCategory(sourceNames[index]);if(category==null)continue;
+      string category=DamageCategory(sourceNames[index]);string name=sourceNames[index];if(category==null&&(string.IsNullOrEmpty(name)||name.Length>128))continue;
       foreach(var target in ArrayField(source,"damage_to_players").Select(Json.Obj).Take(12)){
        int to=Int(target,"target_player_slot");ReviewParticipant defender;
        if(!participants.TryGetValue(to,out defender)||defender.Team==participants[from].Team)continue;
        // The public matrix is cumulative. A source that stops contributing may have a shorter tail.
        var samples=ArrayField(target,"damage").Select(Tick).Take(times.Length+1).ToArray();
        if(samples.Length>0&&samples.Length<=times.Length&&samples.All(n=>n>=0&&n<=100000000)&&samples.SequenceEqual(samples.OrderBy(n=>n))){
-        damage.Add(new ReviewDamage{Dealer=from,Target=to,Amount=samples.Last()});
-        bySource.Add(new ReviewDamageSource{Slot=from,Category=category,Amount=samples.Last()});
+        if(category!=null){damage.Add(new ReviewDamage{Dealer=from,Target=to,Amount=samples.Last()});
+        bySource.Add(new ReviewDamageSource{Slot=from,Category=category,Amount=samples.Last()});}
+        else named.Add(new ReviewDamageSource{Slot=from,Category=name,Amount=samples.Last()});
        }
       }
      }
@@ -144,6 +148,8 @@ namespace DeadlockOverlay {
    return new MatchIntelligence{Match=id,Duration=duration,ClientBuild=Int(info,"client_version",0),Players=records,
     HiddenKingBadge=(int?)Json.Number(info,"average_badge_team0"),ArchmotherBadge=(int?)Json.Number(info,"average_badge_team1"),
     VerifiedDamageMatrix=true,
+    VerifiedNamedDamageSources=validTimes&&sourceNames.Length>0,
+    NamedDamageSources=named.GroupBy(d=>Tuple.Create(d.Slot,d.Category)).Select(g=>new ReviewDamageSource{Slot=g.Key.Item1,Category=g.Key.Item2,Amount=g.Sum(d=>d.Amount)}).ToArray(),
     DamageSources=bySource.GroupBy(d=>Tuple.Create(d.Slot,d.Category)).Select(g=>
      new ReviewDamageSource{Slot=g.Key.Item1,Category=g.Key.Item2,Amount=g.Sum(d=>d.Amount)}).ToArray(),
     Damage=damage.GroupBy(d=>Tuple.Create(d.Dealer,d.Target)).Select(g=>new ReviewDamage{Dealer=g.Key.Item1,Target=g.Key.Item2,Amount=g.Sum(d=>d.Amount)}).ToArray(),
@@ -202,7 +208,8 @@ namespace DeadlockOverlay {
     token.ThrowIfCancellationRequested();
     var previous=Cached(id);
     if(previous!=null&&(previous.Players.Length>data.Players.Length||
-     previous.Players.Sum(p=>p.Detail.Timeline.Length)>data.Players.Sum(p=>p.Detail.Timeline.Length)))return previous;
+     previous.Players.Sum(p=>p.Detail.Timeline.Length)>data.Players.Sum(p=>p.Detail.Timeline.Length)||
+     previous.VerifiedNamedDamageSources&&!data.VerifiedNamedDamageSources))return previous;
     try{
      if(tracks!=null)Write(FileFor("replay-",id),tracks,"replay-",12,40L*1024*1024);
      Write(FileFor("review-",id),data,"review-",48,20L*1024*1024);

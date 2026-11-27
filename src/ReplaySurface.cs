@@ -16,13 +16,21 @@ namespace DeadlockOverlay {
   ReviewPositions positions;
   ReplaySequence sequence;
   ReviewMapResource renderMap;
-  Bitmap terrain,scaledTerrain;
+  Bitmap terrain,scaledTerrain,heatLayer;
   Rectangle terrainRectangle;
   ReviewMoment[] deaths=new ReviewMoment[0];
+  ReplayEntry activeEvent;
+  bool heatEnabled;
+  int heatFrom,heatTo;
+  int[,] heat;
   bool trails=true,following,smooth,moved,pressed;
   int trailScope;
   double time;
   float zoom=1;
+  float targetZoom=1;
+  Point zoomAnchor;
+  readonly Timer zoomTimer=new Timer{Interval=20};
+  public bool AnimateZoom{get;set;}
   PointF offset;
   Point down,lastDrag;
   Control wheelParent;
@@ -37,13 +45,16 @@ namespace DeadlockOverlay {
   public ReplaySurface(){
    DoubleBuffered=true;ResizeRedraw=true;BackColor=WorkspaceSkin.Background;TabStop=true;
    AccessibleName=T("Interactive match map","Интерактивная карта матча");
+   zoomTimer.Tick+=(s,e)=>{float next=zoom+(targetZoom-zoom)*.36f;if(Math.Abs(targetZoom-next)<.012f){next=targetZoom;zoomTimer.Stop();}ApplyZoom(zoomAnchor,next);};
   }
   public void Select(Player p){
    if(selected==p)return;
-   selected=p;Invalidate();if(Changed!=null)Changed(p);
+   selected=p;RebuildHeat();Invalidate();if(Changed!=null)Changed(p);
   }
   public void SetMatch(MatchIntelligence info,ReviewPositions tracks,ReplaySequence events,Player p){
+   bool changed=positions!=tracks||selected!=p;
    positions=tracks;sequence=events;selected=p;
+   if(changed){activeEvent=null;RebuildHeat();}
    deaths=info==null?new ReviewMoment[0]:info.Moments.Where(e=>e.Kind=="death"&&e.X.HasValue&&e.Y.HasValue).ToArray();
    Invalidate();
   }
@@ -51,7 +62,7 @@ namespace DeadlockOverlay {
   public void SetMap(ReviewMapResource resource){
    if(renderMap!=null)renderMap.Dispose();if(terrain!=null){terrain.Dispose();terrain=null;}
    ClearScaledTerrain();
-   renderMap=resource;Invalidate();if(StatusChanged!=null)StatusChanged();
+   renderMap=resource;RebuildHeat();Invalidate();if(StatusChanged!=null)StatusChanged();
   }
   public void SetTime(double value,bool useMotion){
    if(time==value&&smooth==useMotion)return;
@@ -59,10 +70,30 @@ namespace DeadlockOverlay {
   }
   public void ShowTrails(bool value){trails=value;Invalidate();}
   public void SetTrailScope(int value){trailScope=value;Invalidate();}
-  public void Follow(bool enabled){
-   following=enabled;if(enabled)zoom=Math.Max(zoom,1.65f);Invalidate();
+  public void ShowHeat(bool enabled){heatEnabled=enabled;RebuildHeat();Invalidate();}
+  public void SetHeatInterval(int from,int to){heatFrom=from;heatTo=to;RebuildHeat();Invalidate();}
+  void RebuildHeat(){
+   if(heatLayer!=null){heatLayer.Dispose();heatLayer=null;}
+   heat=null;if(!heatEnabled||positions==null||sequence==null||selected==null)return;
+   var track=positions.Tracks.FirstOrDefault(t=>sequence.Players.ContainsKey(t.Slot)&&sequence.Players[t.Slot]==selected);
+   heat=ReplayInsights.Heat(positions,track,renderMap==null?12288:renderMap.Radius,heatFrom,heatTo);
+   int maximum=0;foreach(int count in heat)maximum=Math.Max(maximum,count);if(maximum==0)return;
+   heatLayer=new Bitmap(ReplayInsights.HeatSize,ReplayInsights.HeatSize,PixelFormat.Format32bppArgb);
+   for(int y=0;y<heatLayer.Height;y++)for(int x=0;x<heatLayer.Width;x++){
+    int count=heat[x,y];if(count==0)continue;double strength=Math.Sqrt(count/(double)maximum);
+    heatLayer.SetPixel(x,y,Color.FromArgb(25+(int)(150*strength),255,(int)(191-99*strength),61));
+   }
   }
-  public void ResetCamera(){zoom=1;offset=PointF.Empty;Invalidate();}
+  public void SelectEvent(ReplayEntry entry){activeEvent=entry;Invalidate();}
+  public void FocusLocation(PointF position){
+   zoomTimer.Stop();following=false;zoom=Math.Max(zoom,2f);float edge=BaseSize*zoom;
+   var point=Project(position.X,position.Y,new RectangleF(0,0,edge,edge));
+   offset=new PointF(edge/2-point.X,edge/2-point.Y);Clamp();Invalidate();
+  }
+  public void Follow(bool enabled){
+   zoomTimer.Stop();following=enabled;if(enabled)zoom=Math.Max(zoom,1.65f);Invalidate();
+  }
+  public void ResetCamera(){zoomTimer.Stop();zoom=1;offset=PointF.Empty;Invalidate();}
   float Unit{get{return DeviceDpi/96f;}}
   RectangleF Viewport{get{return new RectangleF(10*Unit,7*Unit,Math.Max(1,Width-15*Unit),Math.Max(1,Height-13*Unit));}}
   float BaseSize{get{var area=Viewport;return Math.Max(1,Math.Min(area.Width,area.Height)-12*Unit);}}
@@ -103,8 +134,8 @@ namespace DeadlockOverlay {
      // Preserve original geometry and transparency. Lift the map's dark walls above the slate plate.
      using(var attributes=new ImageAttributes()){
       var matrix=new ColorMatrix(new[]{
-       new[]{.92f,0f,0f,0f,0f},new[]{0f,1.05f,0f,0f,0f},new[]{0f,0f,1.17f,0f,0f},
-       new[]{0f,0f,0f,.91f,0f},new[]{.13f,.19f,.23f,0f,1f}});
+       new[]{1.06f,0f,0f,0f,0f},new[]{0f,1.20f,0f,0f,0f},new[]{0f,0f,1.28f,0f,0f},
+       new[]{0f,0f,0f,.94f,0f},new[]{.19f,.25f,.29f,0f,1f}});
       attributes.SetColorMatrix(matrix);
       var image=renderMap.Image;g.DrawImage(image,new Rectangle(0,0,edge,edge),0,0,image.Width,image.Height,GraphicsUnit.Pixel,attributes);
      }
@@ -131,12 +162,17 @@ namespace DeadlockOverlay {
     var square=Square();var saved=g.Save();g.SetClip(area,CombineMode.Intersect);
     if(terrain==null)BuildTerrain();
     DrawTerrain(g,square);
+    DrawHeat(g,square);
     DrawDeaths(g,square,area);
     DrawPlayers(g,square,area);
     g.Restore(saved);
    }else Design.Text(g,T("No recorded positions","Нет записанных позиций"),17*Unit,WorkspaceSkin.Muted,
     new RectangleF(area.X+16*Unit,area.Y+48*Unit,area.Width-27*Unit,30*Unit),true);
    Legend(g,area);
+  }
+  void DrawHeat(Graphics g,RectangleF square){
+   if(heatLayer==null)return;
+   g.InterpolationMode=InterpolationMode.NearestNeighbor;g.DrawImage(heatLayer,square);
   }
   void ClearScaledTerrain(){if(scaledTerrain!=null){scaledTerrain.Dispose();scaledTerrain=null;}}
   void DrawTerrain(Graphics g,RectangleF square){
@@ -161,6 +197,7 @@ namespace DeadlockOverlay {
    if(key.Width>174*Unit)Design.Text(g,"● Archmother",11*Unit,WorkspaceSkin.Blue,new RectangleF(key.X+101*Unit,key.Y+6*Unit,97*Unit,19*Unit),true);
    if(positions!=null&&area.Width>=340*Unit)
     Design.Text(g,zoom.ToString("0.0",ScoutProfileData.Culture)+"×",11*Unit,WorkspaceSkin.Muted,new RectangleF(area.Right-45*Unit,key.Y+5*Unit,40*Unit,18*Unit),true);
+   if(heatEnabled&&area.Width>=270*Unit)Design.Text(g,T("Heat: recorded position samples","Теплокарта: записанные позиции"),11*Unit,WorkspaceSkin.Gold,new RectangleF(area.X+10*Unit,key.Bottom+3*Unit,area.Width-20*Unit,20*Unit),true);
   }
   void DrawDeaths(Graphics g,RectangleF square,RectangleF area){
    if(deaths.Length==0)return;
@@ -172,6 +209,11 @@ namespace DeadlockOverlay {
     if(!area.Contains(pos))continue;
     float r=5*Unit;
     g.DrawLine(pen,pos.X-r,pos.Y-r,pos.X+r,pos.Y+r);g.DrawLine(pen,pos.X-r,pos.Y+r,pos.X+r,pos.Y-r);
+   }
+   if(activeEvent!=null&&activeEvent.X.HasValue&&activeEvent.Y.HasValue){
+    var point=Project(activeEvent.X.Value,activeEvent.Y.Value,square);if(area.Contains(point)){
+     using(var pen=new Pen(WorkspaceSkin.Danger,2*Unit))g.DrawEllipse(pen,point.X-12*Unit,point.Y-12*Unit,24*Unit,24*Unit);
+    }
    }
   }
   bool Trail(Player p){
@@ -187,7 +229,7 @@ namespace DeadlockOverlay {
     if(!viewport.Contains(pixel))continue;
     float radius=(p==selected?17f:12.5f)*Unit;
     var circle=new RectangleF(pixel.X-radius,pixel.Y-radius,2*radius,2*radius);
-    if(p==selected){
+    if(p==selected||activeEvent!=null&&Math.Abs(time-activeEvent.Second)<=8&&(p==activeEvent.Actor||p==activeEvent.Target)){
      var glow=circle;glow.Inflate(4*Unit,4*Unit);
      using(var ink=new SolidBrush(Color.FromArgb(72,ReplayEntry.TeamColor(p.Team))))g.FillEllipse(ink,glow);
     }
@@ -197,7 +239,7 @@ namespace DeadlockOverlay {
      var image=heroes.Get(p.Hero);
      if(image!=null)g.DrawImage(image,circle);
      else ProfileVisuals.Portrait(g,null,circle,p.HeroName);
-     if(selected!=null&&p!=selected)using(var shade=new SolidBrush(Color.FromArgb(46,WorkspaceSkin.Background)))g.FillEllipse(shade,circle);
+     if(selected!=null&&p!=selected&&(activeEvent==null||p!=activeEvent.Actor&&p!=activeEvent.Target))using(var shade=new SolidBrush(Color.FromArgb(32,WorkspaceSkin.Background)))g.FillEllipse(shade,circle);
     }
     g.Restore(saved);
     using(var outline=new Pen(ReplayEntry.TeamColor(p.Team),(p==selected?2.4f:1.5f)*Unit))g.DrawEllipse(outline,circle);
@@ -228,8 +270,12 @@ namespace DeadlockOverlay {
   }
   internal void ZoomAt(Point at,int delta){
    if(positions==null||delta==0||!Viewport.Contains(at))return;
-   float next=Math.Max(1,Math.Min(4,zoom*(float)Math.Pow(1.22,delta/120d)));if(Math.Abs(next-zoom)<.001)return;
+   float next=Math.Max(1,Math.Min(4,(zoomTimer.Enabled?targetZoom:zoom)*(float)Math.Pow(1.22,delta/120d)));if(Math.Abs(next-zoom)<.001)return;
    if(following&&ManualPan!=null)ManualPan();
+   zoomAnchor=at;targetZoom=next;
+   if(AnimateZoom&&SystemInformation.IsMenuAnimationEnabled){ApplyZoom(at,zoom+(next-zoom)*.36f);zoomTimer.Start();}else{zoomTimer.Stop();ApplyZoom(at,next);}
+  }
+  void ApplyZoom(Point at,float next){
    var before=Square();float ratio=next/zoom;zoom=next;
    var after=Square();
    offset=new PointF(offset.X+at.X-after.X-(at.X-before.X)*ratio,offset.Y+at.Y-after.Y-(at.Y-before.Y)*ratio);
@@ -238,7 +284,8 @@ namespace DeadlockOverlay {
   Player Hit(Point point){return hits.Where(pair=>pair.Key.Contains(point)).Select(pair=>pair.Value).LastOrDefault();}
   protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);DetachWheel();wheelParent=Parent;if(wheelParent!=null)wheelParent.MouseWheel+=OnParentWheel;}
   void DetachWheel(){if(wheelParent!=null){wheelParent.MouseWheel-=OnParentWheel;wheelParent=null;}}
-  protected override void OnParentChanged(EventArgs e){DetachWheel();base.OnParentChanged(e);}
+  protected override void OnParentChanged(EventArgs e){DetachWheel();zoomTimer.Stop();base.OnParentChanged(e);}
+  protected override void OnVisibleChanged(EventArgs e){base.OnVisibleChanged(e);if(!Visible)zoomTimer.Stop();}
   protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);DetachWheel();tooltip.Hide(this);}
   void OnParentWheel(object sender,MouseEventArgs e){
    if(Parent!=null&&!Focused)ZoomAt(PointToClient(Parent.PointToScreen(e.Location)),e.Delta);
@@ -247,7 +294,7 @@ namespace DeadlockOverlay {
   protected override void OnMouseDown(MouseEventArgs e){
    base.OnMouseDown(e);
    if(e.Button!=MouseButtons.Left||!Viewport.Contains(e.Location))return;
-   Focus();down=lastDrag=e.Location;moved=false;pressed=true;Capture=true;
+   zoomTimer.Stop();Focus();down=lastDrag=e.Location;moved=false;pressed=true;Capture=true;
   }
   protected override void OnMouseMove(MouseEventArgs e){
    base.OnMouseMove(e);
@@ -275,7 +322,7 @@ namespace DeadlockOverlay {
    Select(p);zoom=Math.Max(zoom,1.65f);CenterSelected();Invalidate();
   }
   protected override void Dispose(bool disposing){
-   if(disposing){DetachWheel();heroes.Dispose();tooltip.Dispose();if(renderMap!=null)renderMap.Dispose();if(terrain!=null)terrain.Dispose();ClearScaledTerrain();}
+   if(disposing){DetachWheel();zoomTimer.Stop();zoomTimer.Dispose();heroes.Dispose();tooltip.Dispose();if(renderMap!=null)renderMap.Dispose();if(terrain!=null)terrain.Dispose();if(heatLayer!=null)heatLayer.Dispose();ClearScaledTerrain();}
    base.Dispose(disposing);
   }
  }
@@ -290,6 +337,7 @@ namespace DeadlockOverlay {
   ReviewParticipant participant;
   ReplayEntry[] events=new ReplayEntry[0];
   ReviewSample snapshot;
+  ReplayEntry selectedEvent;
   long[] acquired=new long[0];
   int second=-1,currentEvent=-1,purchaseIndex=-1;
   string lastTip="";
@@ -300,8 +348,9 @@ namespace DeadlockOverlay {
   public void Bind(Player p,MatchIntelligence data,ReplaySequence sequence){
    player=p;participant=data==null?null:data.Player(p);
    events=p==null||sequence==null?new ReplayEntry[0]:sequence.Entries.Where(e=>e.Actor==p||e.Target==p).ToArray();
-   second=-1;currentEvent=-1;purchaseIndex=-1;acquired=new long[0];snapshot=null;Invalidate();
+   second=-1;currentEvent=-1;purchaseIndex=-1;acquired=new long[0];snapshot=null;selectedEvent=null;Invalidate();
   }
+  public void ShowEvent(ReplayEntry entry){selectedEvent=entry;Invalidate();}
   public void SetTime(int value){
    if(second==value)return;second=value;
    var measure=participant==null?null:participant.Detail.Timeline.LastOrDefault(s=>s.Second<=value);
@@ -350,10 +399,18 @@ namespace DeadlockOverlay {
     hints.Add(new KeyValuePair<RectangleF,string>(box,entry==null?T("Recorded item","Предмет в записи"):entry.Name));
    }
    if(acquired.Length==0)Design.Text(g,T("No known purchases yet","Пока нет известных покупок"),10,WorkspaceSkin.Muted,new RectangleF(11,115,w-22,20));
-   if(currentEvent>=0){
-    var item=events[currentEvent];string text=ReviewReplayPane.Format(item.Second)+"  "+item.Label(assets.Get);
+   if(selectedEvent!=null||currentEvent>=0){
+    var item=selectedEvent??events[currentEvent];string text=ReviewReplayPane.Format(item.Second)+"  "+item.Label(assets.Get);
     Design.Text(g,text,10,item.Color,new RectangleF(11,143,w-22,21));
     hints.Add(new KeyValuePair<RectangleF,string>(new RectangleF(11,141,w-22,23),text));
+   }
+   var history=events.Take(Math.Max(0,purchaseIndex+1)).Where(item=>item.Category==ReplayCategory.Acquisition||item.Category==ReplayCategory.Sale).Reverse().Take(2).ToArray();
+   for(int i=0;i<history.Length;i++){
+    var item=history[i];float y=168+i*22;var image=icons.Get(Path.Combine(HudAdvice.IconFolder,item.Item+".png"));
+    if(image!=null)g.DrawImage(image,11,y,18,18);
+    string label=ReviewReplayPane.Format(item.Second)+" · "+item.Label(assets.Get);
+    Design.Text(g,label,11,item.Color,new RectangleF(35,y,w-45,21));
+    hints.Add(new KeyValuePair<RectangleF,string>(new RectangleF(10,y,w-20,21),label));
    }
   }
   protected override void OnMouseMove(MouseEventArgs e){

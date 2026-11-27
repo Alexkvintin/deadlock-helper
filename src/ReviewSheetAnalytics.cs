@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
+using System.IO;
 
 namespace DeadlockOverlay {
  sealed partial class ReviewSheet {
@@ -42,10 +43,10 @@ namespace DeadlockOverlay {
    }
    Plate(g,new RectangleF(x,149,b,169));
    WriteText(g,T("Team contribution","Вклад в команду"),19,WorkspaceSkin.Text,x+14,165,b-28,28,true);
-   for(int i=0;i<3;i++){
+   for(int i=0;i<4;i++){
     long? amount=counters[i];var all=i==0?ReviewComparison.TeamTotal(summary.Players,p.Team,m=>m.Damage):
-     i==1?ReviewComparison.TeamTotal(summary.Players,p.Team,m=>m.ObjectDamage):ReviewComparison.TeamTotal(summary.Players,p.Team,m=>m.Healing);
-    var share=ReviewComparison.TeamShare(amount,all);float y=201+i*31;
+     i==1?ReviewComparison.TeamTotal(summary.Players,p.Team,m=>m.ObjectDamage):i==2?ReviewComparison.TeamTotal(summary.Players,p.Team,m=>m.Healing):ReviewComparison.TeamTotal(summary.Players,p.Team,m=>m.Souls);
+    var share=ReviewComparison.TeamShare(amount,all);float y=195+i*27;
     WriteText(g,labels[i],12,WorkspaceSkin.Muted,x+14,y,b*.30f,19);
     Meter(g,x+b*.33f,y+7,b*.46f,share/100,colors[i]);
     WriteText(g,share.HasValue?share.Value.ToString("0.#",ScoutProfileData.Culture)+"%":"—",14,colors[i],x+b*.81f,y,b*.18f,22,true);
@@ -90,6 +91,22 @@ namespace DeadlockOverlay {
    bool columns=W>=760;
    DrawIncrements(g,record,new RectangleF(16,710,columns?half:W-32,181));
    DrawDamageSources(g,entry,new RectangleF(columns?32+half:16,columns?710:905,columns?half:W-32,158));
+   DrawAbilityDamage(g,entry,new RectangleF(16,columns?905:1075,W-32,170));
+  }
+  void DrawAbilityDamage(Graphics g,ReviewParticipant entry,RectangleF box){
+   Plate(g,box,true);WriteText(g,T("Recorded ability damage","Урон записанных способностей"),17,WorkspaceSkin.Text,box.X+14,box.Y+9,box.Width-28,26,true);
+   WriteText(g,T("Exact source names + hero identity · separate from aggregate totals","Точные имена источников и герой · отдельно от общих итогов"),11,WorkspaceSkin.Muted,box.X+14,box.Y+37,box.Width-28,20);
+   var abilities=catalogue.DamageAbilities(entry,data);
+   var sources=entry==null||data==null||data.NamedDamageSources==null?new ReviewDamageSource[0]:data.NamedDamageSources.Where(s=>s.Slot==entry.Slot&&s.Amount>0).ToArray();
+   var confirmed=abilities.Select(a=>new{Item=a,Source=sources.FirstOrDefault(s=>s.Category==a.ClassName)}).Where(a=>a.Source!=null).OrderByDescending(a=>a.Source.Amount).Take(4).ToArray();
+   if(confirmed.Length==0){WriteText(g,ScoutProfileData.Missing,13,WorkspaceSkin.Muted,box.X+14,box.Y+70,box.Width-28,24);return;}
+   float width=(box.Width-28)/2;
+   for(int i=0;i<confirmed.Length;i++){
+    var row=confirmed[i];float x=box.X+14+(i%2)*width,y=box.Y+65+(i/2)*43;
+    var image=pictures.Get(Path.Combine(HudAdvice.IconFolder,row.Item.Id+".png"));if(image!=null)g.DrawImage(image,new RectangleF(x,y,29,29));
+    WriteText(g,row.Item.Name,12,WorkspaceSkin.Text,x+35,y,width-43,18,true);
+    WriteText(g,N(row.Source.Amount),13,WorkspaceSkin.Violet,x+35,y+17,width-43,21,true);
+   }
   }
   void DrawDamageSources(Graphics g,ReviewParticipant entry,RectangleF box){
    Plate(g,box,true);
@@ -170,6 +187,23 @@ namespace DeadlockOverlay {
     cards.Add(Tuple.Create(leader.Label,leader.Players[0],N(leader.Value,leader.Unit=="%")+leader.Unit,WorkspaceSkin.Teal,reason));
    }
    float y=218,w=(W-48)/2;
+   var tops=new[]{2,3}.Select(team=>rows.FirstOrDefault(r=>r.Player.Team==team&&r.Score.HasValue)).ToArray();
+   if(tops.All(t=>t!=null)){
+    Plate(g,new RectangleF(16,y,W-32,171),true);
+    WriteText(g,T("Team MVP comparison · normalized metrics","Сравнение MVP команд · нормализованные показатели"),16,WorkspaceSkin.Text,30,y+8,W-60,24,true);
+    string[] labels={T("Damage","Урон"),T("Structures","Строения"),T("Healing","Лечение"),T("Combat","Бой"),T("Economy","Экономика")};
+    var a=tops[0];var b=tops[1];double[] av={a.Damage,a.Objectives,a.Support,a.Combat,a.Economy},bv={b.Damage,b.Objectives,b.Support,b.Combat,b.Economy};
+    WriteText(g,Patrons.Name(2),12,Team(2),35,y+35,W*.33f,20,true);
+    WriteText(g,Patrons.Name(3),12,Team(3),W*.63f,y+35,W*.33f,20,true);
+    for(int i=0;i<5;i++){
+     float line=y+60+i*20;
+     WriteText(g,labels[i],11,WorkspaceSkin.Muted,W*.41f,line,W*.20f,19);
+     Meter(g,35,line+7,W*.29f,av[i],Team(2));Meter(g,W*.63f,line+7,W*.25f,bv[i],Team(3));
+     WriteText(g,(100*av[i]).ToString("0",ScoutProfileData.Culture)+"%",11,Team(2),W*.34f,line,W*.06f,19,true);
+     WriteText(g,(100*bv[i]).ToString("0",ScoutProfileData.Culture)+"%",11,Team(3),W*.89f,line,W*.07f,19,true);
+    }
+    y+=187;
+   }
    for(int i=0;i<cards.Count;i++){
     var c=cards[i];var box=new RectangleF(16+(i%2)*(w+16),y+(i/2)*85,w,75);
     DrawLeader(g,c.Item1,c.Item2,c.Item3,c.Item4,c.Item5,box);
@@ -208,7 +242,7 @@ namespace DeadlockOverlay {
    float top=83+DrawObservedRoutes(g,83);
    foreach(var lane in lanes){
     var first=lane.Where(p=>p.Team==2).ToArray();var second=lane.Where(p=>p.Team==3).ToArray();
-    Plate(g,new RectangleF(16,top,W-32,350));
+    Plate(g,new RectangleF(16,top,W-32,475));
     WriteText(g,LaneName(lane.Key),18,WorkspaceSkin.Text,31,top+12,W-62,29,true);
     for(int side=0;side<2;side++){
      float left=side==0?32:W*.60f;
@@ -225,7 +259,7 @@ namespace DeadlockOverlay {
      .Where(s=>cohort.All(p=>p.Detail.Timeline.Any(m=>m.Second==s))).Select(s=>(int?)s).FirstOrDefault();
     if(!time.HasValue||first.Length==0||second.Length==0){
      WriteText(g,T("No shared early checkpoint","Нет общего раннего среза"),14,WorkspaceSkin.Muted,32,top+137,W-65,30);
-     top+=375;continue;
+     top+=500;continue;
     }
     WriteText(g,Clock(time.Value),16,WorkspaceSkin.Gold,32,top+125,W-64,24,true);
     Func<ReviewSample,long?>[] counters={s=>s.Souls,s=>s.Kills,s=>s.Deaths,s=>s.Damage,s=>s.Objectives,s=>s.LastHits,s=>s.Denies};
@@ -243,8 +277,25 @@ namespace DeadlockOverlay {
      var max=Math.Max(a??0,b??0);
      Meter(g,114,y+7,W*.39f-127,max>0?a/max:null,Team(2));Meter(g,W*.65f,y+7,W*.35f-99,max>0?b/max:null,Team(3));
     }
-    top+=375;
+    DrawLaneEconomy(g,first,second,new RectangleF(30,top+343,W-60,116));
+    top+=500;
    }
+  }
+  void DrawLaneEconomy(Graphics g,ReviewParticipant[] first,ReviewParticipant[] second,RectangleF box){
+   WriteText(g,T("Assigned cohort · recorded early souls","Назначенные игроки · души в ранней игре"),13,WorkspaceSkin.Muted,box.X,box.Y,box.Width,20,true);
+   Func<ReviewParticipant[],Dictionary<int,long>> totals=players=>players.SelectMany(p=>p.Detail.Timeline.Where(s=>s.Second>=0&&s.Second<=600))
+    .GroupBy(s=>s.Second).Where(group=>group.Count()==players.Length&&group.All(s=>s.Souls.HasValue)).ToDictionary(group=>group.Key,group=>group.Sum(s=>s.Souls.Value));
+   var a=totals(first);var b=totals(second);var times=a.Keys.Intersect(b.Keys).OrderBy(t=>t).ToArray();
+   if(times.Length==0){WriteText(g,ScoutProfileData.Missing,12,WorkspaceSkin.Muted,box.X,box.Y+36,box.Width,20);return;}
+   long max=Math.Max(1,times.Max(t=>Math.Max(a[t],b[t])));float left=box.X+50,width=box.Width-70,y=box.Y+24,h=65;
+   using(var ink=new Pen(WorkspaceSkin.Border))for(int i=0;i<=2;i++)g.DrawLine(ink,left,y+i*h/2,left+width,y+i*h/2);
+   WriteText(g,ScoutProfileData.N(max),10,WorkspaceSkin.Muted,box.X,y-3,48,16);
+   foreach(int t in times){float x=left+width*t/600f;for(int side=0;side<2;side++){
+    long value=(side==0?a:b)[t];float py=y+h*(1-value/(float)max);
+    using(var ink=new SolidBrush(Team(side+2)))g.FillEllipse(ink,x-3,py-3,6,6);
+    hints.Add(new KeyValuePair<RectangleF,string>(new RectangleF(x-5,py-5,10,10),Patrons.Name(side+2)+" · "+Clock(t)+" · "+N(value)));
+   }}
+   for(int i=0;i<=2;i++)WriteText(g,Clock(i*300),10,WorkspaceSkin.Muted,left+width*i/2-10,y+h+5,46,17);
   }
   int ObservationHeight(){return observations==null||observations.Length==0?0:170;}
   int DrawObservedRoutes(Graphics g,float y){
@@ -336,7 +387,8 @@ namespace DeadlockOverlay {
     Select(t=>new ReviewSample{Second=t.Second,Souls=t.Souls-second[t.Second]}).ToArray();
   }
   void DrawLegend(Graphics g,Player first,Player second,float y){
-   if(graphMetric==8||graphMetric==7){
+   if(graphMetric==7){WriteText(g,"● Hidden King − Archmother",13,WorkspaceSkin.Teal,18,y,W*.53f,21);}
+   else if(graphMetric==8){
     WriteText(g,"● Hidden King",13,WorkspaceSkin.Gold,18,y,W*.25f,21);
     WriteText(g,"◆ Archmother",13,WorkspaceSkin.Blue,W*.28f,y,W*.25f,21);
    }else{
@@ -352,7 +404,7 @@ namespace DeadlockOverlay {
    if(points.Length==0){WriteText(g,ScoutProfileData.Missing,13,WorkspaceSkin.Muted,box.X+14,box.Y+65,box.Width-28,24);return;}
    long lo=Math.Min(0,points.Min(s=>value(s).Value)),hi=Math.Max(1,points.Max(s=>value(s).Value));
    float left=box.X+63,top=box.Y+44,w=box.Width-89,h=box.Height-78;
-   var plot=new GraphPlot{Area=new RectangleF(left,top,w,h),Label=label,First=teams?WorkspaceSkin.Gold:WorkspaceSkin.Teal,Second=WorkspaceSkin.Blue};
+   var plot=new GraphPlot{Area=new RectangleF(left,top,w,h),Label=label,First=teams?WorkspaceSkin.Gold:WorkspaceSkin.Teal,Second=WorkspaceSkin.Blue,Teams=teams,Difference=second==null&&label.Contains("Hidden King")||graphMetric==7};
    plots.Add(plot);
    using(var pen=new Pen(WorkspaceSkin.Elevated))for(int i=0;i<=3;i++){
     float y=top+h*i/3f;

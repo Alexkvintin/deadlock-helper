@@ -18,7 +18,7 @@ namespace DeadlockOverlay {
   readonly ReplayPlayerCard card;
   readonly Panel side=new Panel{Dock=DockStyle.Right,BackColor=WorkspaceSkin.Solid};
   readonly Label clock,coverage;
-  readonly Button play,previous,next,details,profile,follow,trails,reset;
+  readonly Button play,previous,next,details,profile,follow,trails,reset,heatButton,clashButton,rangeButton;
   readonly ArchiveFilter speed=new ArchiveFilter{Width=65},scope=new ArchiveFilter{Width=145},filter=new ArchiveFilter{Width=138},roster=new ArchiveFilter{Width=142};
   readonly FlowLayoutPanel transport,timestamps;
   readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer{Interval=42};
@@ -28,6 +28,10 @@ namespace DeadlockOverlay {
   ReviewPositions positions;
   ReplaySequence sequence;
   ReplayEntry[] shown=new ReplayEntry[0];
+  ReplayClash[] clashes=new ReplayClash[0];
+  bool heatEnabled,selectingEvent;
+  int? selectedRangeStart,selectedRangeEnd;
+  ReplayEntry activeEvent;
   CancellationTokenSource loadMap;
   Form owner;
   string localizedLanguage;
@@ -37,9 +41,9 @@ namespace DeadlockOverlay {
   public event Action<Player> PlayerSelected,OpenDetails,OpenProfile;
   public ReviewReplayPane(Settings settings,ReviewAssets assets){
    this.settings=settings;this.assets=assets;DoubleBuffered=true;BackColor=WorkspaceSkin.Background;
-   map=new ReplaySurface{Dock=DockStyle.Fill};
+   map=new ReplaySurface{Dock=DockStyle.Fill,AnimateZoom=settings==null||settings.VisualMotion};
    slider=new ReplayTimeline(assets.Get);journal=new ReplayJournal(assets){Dock=DockStyle.Fill};
-   card=new ReplayPlayerCard(assets){Dock=DockStyle.Top,Height=168};
+   card=new ReplayPlayerCard(assets){Dock=DockStyle.Top,Height=214};
    var commands=Bar(DockStyle.Top);commands.Padding=new Padding(8,0,0,2);
    profile=Add(commands,T("Profile","Профиль"),()=>Act(OpenProfile));details=Add(commands,T("Match stats","Статистика"),()=>Act(OpenDetails));
    side.Controls.Add(journal);side.Controls.Add(commands);side.Controls.Add(card);
@@ -51,6 +55,7 @@ namespace DeadlockOverlay {
    speed.SelectedIndexChanged+=(s,e)=>{if(timer.Enabled){anchor=time;elapsed.Restart();}};transport.Controls.Add(speed);
    clock=new Label{Width=114,Height=31,TextAlign=ContentAlignment.MiddleCenter,ForeColor=WorkspaceSkin.Text,Margin=new Padding(7,2,2,2)};
    transport.Controls.Add(clock);
+   rangeButton=Add(transport,T("Range","Интервал"),ToggleRange);
    timestamps=new FlowLayoutPanel{AutoSize=true,WrapContents=false,Margin=new Padding(10,1,0,0),BackColor=WorkspaceSkin.Solid};
    transport.Controls.Add(timestamps);
    var tools=Bar(DockStyle.Top);
@@ -61,16 +66,20 @@ namespace DeadlockOverlay {
    scope.Fill(0,new[]{T("All paths","Все маршруты"),"Archmother","Hidden King",T("Selected path","Маршрут героя")});
    scope.AccessibleName=T("Movement trails shown","Показываемые маршруты");
    scope.SelectedIndexChanged+=(s,e)=>map.SetTrailScope(scope.SelectedIndex);tools.Controls.Add(scope);
-   filter.Fill(0,new[]{T("All events","Все события"),T("Combat","Бой"),T("Objectives","Объекты"),T("Acquired","Предметы"),T("Sold","Продажи"),T("This hero","Этот герой")});
+   filter.Fill(0,EventFilters());
    filter.AccessibleName=T("Filter event journal and timeline","Фильтр журнала и шкалы");filter.SelectedIndexChanged+=(s,e)=>FilterEvents();tools.Controls.Add(filter);
    follow=Add(tools,T("Follow","Слежение"),()=>SetFollow(!following));
    trails=Add(tools,T("Trails","Следы"),()=>{showTrails=!showTrails;Accent(trails,showTrails);map.ShowTrails(showTrails);});
    Accent(trails,true);
    reset=Add(tools,T("Reset zoom","Сброс масштаба"),()=>{SetFollow(false);map.ResetCamera();});
+   heatButton=Add(tools,T("Heatmap","Теплокарта"),()=>{heatEnabled=!heatEnabled;Accent(heatButton,heatEnabled);map.ShowHeat(heatEnabled);});
+   clashButton=Add(tools,T("Next clash","Следующий бой"),FocusClash);
    coverage=new Label{Dock=DockStyle.Top,Height=24,Padding=new Padding(10,3,0,0),ForeColor=WorkspaceSkin.Muted,AutoEllipsis=true};
    Controls.Add(map);Controls.Add(side);Controls.Add(transport);Controls.Add(slider);Controls.Add(coverage);Controls.Add(tools);
    map.Changed+=SelectionChanged;map.StatusChanged+=UpdateCoverage;map.ManualPan+=()=>SetFollow(false);
    slider.Seek+=at=>SetSecond(at,true);journal.Seek+=at=>SetSecond(at,true);
+   slider.EventSelected+=SelectEvent;journal.EventSelected+=SelectEvent;
+   slider.RangeChanged+=(from,to)=>{selectedRangeStart=from;selectedRangeEnd=to;map.SetHeatInterval(from??0,to??Duration);FilterEvents();};
    timer.Tick+=(s,e)=>{
     double t=anchor+elapsed.Elapsed.TotalSeconds*(1<<speed.SelectedIndex);
     ApplyTime(t,false);if(t>=slider.Maximum)Pause();
@@ -89,32 +98,55 @@ namespace DeadlockOverlay {
   }
   protected override void OnResize(EventArgs e){
    base.OnResize(e);
-   if(side!=null)side.Width=Math.Max((int)(220*DeviceDpi/96f),Math.Min((int)(390*DeviceDpi/96f),(int)(Width*.33)));
+   if(side!=null){bool compact=Height<620*DeviceDpi/96f;side.Width=Math.Max((int)(220*DeviceDpi/96f),Math.Min((int)((compact?320:390)*DeviceDpi/96f),(int)(Width*.33)));if(card!=null)card.Height=(int)((compact?168:214)*DeviceDpi/96f);if(slider!=null)slider.Height=(int)((compact?112:138)*DeviceDpi/96f);}
   }
   void Act(Action<Player> callback){if(map.Selected!=null&&callback!=null)callback(map.Selected);}
   void SetFollow(bool enabled){following=enabled;Accent(follow,enabled);map.Follow(enabled);}
+  void ToggleRange(){
+   if(selectedRangeStart.HasValue)slider.ClearRange();
+   else slider.SelectRange(Math.Max(0,slider.Value-60),Math.Min(Duration,slider.Value+60));
+  }
+  void FocusClash(){
+   var episode=clashes.FirstOrDefault(e=>e.Start>slider.Value)??clashes.FirstOrDefault();
+   if(episode==null)return;
+   SelectEvent(episode.Events[0]);SetFollow(false);map.FocusLocation(episode.Center);
+  }
+  void SelectEvent(ReplayEntry entry){
+   if(entry==null)return;
+   selectingEvent=true;
+   try{if(filter.SelectedIndex!=5||map.Selected==null||(map.Selected!=entry.Actor&&map.Selected!=entry.Target)){
+    if(entry.Kill)map.Select(entry.Actor);
+    else if(entry.Target!=null)map.Select(entry.Target);
+    else if(entry.Actor!=null)map.Select(entry.Actor);
+   }}finally{selectingEvent=false;}
+   SetSecond(entry.Second,true);activeEvent=entry;map.SelectEvent(entry);card.ShowEvent(entry);
+  }
   public void Localize(){
    if(localizedLanguage==L.Language)return;localizedLanguage=L.Language;
    play.Text=timer.Enabled?T("Ⅱ Pause","Ⅱ Пауза"):T("▶ Play","▶ Пуск");
    previous.AccessibleName=T("Previous event","Предыдущее событие");next.AccessibleName=T("Next event","Следующее событие");
    follow.Text=T("Follow","Слежение");trails.Text=T("Trails","Следы");reset.Text=T("Reset zoom","Сброс масштаба");
+   heatButton.Text=T("Heatmap","Теплокарта");clashButton.Text=T("Nearby kills","Близкие убийства");rangeButton.Text=T("Range ±60s","Интервал ±60с");
    profile.Text=T("Profile","Профиль");details.Text=T("Match stats","Статистика");
    scope.Fill(scope.SelectedIndex,new[]{T("All paths","Все маршруты"),"Archmother","Hidden King",T("Selected path","Маршрут героя")});
-   filter.Fill(filter.SelectedIndex,new[]{T("All events","Все события"),T("Combat","Бой"),T("Objectives","Объекты"),
-    T("Acquired","Предметы"),T("Sold","Продажи"),T("This hero","Этот герой")});
+   filter.Fill(filter.SelectedIndex,EventFilters());
    slider.RefreshLabels();journal.Invalidate();card.Invalidate();map.Invalidate();UpdateCoverage();
   }
+  static string[] EventFilters(){return new[]{T("All events","Все события"),T("Combat","Бой"),T("Objectives","Объекты"),T("Acquired","Предметы"),T("Sold","Продажи"),T("This hero","Этот герой"),T("Enemy kills","Убийства"),T("Other deaths","Прочие смерти")};}
   public void SetMatch(MatchSummary summary,MatchIntelligence data,ReviewPositions positions,Player selected){
    Localize();
    bool changed=this.summary==null||this.summary.MatchId!=summary.MatchId;
    bool rebinding=changed||this.summary!=summary||this.data!=data;
-   if(changed){Pause();CancelMap();map.SetMap(null);mapChecked=false;SetFollow(false);map.ResetCamera();time=0;}
+   if(changed){Pause();CancelMap();map.SetMap(null);mapChecked=false;SetFollow(false);map.ResetCamera();time=0;activeEvent=null;selectedRangeStart=selectedRangeEnd=null;}
    this.summary=summary;this.data=data;this.positions=positions;
-   if(rebinding){sequence=new ReplaySequence(summary,data,assets.Get);catalogueRevision=assets.CatalogueRevision;}
+   if(rebinding){sequence=new ReplaySequence(summary,data,assets.Get);catalogueRevision=assets.CatalogueRevision;clashes=ReplayInsights.Clashes(sequence.Entries);slider.SetClashes(clashes);activeEvent=null;map.SelectEvent(null);}
+   if(!changed&&activeEvent!=null&&summary.Players.Contains(map.Selected))selected=map.Selected;
    map.SetMatch(data,positions,sequence,selected);
-   if(rebinding)UpdateRoster();
+   UpdateRoster();
    card.Bind(selected,data,sequence);
+   if(activeEvent!=null)card.ShowEvent(activeEvent);
    FilterEvents();ApplyTime(time,true);
+   if(changed)slider.ClearRange();
    if(rebinding)PrepareTimestamps();
    UpdateCoverage();LoadMap();
   }
@@ -136,25 +168,27 @@ namespace DeadlockOverlay {
    }finally{timestamps.ResumeLayout(true);}
   }
   void SelectionChanged(Player player){
+   if(!selectingEvent&&activeEvent!=null){activeEvent=null;map.SelectEvent(null);}
    UpdateRoster();card.Bind(player,data,sequence);
    profile.Enabled=player!=null&&player.AccountId>0&&OpenProfile!=null;details.Enabled=player!=null;
    if(filter.SelectedIndex==5)FilterEvents();
    card.SetTime(slider.Value);
-   if(PlayerSelected!=null)PlayerSelected(player);
+   if(!selectingEvent&&PlayerSelected!=null)PlayerSelected(player);
   }
   public void RefreshCatalogue(){
    if(summary==null)return;
    int revision=assets.CatalogueRevision;
    if(catalogueRevision==revision){card.Invalidate();journal.Invalidate();return;}
    catalogueRevision=revision;
-   sequence=new ReplaySequence(summary,data,assets.Get);
-   map.UpdateSequence(sequence);card.Bind(map.Selected,data,sequence);card.SetTime(slider.Value);FilterEvents();
+   sequence=new ReplaySequence(summary,data,assets.Get);clashes=ReplayInsights.Clashes(sequence.Entries);slider.SetClashes(clashes);
+   activeEvent=null;map.SelectEvent(null);map.UpdateSequence(sequence);card.Bind(map.Selected,data,sequence);card.SetTime(slider.Value);FilterEvents();
   }
   void FilterEvents(){
    if(sequence==null)return;
    int kind=filter.SelectedIndex;
    shown=kind==0?sequence.Entries:kind==5?sequence.Entries.Where(e=>map.Selected!=null&&(e.Actor==map.Selected||e.Target==map.Selected)).ToArray():
-    sequence.Entries.Where(e=>(int)e.Category==kind-1).ToArray();
+    kind==6?sequence.Entries.Where(e=>e.Kill).ToArray():kind==7?sequence.Entries.Where(e=>e.Category==ReplayCategory.Combat&&!e.Kill).ToArray():sequence.Entries.Where(e=>(int)e.Category==kind-1).ToArray();
+   if(selectedRangeStart.HasValue)shown=shown.Where(e=>e.Second>=selectedRangeStart&&e.Second<=selectedRangeEnd).ToArray();
    slider.Bind(Duration,shown);journal.Bind(shown,slider.Value);UpdateCoverage();
   }
   void UpdateCoverage(){
@@ -164,15 +198,21 @@ namespace DeadlockOverlay {
    previous.Enabled=next.Enabled=shown.Length>0;details.Enabled=map.Selected!=null;
    profile.Enabled=map.Selected!=null&&map.Selected.AccountId>0&&OpenProfile!=null;
    follow.Enabled=has;
+   heatButton.Enabled=has;clashButton.Enabled=has&&clashes.Length>0;rangeButton.Enabled=Duration>0;
+   clashButton.AccessibleDescription=T("Nearby recorded kills, a possible clash","Близкие записанные убийства, возможное столкновение");
+   Accent(rangeButton,selectedRangeStart.HasValue);
    coverage.Text=has?positions.Tracks.Length+"/"+summary.Players.Length+T(" recorded paths"," маршрутов в записи")+
     (map.MapBuild>0?"  ·  "+T("Map build ","Версия карты ")+map.MapBuild:T("  ·  Grid view · exact map unavailable","  ·  Сетка · версия карты неизвестна")):
     T("No recorded positions for this match","Для матча нет записей позиций");
+   if(selectedRangeStart.HasValue)coverage.Text+="  ·  "+Format(selectedRangeStart.Value)+" – "+Format(selectedRangeEnd.Value);
+   else coverage.Text+=T("  ·  Shift+drag: range","  ·  Shift + мышь: интервал");
   }
   void SetSecond(int second,bool seek){ApplyTime(second,seek);}
   void ApplyTime(double requested,bool seek){
    time=Math.Max(0,Math.Min(slider.Maximum,requested));int nextSecond=(int)time;
    if(seek&&timer.Enabled){anchor=time;elapsed.Restart();}
    bool newSecond=nextSecond!=slider.Value;
+   if(activeEvent!=null&&nextSecond!=activeEvent.Second){activeEvent=null;map.SelectEvent(null);card.ShowEvent(null);}
    slider.SetValue(nextSecond);
    map.SetTime(timer.Enabled&&smooth?time:nextSecond,timer.Enabled&&smooth);
    if(newSecond||seek){journal.SetTime(nextSecond,seek);card.SetTime(nextSecond);Clock();}
@@ -180,10 +220,12 @@ namespace DeadlockOverlay {
   void Clock(){clock.Text=Format(slider.Value)+" / "+Format(slider.Maximum);}
   public static string Format(int t){return (Math.Max(0,t)/60).ToString("00")+":"+(Math.Max(0,t)%60).ToString("00");}
   void Jump(int direction){
+   int current=activeEvent==null?-1:Array.IndexOf(shown,activeEvent);
+   if(current>=0){int adjacent=current+direction;if(adjacent>=0&&adjacent<shown.Length)SelectEvent(shown[adjacent]);return;}
    int index=ReplaySequence.AtOrBefore(shown,slider.Value);
    if(direction<0)while(index>=0&&shown[index].Second>=slider.Value)index--;
    else index++;
-   if(index>=0&&index<shown.Length)SetSecond(shown[index].Second,true);
+   if(index>=0&&index<shown.Length)SelectEvent(shown[index]);
   }
   void Toggle(){
    if(timer.Enabled){Pause();return;}

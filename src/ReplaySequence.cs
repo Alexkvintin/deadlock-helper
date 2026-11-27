@@ -12,8 +12,10 @@ namespace DeadlockOverlay {
   public readonly long Item;
   public readonly int? Objective;
   public readonly string Kind;
-  internal ReplayEntry(ReplayCategory category,int second,int team,Player actor,Player target,long item,string kind,int? objective=null){
-   Category=category;Second=second;Team=team;Actor=actor;Target=target;Item=item;Kind=kind;Objective=objective;
+  public readonly double? X,Y;
+  public bool Kill{get{return Category==ReplayCategory.Combat&&Actor!=null&&Target!=null&&Actor.Team!=Target.Team;}}
+  internal ReplayEntry(ReplayCategory category,int second,int team,Player actor,Player target,long item,string kind,int? objective=null,double? x=null,double? y=null){
+   Category=category;Second=second;Team=team;Actor=actor;Target=target;Item=item;Kind=kind;Objective=objective;X=x;Y=y;
   }
   static string T(string en,string ru){return L.Choose(en,ru);}
   public static string CategoryName(ReplayCategory category){
@@ -28,7 +30,7 @@ namespace DeadlockOverlay {
    string actor=Actor==null?"":Actor.HeroName;
    switch(Category){
     case ReplayCategory.Combat:
-     return Target!=null&&Actor!=null&&Actor!=Target?actor+T(" defeated "," → ")+Target.HeroName:
+     return Kill?actor+T(" defeated "," → ")+Target.HeroName:
       Target!=null?Target.HeroName+T(" died"," погибает"):T("Recorded death","Записанная смерть");
     case ReplayCategory.Objective:
      string eventName=Kind=="midboss"?T("Mid Boss defeated","Мид-босс повержен"):Objective>=1&&Objective<=4?
@@ -65,7 +67,7 @@ namespace DeadlockOverlay {
     Player target,actor;Players.TryGetValue(moment.Slot,out target);Players.TryGetValue(moment.OtherSlot,out actor);
     if(moment.Kind=="death"){
      // Respect the recorded victim even when the killer cannot be linked to a participant.
-     if(target!=null)events.Add(new ReplayEntry(ReplayCategory.Combat,moment.Second,target.Team,actor,target,0,moment.Kind));
+     if(target!=null)events.Add(new ReplayEntry(ReplayCategory.Combat,moment.Second,target.Team,actor,target,0,moment.Kind,null,moment.X,moment.Y));
     }else if(moment.Kind=="objective"||moment.Kind=="midboss")
      events.Add(new ReplayEntry(ReplayCategory.Objective,moment.Second,moment.Team,null,null,0,moment.Kind,moment.ObjectiveId));
    }

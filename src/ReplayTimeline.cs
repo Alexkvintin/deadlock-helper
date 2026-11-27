@@ -16,15 +16,22 @@ namespace DeadlockOverlay {
   Bitmap backdrop;
   int duration,second,focusMarker=-1;
   bool drag;
+  bool selecting;
+  int? rangeStart,rangeEnd;
+  ReplayClash[] clashes=new ReplayClash[0];
   string hover="";
   float ScaleUnit{get{return DeviceDpi/96f;}}
-  float LeftAxis{get{return 66*ScaleUnit;}}
+  float LeftAxis{get{return 102*ScaleUnit;}}
   float RightAxis{get{return Math.Max(LeftAxis+1,Width-15*ScaleUnit);}}
   public int Value{get{return second;}}
   public int Maximum{get{return duration;}}
   public event Action<int> Seek;
+  public event Action<ReplayEntry> EventSelected;
+  public event Action<int?,int?> RangeChanged;
+  public int? RangeStart{get{return rangeStart.HasValue&&rangeEnd.HasValue?Math.Min(rangeStart.Value,rangeEnd.Value):(int?)null;}}
+  public int? RangeEnd{get{return rangeStart.HasValue&&rangeEnd.HasValue?Math.Max(rangeStart.Value,rangeEnd.Value):(int?)null;}}
   public ReplayTimeline(Func<long,ReviewItem> catalogue){
-   this.catalogue=catalogue;Dock=DockStyle.Bottom;Height=108;DoubleBuffered=true;ResizeRedraw=true;TabStop=true;
+   this.catalogue=catalogue;Dock=DockStyle.Bottom;Height=138;DoubleBuffered=true;ResizeRedraw=true;TabStop=true;
    AccessibleName=L.Choose("Replay time and event markers","Время повтора и события");
   }
   public void Bind(int length,ReplayEntry[] filtered){
@@ -41,6 +48,9 @@ namespace DeadlockOverlay {
   float X(double time){return LeftAxis+(RightAxis-LeftAxis)*(float)(time/Math.Max(1,duration));}
   int Time(int x){return Math.Max(0,Math.Min(duration,(int)Math.Round((x-LeftAxis)/(RightAxis-LeftAxis)*duration)));}
   public void RefreshLabels(){InvalidateLayer();}
+  public void SetClashes(ReplayClash[] value){clashes=value??new ReplayClash[0];InvalidateLayer();}
+  public void ClearRange(){rangeStart=rangeEnd=null;Invalidate();if(RangeChanged!=null)RangeChanged(null,null);}
+  public void SelectRange(int from,int to){rangeStart=Math.Max(0,Math.Min(duration,from));rangeEnd=Math.Max(0,Math.Min(duration,to));Invalidate();if(RangeChanged!=null)RangeChanged(RangeStart,RangeEnd);}
   void InvalidateLayer(){if(backdrop!=null){backdrop.Dispose();backdrop=null;}Invalidate();}
   protected override void OnResize(EventArgs e){base.OnResize(e);InvalidateLayer();}
   protected override void OnPaint(PaintEventArgs e){
@@ -49,6 +59,7 @@ namespace DeadlockOverlay {
    if(backdrop==null)Build();
    e.Graphics.DrawImageUnscaled(backdrop,0,0);
    if(duration<=0)return;
+   if(RangeStart.HasValue){using(var shade=new SolidBrush(Color.FromArgb(50,WorkspaceSkin.Teal)))e.Graphics.FillRectangle(shade,X(RangeStart.Value),0,Math.Max(1,X(RangeEnd.Value)-X(RangeStart.Value)),Height-22*ScaleUnit);}
    float x=X(second);
    using(var pen=new Pen(WorkspaceSkin.Text,1.3f))e.Graphics.DrawLine(pen,x,5*ScaleUnit,x,Height-22*ScaleUnit);
    using(var b=new SolidBrush(WorkspaceSkin.Text))e.Graphics.FillEllipse(b,x-3,5*ScaleUnit,6,6);
@@ -57,19 +68,22 @@ namespace DeadlockOverlay {
    markers.Clear();backdrop=new Bitmap(Width,Height);
    using(var g=Graphics.FromImage(backdrop)){
     g.Clear(WorkspaceSkin.Solid);g.SmoothingMode=SmoothingMode.AntiAlias;
-    float unit=ScaleUnit,row=(Height-25*unit)/4;
-    for(int i=0;i<4;i++){
+    float unit=ScaleUnit,row=(Height-25*unit)/5;
+    foreach(var clash in clashes){using(var ink=new SolidBrush(Color.FromArgb(40,WorkspaceSkin.Gold)))g.FillRectangle(ink,X(clash.Start),0,Math.Max(2,X(clash.End)-X(clash.Start)),Height-24*unit);}
+    string[] names={L.Choose("Enemy kills","Убийства"),L.Choose("Other deaths","Прочие смерти"),ReplayEntry.CategoryName(ReplayCategory.Objective),ReplayEntry.CategoryName(ReplayCategory.Acquisition),ReplayEntry.CategoryName(ReplayCategory.Sale)};
+    for(int i=0;i<5;i++){
      float y=5*unit+i*row;
      using(var pen=new Pen(WorkspaceSkin.Elevated))g.DrawLine(pen,LeftAxis,y+row/2,RightAxis,y+row/2);
-     Design.Text(g,ReplayEntry.CategoryName((ReplayCategory)i),10*unit,WorkspaceSkin.Muted,new RectangleF(8*unit,y+2*unit,55*unit,row));
+     Design.Text(g,names[i],11*unit,WorkspaceSkin.Muted,new RectangleF(8*unit,y+2*unit,LeftAxis-12*unit,row));
     }
-    var groups=events.GroupBy(e=>new{Band=(int)e.Category,Cell=(int)((X(e.Second)-LeftAxis)/(13*unit))});
+    var groups=events.GroupBy(e=>new{Band=e.Category==ReplayCategory.Combat?(e.Kill?0:1):(int)e.Category+1,Cell=(int)((X(e.Second)-LeftAxis)/(13*unit))});
     foreach(var group in groups){
-     var members=group.ToArray();float x=X(members[0].Second),y=5*unit+group.Key.Band*row+row/2;
+     var members=group.ToArray();float x=Math.Min(RightAxis,LeftAxis+(group.Key.Cell+.5f)*13*unit),y=5*unit+group.Key.Band*row+row/2;
      var rect=new RectangleF(x-5*unit,y-6*unit,10*unit,12*unit);
      using(var b=new SolidBrush(members[0].Color)){
       if(group.Key.Band==0)g.FillEllipse(b,rect.X+2*unit,rect.Y+3*unit,6*unit,6*unit);
-      else if(group.Key.Band==1)g.FillPolygon(b,new[]{new PointF(x,y-4*unit),new PointF(x+4*unit,y),new PointF(x,y+4*unit),new PointF(x-4*unit,y)});
+      else if(group.Key.Band==1){g.FillRectangle(b,x-4*unit,y-unit,8*unit,2*unit);g.FillRectangle(b,x-unit,y-4*unit,2*unit,8*unit);}
+      else if(group.Key.Band==2)g.FillPolygon(b,new[]{new PointF(x,y-4*unit),new PointF(x+4*unit,y),new PointF(x,y+4*unit),new PointF(x-4*unit,y)});
       else g.FillRectangle(b,x-2*unit,y-3*unit,4*unit,6*unit);
       if(members.Length>1)g.FillRectangle(b,x-4*unit,y+5*unit,8*unit,1*unit);
      }
@@ -87,25 +101,27 @@ namespace DeadlockOverlay {
   Marker Hit(Point at){return markers.FirstOrDefault(m=>m.Box.Contains(at));}
   void Choose(int value){if(Seek!=null)Seek(value);}
   protected override void OnMouseDown(MouseEventArgs e){
-   base.OnMouseDown(e);if(e.Button!=MouseButtons.Left||duration<=0||e.X<LeftAxis-6*ScaleUnit)return;
+   base.OnMouseDown(e);if(e.Button==MouseButtons.Right){ClearRange();return;}if(e.Button!=MouseButtons.Left||duration<=0||e.X<LeftAxis-6*ScaleUnit)return;
+   if((ModifierKeys&Keys.Shift)!=0){selecting=true;Capture=true;rangeStart=rangeEnd=Time(e.X);Invalidate();return;}
    Focus();var hit=Hit(e.Location);
    if(hit==null){drag=true;Capture=true;Choose(Time(e.X));}
    else{
     int index=markers.IndexOf(hit);
     var after=focusMarker==index?hit.Events.FirstOrDefault(item=>item.Second>second):null;
-    focusMarker=index;Choose((after??hit.Events[0]).Second);
+    focusMarker=index;var selected=after??hit.Events[0];if(EventSelected!=null)EventSelected(selected);else Choose(selected.Second);
    }
   }
   protected override void OnMouseMove(MouseEventArgs e){
    base.OnMouseMove(e);
+   if(selecting&&Capture){rangeEnd=Time(e.X);Invalidate();return;}
    if(drag&&Capture){Choose(Time(e.X));return;}
    var hit=Hit(e.Location);Cursor=hit!=null||e.X>=LeftAxis?Cursors.Hand:Cursors.Default;
    string text=hit==null?"":string.Join("\n",hit.Events.Take(3).Select(x=>ReviewReplayPane.Format(x.Second)+" · "+x.Label(catalogue)));
    if(hit!=null&&hit.Events.Length>3)text+="\n"+L.Choose("More events in journal","Другие события в журнале");
    if(hover!=text){hover=text;tool.SetToolTip(this,text);}
   }
-  protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);drag=false;Capture=false;}
-  protected override void OnMouseCaptureChanged(EventArgs e){base.OnMouseCaptureChanged(e);if(!Capture)drag=false;}
+  protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);if(selecting){selecting=false;if(RangeChanged!=null)RangeChanged(RangeStart,RangeEnd);}drag=false;Capture=false;}
+  protected override void OnMouseCaptureChanged(EventArgs e){base.OnMouseCaptureChanged(e);if(!Capture){drag=false;selecting=false;}}
   protected override bool IsInputKey(Keys key){return key==Keys.Left||key==Keys.Right||key==Keys.Home||key==Keys.End||base.IsInputKey(key);}
   protected override void OnKeyDown(KeyEventArgs e){
    base.OnKeyDown(e);
@@ -130,6 +146,7 @@ namespace DeadlockOverlay {
   int Count{get{return Math.Max(1,(Height-Heading)/Math.Max(1,Row));}}
   public int RenderedRows{get;private set;}
   public event Action<int> Seek;
+  public event Action<ReplayEntry> EventSelected;
   public ReplayJournal(ReviewAssets assets){
    this.assets=assets;BackColor=WorkspaceSkin.Solid;DoubleBuffered=true;ResizeRedraw=true;TabStop=true;
    AccessibleName=L.Choose("Replay event journal","Журнал событий повтора");
@@ -199,12 +216,13 @@ namespace DeadlockOverlay {
    string text=at<0?"":Tip(events[at]);if(lastTip!=text){lastTip=text;tool.SetToolTip(this,text);}
   }
   protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);cursor=-1;Invalidate();}
-  protected override void OnMouseClick(MouseEventArgs e){base.OnMouseClick(e);int at=RowAt(e.Y);if(at>=0&&e.Button==MouseButtons.Left){Focus();if(Seek!=null)Seek(events[at].Second);}}
+  protected override void OnMouseClick(MouseEventArgs e){base.OnMouseClick(e);int at=RowAt(e.Y);if(at>=0&&e.Button==MouseButtons.Left){Focus();Choose(events[at]);}}
+  void Choose(ReplayEntry entry){if(EventSelected!=null)EventSelected(entry);else if(Seek!=null)Seek(entry.Second);}
   protected override bool IsInputKey(Keys key){return key==Keys.Up||key==Keys.Down||key==Keys.Enter||base.IsInputKey(key);}
   protected override void OnKeyDown(KeyEventArgs e){
    base.OnKeyDown(e);if(events.Length==0)return;
    if(e.KeyCode==Keys.Enter){
-    if(cursor>=0&&Seek!=null)Seek(events[cursor].Second);
+    if(cursor>=0)Choose(events[cursor]);
    }else if(e.KeyCode==Keys.Up||e.KeyCode==Keys.Down){
     cursor=cursor<0?Math.Max(first,current):Math.Max(0,Math.Min(events.Length-1,cursor+(e.KeyCode==Keys.Up?-1:1)));
     if(cursor<first)first=cursor;
