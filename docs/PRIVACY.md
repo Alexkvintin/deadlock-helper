@@ -28,6 +28,8 @@ The optional live-state diagnostics write timestamps, source labels, match IDs, 
 
 Online roster display may download missing hero portraits from the asset URLs in sources.json and team emblems from the credited public asset repository into art-library. Requests contain hero/team asset names, not Steam credentials or screenshots. These runtime images and player caches are excluded from release archives. Party letter/color assignments are cached locally for the current match.
 
+Match Review can also fetch the public hero-card image for its recorded heroes when network analysis is enabled. These requests use the same public asset catalogue, contain no account IDs, and save images to `art-library/review-art` for reuse offline. No picture is uploaded from the user's machine.
+
 ## Personal notes and encounters
 
 Personal notes, custom tags and previously encountered players are stored in `%LOCALAPPDATA%\DeadlockOverlay\player-memory.json` and its local `.bak` backup. The file can contain Steam Account IDs, nicknames, match IDs, teams, heroes, timestamps and results. Encounters are recorded only for matches where the local player and a complete 6×6 roster are identified by the local source. The file stays on the device.
