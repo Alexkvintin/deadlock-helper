@@ -10,7 +10,7 @@ namespace DeadlockOverlay {
    recordedAccount=PlayerInsightEngine.AccountId(player.SteamId);
    if(recordedAccount<=0||!long.TryParse(summary.MatchId,out recordedMatch)||recordedMatch<=0)return;
    recorded=new ScoutDetailService(Path.Combine(SettingsManager.Folder,"scout-cache","profiles"));
-   recorded.Changed+=()=>{try{if(!IsDisposed&&IsHandleCreated)BeginInvoke((Action)(()=>{if(!IsDisposed){if(selected==2)EnsureItems();LayoutRecorded();}}));}catch(InvalidOperationException){}};
+   recorded.Changed+=()=>{try{if(!IsDisposed&&IsHandleCreated)BeginInvoke((Action)(()=>{if(!IsDisposed){if(!HeroArtResolver.HasArt(player.Hero)&&File.Exists(recorded.Art(player.Hero)))HeroArtResolver.Forget(player.Hero);if(selected==2)EnsureItems();LayoutRecorded();}}));}catch(InvalidOperationException){}};
    recorded.Open(recordedAccount,player.Hero,new[]{new ScoutMatch{Id=recordedMatch,Hero=player.Hero}},SettingsManager.Load().Scout.Network);
   }
   ScoutMatchDetail Recorded(){var d=recorded==null?null:recorded.Get(recordedAccount,recordedMatch);return d!=null&&d.Hero==player.Hero?d:null;}

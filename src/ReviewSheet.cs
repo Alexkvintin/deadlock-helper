@@ -54,7 +54,6 @@ namespace DeadlockOverlay {
   static readonly Color[] teamColors={WorkspaceSkin.Gold,WorkspaceSkin.Blue};
   readonly Settings settings;
   readonly ReviewAssets catalogue;
-  readonly HeroImages heroImages=new HeroImages();
   readonly ProfileImages pictures=new ProfileImages();
   readonly ArtCache art=new ArtCache();
   readonly SceneBackdrop background=new SceneBackdrop();
@@ -123,7 +122,7 @@ namespace DeadlockOverlay {
   static void Plate(Graphics g,RectangleF box,bool solid=false){
    WorkspaceSkin.ReviewPanel(g,box,solid);
   }
-  void Portrait(Graphics g,Player p,RectangleF box){ProfileVisuals.Portrait(g,p==null?null:heroImages.Get(p.Hero),box,p==null?"":p.HeroName);}
+  void Portrait(Graphics g,Player p,RectangleF box){HeroArtResolver.Draw(g,p==null?0:p.Hero,p==null?"":p.HeroName,box,box.Width>=90?HeroArtSize.Featured:box.Width>=40?HeroArtSize.Medium:HeroArtSize.Icon);}
   static void Meter(Graphics g,float x,float y,float w,double? part,Color color){
    if(w<=2)return;Theme.Fill(g,WorkspaceSkin.Elevated,new RectangleF(x,y,w,5),2);
    if(part.HasValue&&part.Value>0)using(var brush=new SolidBrush(color))g.FillRectangle(brush,x,y,(float)(w*Math.Min(1,part.Value)),5);
@@ -295,6 +294,6 @@ namespace DeadlockOverlay {
     return;
    }
   }
-  protected override void Dispose(bool disposing){if(disposing){ResetGraphLayer(true);heroImages.Dispose();pictures.Dispose();art.Dispose();background.Dispose();tips.Dispose();}base.Dispose(disposing);}
+  protected override void Dispose(bool disposing){if(disposing){ResetGraphLayer(true);pictures.Dispose();art.Dispose();background.Dispose();tips.Dispose();}base.Dispose(disposing);}
  }
 }

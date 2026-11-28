@@ -15,10 +15,11 @@ namespace DeadlockOverlay {
    float a=Math.Min(325,W*.37f),b=W-a-53;
    var heroBox=new RectangleF(16,16,a,391);Plate(g,heroBox,true);
    var banner=new Rectangle((int)heroBox.X+2,(int)heroBox.Y+2,(int)heroBox.Width-4,223);
-   var illustration=art.Get("hero-"+p.Hero);
-   if(illustration!=null){
-    Design.Cover(g,illustration,banner);
-    using(var fade=new System.Drawing.Drawing2D.LinearGradientBrush(banner,Color.Transparent,WorkspaceSkin.Solid,90f))g.FillRectangle(fade,banner);
+   if(HeroArtResolver.HasArt(p.Hero)){
+    HeroArtResolver.Draw(g,p.Hero,p.HeroName,banner,HeroArtSize.Featured);
+    using(var fade=new System.Drawing.Drawing2D.LinearGradientBrush(banner,Color.FromArgb(0,WorkspaceSkin.Solid),WorkspaceSkin.Solid,90f)){
+     fade.InterpolationColors=new System.Drawing.Drawing2D.ColorBlend{Positions=new[]{0f,.72f,1f},Colors=new[]{Color.FromArgb(0,WorkspaceSkin.Solid),Color.FromArgb(0,WorkspaceSkin.Solid),WorkspaceSkin.Solid}};g.FillRectangle(fade,banner);
+    }
    }else Portrait(g,p,new RectangleF(heroBox.X+30,45,123,123));
    WriteText(g,p.HeroName,27,Team(p.Team),31,202,a-29,36,true);
    WriteText(g,DisplayName(p),20,WorkspaceSkin.Text,31,237,a-29,31,true);
@@ -164,11 +165,11 @@ namespace DeadlockOverlay {
     Empty(g,T("Impact Score requires all 12 complete stat lines.","Для индекса вклада нужны полные показатели всех 12 игроков."));
    }else{
     var p=best.Player;Plate(g,new RectangleF(16,16,W-32,185),true);
-    Portrait(g,p,new RectangleF(34,36,118,118));
-    WriteText(g,T("MATCH MVP · DEADLOCK HELPER","MVP МАТЧА · DEADLOCK HELPER"),13,WorkspaceSkin.Gold,172,40,W-204,26,true);
-    WriteText(g,DisplayName(p),28,WorkspaceSkin.Text,172,68,W-386,40,true);
-    WriteText(g,p.HeroName+" · "+Patrons.Name(p.Team),14,WorkspaceSkin.Muted,173,111,W-205,22);
-    WriteText(g,SummaryView.Strength(best),14,WorkspaceSkin.Teal,173,139,W-205,28);
+    Portrait(g,p,new RectangleF(32,28,142,150));
+    WriteText(g,T("MATCH MVP · DEADLOCK HELPER","MVP МАТЧА · DEADLOCK HELPER"),13,WorkspaceSkin.Gold,190,40,W-222,26,true);
+    WriteText(g,DisplayName(p),28,WorkspaceSkin.Text,190,68,W-404,40,true);
+    WriteText(g,p.HeroName+" · "+Patrons.Name(p.Team),14,WorkspaceSkin.Muted,191,111,W-223,22);
+    WriteText(g,SummaryView.Strength(best),14,WorkspaceSkin.Teal,191,139,W-223,28);
     WriteText(g,N(best.Score,true)+" "+best.Grade,34,WorkspaceSkin.Victory,W-198,58,168,54,true);
     hits.Add(new KeyValuePair<RectangleF,Player>(new RectangleF(16,16,W-32,185),p));
    }

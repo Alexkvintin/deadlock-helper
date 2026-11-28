@@ -7,22 +7,25 @@ using System.Collections.Generic;
 namespace DeadlockOverlay {
  public sealed partial class PlayerDetailCanvas:Control {
   readonly MatchSummary summary;readonly Player player;readonly ImpactRow row;
-  readonly HeroImages portraits=new HeroImages();readonly ArtCache art=new ArtCache();readonly ProfileImages pictures=new ProfileImages();readonly ToolTip tooltip=new ToolTip();readonly ScrollRail rail=new ScrollRail();
+  readonly ProfileImages pictures=new ProfileImages();readonly ToolTip tooltip=new ToolTip();readonly ScrollRail rail=new ScrollRail();
   readonly List<KeyValuePair<RectangleF,string>> tips=new List<KeyValuePair<RectangleF,string>>();readonly List<RectangleF> tabs=new List<RectangleF>();
   readonly List<KeyValuePair<RectangleF,string>> itemFilters=new List<KeyValuePair<RectangleF,string>>();
   readonly string previousComparison;int selected,offset,extent;float dpiOverride;string currentTip="";
   float Zoom{get{return dpiOverride>0?dpiOverride/96:DeviceDpi/96f;}}float ContentWidth{get{return Math.Max(270,(Width-14)/Zoom-32);}}
   public void SetReviewDpi(float dpi){if(!UiReview.Active)throw new InvalidOperationException();dpiOverride=dpi;offset=0;Invalidate();}
   public PlayerDetailCanvas(MatchSummary s,Player p){summary=s;player=p;previousComparison=ReviewAnalysis.Previous(p,s);row=s.Rank().First(x=>x.Player.Slot==p.Slot);DoubleBuffered=true;BackColor=Theme.Background;Height=720;SetStyle(ControlStyles.ResizeRedraw,true);Controls.Add(rail);rail.Seek+=v=>{offset=v;ClearTip();Invalidate();};tooltip.InitialDelay=300;tooltip.ReshowDelay=100;tooltip.AutoPopDelay=8000;TabStop=true;}
-  protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);if(!UiReview.Active)LoadRecorded();}
+  protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);HeroArtResolver.Changed+=ArtChanged;if(!UiReview.Active)LoadRecorded();}
+  protected override void OnHandleDestroyed(EventArgs e){HeroArtResolver.Changed-=ArtChanged;base.OnHandleDestroyed(e);}
+  void ArtChanged(){if(IsDisposed||!IsHandleCreated)return;try{BeginInvoke((Action)(()=>{if(!IsDisposed)Invalidate();}));}catch(InvalidOperationException){}}
   protected override void OnResize(EventArgs e){base.OnResize(e);rail.Bounds=new Rectangle(Math.Max(0,Width-10),8,8,Math.Max(1,Height-16));ClearTip();}
   static string T(string en,string ru){return L.Choose(en,ru);}
   void DrawText(Graphics g,string text,float size,Color color,RectangleF box,bool bold=false){Design.Text(g,text,size,color,box,bold);}
   void Tip(RectangleF box,string text){tips.Add(new KeyValuePair<RectangleF,string>(box,text));}
   int Note(Graphics g,string heading,string body,int y,Color accent){int height=70+(int)Math.Ceiling(body.Length/Math.Max(20,ContentWidth/7))*19;Theme.Fill(g,Theme.Card,new RectangleF(16,y,ContentWidth,height),10);DrawText(g,heading,14,accent,new RectangleF(32,y+14,ContentWidth-32,24),true);using(var font=new Font("Bahnschrift",14,GraphicsUnit.Pixel))using(var brush=new SolidBrush(Theme.Ink))using(var format=new StringFormat{Trimming=StringTrimming.EllipsisWord,FormatFlags=StringFormatFlags.LineLimit})g.DrawString(body,font,brush,new RectangleF(32,y+47,ContentWidth-32,height-50),format);return y+height+14;}
   protected override void OnPaint(PaintEventArgs e){base.OnPaint(e);var g=e.Graphics;g.ScaleTransform(Zoom,Zoom);g.TranslateTransform(0,-offset);g.SmoothingMode=SmoothingMode.AntiAlias;tips.Clear();tabs.Clear();itemFilters.Clear();float w=ContentWidth;var banner=new RectangleF(16,16,w,238);Theme.Fill(g,Color.FromArgb(21,35,40),banner,12);
-   var hero=recorded==null?null:pictures.Get(recorded.Art(player.Hero));if(hero==null)hero=art.Get("hero-"+player.Hero);float artWidth=w>=740?Math.Min(310,w*.32f):0;
-   if(hero!=null&&hero.Width>=256&&artWidth>0){var save=g.Save();using(var path=Theme.Round(banner,12))g.SetClip(path);var box=new Rectangle((int)(banner.Right-artWidth),16,(int)artWidth,238);Design.Cover(g,hero,box);using(var shade=new LinearGradientBrush(box,Color.FromArgb(21,35,40),Color.FromArgb(45,21,35,40),0f))g.FillRectangle(shade,box);g.Restore(save);}
+   float artWidth=w>=740?Math.Min(310,w*.32f):0;
+   if(artWidth>0){var save=g.Save();using(var path=Theme.Round(banner,12))g.SetClip(path);var box=new Rectangle((int)(banner.Right-artWidth),16,(int)artWidth,238);HeroArtResolver.Draw(g,player.Hero,player.HeroName,box,HeroArtSize.Featured);using(var shade=new LinearGradientBrush(box,Color.FromArgb(21,35,40),Color.FromArgb(45,21,35,40),0f))g.FillRectangle(shade,box);g.Restore(save);}
+   else HeroArtResolver.Draw(g,player.Hero,player.HeroName,new RectangleF(banner.Right-67,112,55,55),HeroArtSize.Medium);
    float identity=w-artWidth-32;ProfileVisuals.Avatar(g,recorded==null?null:pictures.Get(recorded.Avatar(recordedAccount)),new RectangleF(32,38,64,64),player.Name);
    DrawText(g,player.Name,25,Theme.Ink,new RectangleF(112,37,Math.Max(100,identity-96),35),true);DrawText(g,player.HeroName+" · "+Patrons.Name(player.Team),14,Theme.Gold,new RectangleF(112,78,Math.Max(100,identity-96),25));
    string result=summary.WinningTeam.HasValue?(summary.WinningTeam==player.Team?T("VICTORY","ПОБЕДА"):T("DEFEAT","ПОРАЖЕНИЕ")):T("RESULT UNAVAILABLE","РЕЗУЛЬТАТ НЕИЗВЕСТЕН");
@@ -45,6 +48,6 @@ namespace DeadlockOverlay {
   protected override void OnMouseMove(MouseEventArgs e){base.OnMouseMove(e);var point=new PointF(e.X/Zoom,e.Y/Zoom+offset);string next=tips.Where(t=>t.Key.Contains(point)).Select(t=>t.Value).FirstOrDefault()??"";if(next!=currentTip){tooltip.Hide(this);tooltip.RemoveAll();currentTip=next;tooltip.SetToolTip(this,next);}Cursor=tabs.Any(t=>t.Contains(point))||itemFilters.Any(t=>t.Key.Contains(point))?Cursors.Hand:Cursors.Default;}
   protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);ClearTip();}
   protected override void OnMouseWheel(MouseEventArgs e){base.OnMouseWheel(e);offset=Math.Max(0,Math.Min(extent,offset-e.Delta/3));ClearTip();Invalidate();}
-  protected override void Dispose(bool disposing){if(disposing){if(recorded!=null)recorded.Dispose();if(reviewAssets!=null)reviewAssets.Dispose();pictures.Dispose();portraits.Dispose();art.Dispose();tooltip.Dispose();}base.Dispose(disposing);}
+  protected override void Dispose(bool disposing){if(disposing){HeroArtResolver.Changed-=ArtChanged;if(recorded!=null)recorded.Dispose();if(reviewAssets!=null)reviewAssets.Dispose();pictures.Dispose();tooltip.Dispose();}base.Dispose(disposing);}
  }
 }

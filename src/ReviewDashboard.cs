@@ -5,7 +5,7 @@ using System.Linq;
 using System.Windows.Forms;
 namespace DeadlockOverlay {
  public sealed class ReviewDashboard : Control {
-  readonly MatchSummary summary;readonly ImpactRow[] rows;readonly HeroImages portraits=new HeroImages();readonly ArtCache art=new ArtCache();
+  readonly MatchSummary summary;readonly ImpactRow[] rows;readonly ArtCache art=new ArtCache();
   readonly SceneBackdrop scene=new SceneBackdrop();
   internal Settings VisualSettings;
   readonly ReviewLeader[] leaders;
@@ -53,7 +53,7 @@ namespace DeadlockOverlay {
    for(int team=0;team<2;team++){float x=24+team*568;var logo=art.Get("patron-"+(team+2));if(logo!=null)g.DrawImage(logo,x,143,30,30);Design.Text(g,Patrons.Name(team+2).ToUpperInvariant(),16,team==0?Theme.Gold:Theme.SoulsBlue,new RectangleF(x+40,148,480,26),true);}
    shown=rows;cards=new RectangleF[rows.Length];var best=rows.Where(x=>x.Score.HasValue).OrderByDescending(x=>x.Score).FirstOrDefault();
    for(int i=0;i<rows.Length;i++){var r=rows[i];var p=r.Player;int team=p.Team==2?0:1;int position=rows.Take(i).Count(candidate=>candidate.Player.Team==p.Team);float x=24+team*568+position%6*91,y=190;var box=new RectangleF(x,y,86,222);cards[i]=box;
-    WorkspaceSkin.Card(g,box,null,i==hover||r==best);var image=portraits.Get(p.Hero);if(image!=null)g.DrawImage(image,x+13,y+13,60,60);else Design.Text(g,p.HeroName,12,Theme.Muted,new RectangleF(x+7,y+16,72,45));
+    WorkspaceSkin.Card(g,box,null,i==hover||r==best);HeroArtResolver.Draw(g,p.Hero,p.HeroName,new RectangleF(x+13,y+13,60,60),HeroArtSize.Medium);
     Design.Text(g,p.Name,12,Theme.Ink,new RectangleF(x+7,y+82,72,20),true);Design.Text(g,p.HeroName,11,Theme.Muted,new RectangleF(x+7,y+102,72,20));
     Design.Text(g,r.Score.HasValue?ReviewComparison.Format(r.Score,true)+" "+r.Grade:"—",19,r==best?Theme.Green:Theme.Gold,new RectangleF(x+7,y+128,77,30),true);
     Design.Text(g,MatchSummary.N(p.Kills)+" / "+MatchSummary.N(p.Deaths)+" / "+MatchSummary.N(p.Assists),11,Theme.Ink,new RectangleF(x+7,y+164,77,19));
@@ -119,8 +119,7 @@ namespace DeadlockOverlay {
     bool picked=ReferenceEquals(r,first)||ReferenceEquals(r,second);
     Theme.Fill(g,i==hover||picked?Color.FromArgb(29,54,56):Theme.Card,box,6);
     if(picked)Design.Frame(g,box,Theme.Green);
-    var portrait=portraits.Get(p.Hero);
-    if(portrait!=null)g.DrawImage(portrait,32,y+4,34,34);
+    HeroArtResolver.Draw(g,p.Hero,p.HeroName,new RectangleF(32,y+4,34,34),HeroArtSize.Icon);
     Design.Text(g,p.Name,13,teamColor,new RectangleF(74,y+1,174,19),true);
     Design.Text(g,p.HeroName,11,Theme.Muted,new RectangleF(74,y+20,174,18));
     Design.Text(g,MatchSummary.N(p.Kills)+" / "+MatchSummary.N(p.Deaths)+" / "+MatchSummary.N(p.Assists),14,Theme.Ink,new RectangleF(left,y+9,cw-8,24));
@@ -170,7 +169,7 @@ namespace DeadlockOverlay {
   }
   static string Combat(Player p){return MatchSummary.N(p.Kills)+" / "+MatchSummary.N(p.Deaths)+" / "+MatchSummary.N(p.Assists);}
   void DrawPairPlayer(Graphics g,ImpactRow row,RectangleF box,Color color){
-   var image=portraits.Get(row.Player.Hero);if(image!=null)g.DrawImage(image,box.X,box.Y,43,43);
+   HeroArtResolver.Draw(g,row.Player.Hero,row.Player.HeroName,new RectangleF(box.X,box.Y,43,43),HeroArtSize.Medium);
    Design.Text(g,row.Player.Name,17,color,new RectangleF(box.X+54,box.Y,box.Width-60,24),true);
    Design.Text(g,row.Player.HeroName+"  ·  "+L.Choose("Player details ↗","Подробности ↗"),12,Theme.Muted,new RectangleF(box.X+54,box.Y+25,box.Width-60,20));
   }
@@ -210,7 +209,7 @@ namespace DeadlockOverlay {
     foreach(int n in Enumerable.Range(0,rows.Length).Where(i=>rows[i].Player.Team==team)){
      var player=rows[n].Player;var box=new RectangleF(x+8,y,531,49);cards[n]=box;
      if(hover==n)Theme.Fill(g,Color.FromArgb(29,54,56),box,5);
-     var portrait=portraits.Get(player.Hero);if(portrait!=null)g.DrawImage(portrait,x+14,y+7,32,32);
+     HeroArtResolver.Draw(g,player.Hero,player.HeroName,new RectangleF(x+14,y+7,32,32),HeroArtSize.Icon);
      Design.Text(g,player.Name,12,Theme.Ink,new RectangleF(x+50,y+5,101,18),true);
      Design.Text(g,player.HeroName,11,Theme.Muted,new RectangleF(x+50,y+24,101,18));
      for(int m=0;m<fields.Length;m++){
@@ -245,7 +244,7 @@ namespace DeadlockOverlay {
    if(second!=null&&Parent is ReviewScroll)((ReviewScroll)Parent).ScrollTo((int)(788*factor));
    else if(second!=null&&Parent is ScrollableControl)((ScrollableControl)Parent).AutoScrollPosition=new Point(0,(int)(788*factor));
   }
-  protected override void Dispose(bool disposing){if(disposing){scene.Dispose();portraits.Dispose();art.Dispose();tooltip.Dispose();}base.Dispose(disposing);}
+  protected override void Dispose(bool disposing){if(disposing){scene.Dispose();art.Dispose();tooltip.Dispose();}base.Dispose(disposing);}
  }
  public sealed class PlayerDetailWindow : Form {
   protected override bool ShowWithoutActivation{get{return true;}}

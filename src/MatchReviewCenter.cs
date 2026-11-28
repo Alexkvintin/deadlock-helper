@@ -57,6 +57,7 @@ namespace DeadlockOverlay {
    if(openProfile!=null)replay.OpenProfile+=openProfile;
    Controls.Add(host);Controls.Add(actions);Controls.Add(navigation);Controls.Add(hero);
    catalogue.Changed+=CatalogueChanged;
+   HeroArtResolver.Changed+=HeroArtChanged;
    UpdateMatch(summary);
    catalogue.Load(new long[0],settings!=null&&settings.Scout.Network,L.Language);
   }
@@ -71,6 +72,7 @@ namespace DeadlockOverlay {
    var same=summary!=null&&next.MatchId==summary.MatchId;
    var old=primary;var other=secondary;
    summary=next;ranked=next.Rank();
+   if(!same)HeroArtResolver.Request(next.Players.Select(p=>p.Hero),settings!=null&&settings.Scout.Network);
    if(!same){Cancel();CancelCorridors();loaded=false;data=null;replayData=null;corridorEvidence=null;route="summary";scrollPositions.Clear();board.Offset=0;}
    primary=same?Find(old):null;secondary=same?Find(other):null;
    primary=primary??next.Players.FirstOrDefault(p=>p.Local||p.AccountId>0&&p.AccountId==next.OwnerAccount)??ranked.Select(r=>r.Player).FirstOrDefault();
@@ -266,9 +268,10 @@ namespace DeadlockOverlay {
    if(IsDisposed||!IsHandleCreated)return;
    try{BeginInvoke((Action)(()=>{if(!IsDisposed){board.RefreshCatalogue();replay.RefreshCatalogue();RequestAbilityIcons();}}));}catch(InvalidOperationException){}
   }
+  void HeroArtChanged(){if(IsDisposed||!IsHandleCreated)return;try{BeginInvoke((Action)(()=>{if(IsDisposed)return;board.RefreshCatalogue();replay.Invalidate(true);if(legacy!=null)legacy.Invalidate();}));}catch(InvalidOperationException){}}
   protected override void OnVisibleChanged(EventArgs e){base.OnVisibleChanged(e);if(!Visible)CancelCorridors();else if(route=="lanes")LoadCorridors();}
   protected override void Dispose(bool disposing){
-   if(disposing){Cancel();CancelCorridors();catalogue.Dispose();board.Dispose();replay.Dispose();if(legacy!=null)legacy.Dispose();}
+   if(disposing){HeroArtResolver.Changed-=HeroArtChanged;Cancel();CancelCorridors();catalogue.Dispose();board.Dispose();replay.Dispose();if(legacy!=null)legacy.Dispose();}
    base.Dispose(disposing);
   }
  }

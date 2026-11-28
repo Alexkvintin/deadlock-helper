@@ -19,6 +19,7 @@ namespace DeadlockOverlay {
    return entries.Value.TryGetValue(id,out entry)?entry.Name:id>0?L.Choose("Hero #","Герой №")+id:ScoutProfileData.Missing;
   }
   public static string Art(int id){HeroIdentity entry;return entries.Value.TryGetValue(id,out entry)?entry.Art:"";}
+  public static int IdForName(string name){if(string.IsNullOrWhiteSpace(name))return 0;var matches=entries.Value.Values.Where(e=>string.Equals(e.Name,name.Trim(),StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();return matches.Length==1?matches[0].Id:0;}
   public static Dictionary<int,HeroIdentity> Parse(object json){
    return (json as object[]??new object[0]).Select(Json.Obj)
     .Select(row=>new HeroIdentity{Id=ParseId(Json.Number(row,"id")),Name=Json.Str(row,"name"),

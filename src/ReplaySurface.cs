@@ -237,7 +237,7 @@ namespace DeadlockOverlay {
     using(var clip=new GraphicsPath()){
      clip.AddEllipse(circle);g.SetClip(clip,CombineMode.Intersect);
      var image=heroes.Get(p.Hero);
-     if(image!=null)g.DrawImage(image,circle);
+     if(image!=null){g.InterpolationMode=InterpolationMode.HighQualityBicubic;g.DrawImage(image,circle);}
      else ProfileVisuals.Portrait(g,null,circle,p.HeroName);
      if(selected!=null&&p!=selected&&(activeEvent==null||p!=activeEvent.Actor&&p!=activeEvent.Target))using(var shade=new SolidBrush(Color.FromArgb(32,WorkspaceSkin.Background)))g.FillEllipse(shade,circle);
     }
@@ -329,7 +329,6 @@ namespace DeadlockOverlay {
  sealed class ReplayPlayerCard:Control {
   static string T(string en,string ru){return L.Choose(en,ru);}
   readonly ReviewAssets assets;
-  readonly HeroImages heroes=new HeroImages();
   readonly ProfileImages icons=new ProfileImages();
   readonly ToolTip tool=new ToolTip{InitialDelay=160};
   readonly List<KeyValuePair<RectangleF,string>> hints=new List<KeyValuePair<RectangleF,string>>();
@@ -370,7 +369,7 @@ namespace DeadlockOverlay {
    var g=e.Graphics;float u=DeviceDpi/96f,w=Width/u;g.ScaleTransform(u,u);g.SmoothingMode=SmoothingMode.AntiAlias;
    if(player==null){Design.Text(g,T("Select a hero","Выберите героя"),16,WorkspaceSkin.Muted,new RectangleF(12,12,w-24,25),true);return;}
    Color tone=ReplayEntry.TeamColor(player.Team);
-   var portrait=new RectangleF(10,10,43,43);ProfileVisuals.Portrait(g,heroes.Get(player.Hero),portrait,player.HeroName);
+   var portrait=new RectangleF(10,10,47,47);HeroArtResolver.Draw(g,player.Hero,player.HeroName,portrait,HeroArtSize.Medium);
    Design.Text(g,player.HeroName,17,tone,new RectangleF(62,8,w-70,25),true);
    string name=string.IsNullOrWhiteSpace(player.Name)?T("Player ","Игрок ")+(player.Slot+1):player.Name;
    Design.Text(g,name,11,WorkspaceSkin.Muted,new RectangleF(62,32,w-70,20));
@@ -418,6 +417,6 @@ namespace DeadlockOverlay {
    var tip=hints.Where(h=>h.Key.Contains(e.X/u,e.Y/u)).Select(h=>h.Value).FirstOrDefault()??"";
    if(tip!=lastTip){lastTip=tip;tool.SetToolTip(this,tip);}
   }
-  protected override void Dispose(bool disposing){if(disposing){heroes.Dispose();icons.Dispose();tool.Dispose();}base.Dispose(disposing);}
+  protected override void Dispose(bool disposing){if(disposing){icons.Dispose();tool.Dispose();}base.Dispose(disposing);}
  }
 }
