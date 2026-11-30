@@ -27,6 +27,12 @@ The portable package includes original application branding, demonstration scree
 
 Builds with the optional player profile renderer use the Microsoft Edge WebView2 SDK and the Windows Evergreen runtime. The SDK's Microsoft license and notices accompany the binaries as `WebView2-LICENSE.txt` and `WebView2-NOTICE.txt`. [WebView2 distribution guidance](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution)
 
+## Full demo parser
+
+The optional `-ReplayParserRuntime` package includes the official Windows x64 CPython 3.14.7 embeddable distribution (PSF license), Boon 0.19.0 (MIT), Polars 2.2.0 and its native runtime, zstandard 0.25.0 (BSD-3-Clause), and their pinned Python dependencies. Their original wheel notices and licenses are retained under `replay-parser/packages/*dist-info`, and Python's license is under `replay-parser/LICENSE.txt`. `replay-parser/requirements.txt` records the tested versions. [Boon](https://github.com/pnxenopoulos/boon) · [Boon data](https://github.com/pnxenopoulos/boon-data) · [Polars](https://github.com/pola-rs/polars) · [Python](https://www.python.org/downloads/release/python-3147/)
+
+Versioned game catalogs are acquired at runtime and remain local to the replay cache. The separate deadlock.nyc and Deadlock Labs projects were consulted as functionality and map references. Their interface and assets aren't bundled with the parser.
+
 ## Zstandard for replay headers
 
 Builds that specify `-ReplayZstdDirectory` include Meta's Zstandard 1.5.7 Windows x64 library under the BSD 3-Clause option. The library only decompresses a bounded public demo header for verifying the map build. Its independent license accompanies it as `Zstd-LICENSE.txt`. [Upstream release](https://github.com/meta/zstd/releases/tag/v1.5.7) · [Upstream license](https://github.com/meta/zstd/blob/v1.5.7/LICENSE)

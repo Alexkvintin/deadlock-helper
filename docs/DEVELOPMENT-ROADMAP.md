@@ -132,3 +132,7 @@ The production Windows x64 build is `G:/OwerLock/artifacts/DeadlockHelper-1.10.0
 ### Hero portrait quality fix 1.10.1-dev
 
 Match Review now resolves medium/featured hero art separately from compact icons, using a bounded shared image cache and optional background public card retrieval. Native MVP, Player Stats, Compare, Match Summary, selected Replay and recorded detail cards share the resolver. The analytics and replay logic remain intact. See [portrait quality fix and verification](HERO-PORTRAITS-1.10.1.md) for two real matches, 19 heroes, before/after screenshots, 70 targeted and 67 supporting checks. Local x64 package: `G:/OwerLock/artifacts/DeadlockHelper-1.10.1-dev`. No release published.
+
+### Living Replay 3.0 and direct navigation 1.11.0-dev
+
+Added the optional full-demo provider using local Boon parsing, public match lookup, import, bounded cache and a metadata fallback. The replay presents recorded world-object observations, damage and action evidence, individual hero samples and optional versioned map locations. Direct Match Review/Replay navigation is available in the archive and player profiles. [Real-match verification, limitations, screenshots and GIF](LIVING-REPLAY-3.0-1.11.md) records two full demos and 367 checks. Local Windows x64 package: `G:/OwerLock/artifacts/DeadlockHelper-1.11.0-dev`. Further work covers exact neutral/prop entity lifetimes, reward attribution, historical builds and controlled game frame-time tests. No publication was made.

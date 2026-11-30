@@ -30,6 +30,8 @@ Online roster display may download missing hero portraits from the asset URLs in
 
 Match Review can also fetch the public hero-card image for its recorded heroes when network analysis is enabled. These requests use the same public asset catalogue, contain no account IDs, and save images to `art-library/review-art` for reuse offline. No picture is uploaded from the user's machine.
 
+Full Replay works on completed matches. Its explicit online lookup requests the public demo URL by Match ID and retrieves the recording from the validated Valve replay host. Importing a local `.dem`, `.dem.bz2`, or `.dem.zst` parses that file in a local worker process. With online analysis enabled, the worker may retrieve the recorded build's public game catalog. It does not upload the imported recording, chat, credentials or screenshots. The parsed cache under `match-intelligence/full-demo` stores player identities, sampled positions, match actions and world-object observations. Temporary downloaded/unpacked files are removed after processing. Reopening a completed recording can use the bounded cache offline.
+
 ## Personal notes and encounters
 
 Personal notes, custom tags and previously encountered players are stored in `%LOCALAPPDATA%\DeadlockOverlay\player-memory.json` and its local `.bak` backup. The file can contain Steam Account IDs, nicknames, match IDs, teams, heroes, timestamps and results. Encounters are recorded only for matches where the local player and a complete 6×6 roster are identified by the local source. The file stays on the device.
