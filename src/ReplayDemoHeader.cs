@@ -18,12 +18,8 @@ namespace DeadlockOverlay {
   public static bool DecoderAvailable{get{return File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"libzstd.dll"));}}
   public static int Fetch(long match,CancellationToken token){
    if(match<=0||!DecoderAvailable)return 0;
-   var info=Json.Obj(ArchiveTransport.Get("/v1/matches/"+match+"/salts",token));
-   Uri uri;
-   if(Json.Number(info,"match_id")!=match||
-    !Uri.TryCreate(Json.Str(info,"demo_url"),UriKind.Absolute,out uri)||
-    uri.Scheme!="https"&&uri.Scheme!="http"||!host.IsMatch(uri.Host)||!uri.IsDefaultPort||uri.UserInfo.Length>0||
-    !Regex.IsMatch(uri.AbsolutePath,@"\A/1422450/"+match.ToString(CultureInfo.InvariantCulture)+@"_[0-9]+\.dem(?:\.(?:bz2|zst))?\z"))return 0;
+   Uri uri=Resolve(match,token);
+   if(uri==null)return 0;
    token.ThrowIfCancellationRequested();
    var request=(HttpWebRequest)WebRequest.Create(uri);
    request.AllowAutoRedirect=false;request.Timeout=7000;request.ReadWriteTimeout=7000;request.UserAgent="DeadlockHelper/1.9";
@@ -41,6 +37,15 @@ namespace DeadlockOverlay {
      }
     }
    }catch(WebException){token.ThrowIfCancellationRequested();return 0;}
+  }
+  internal static Uri Resolve(long match,CancellationToken token){
+   var info=Json.Obj(ArchiveTransport.Get("/v1/matches/"+match+"/salts",token));
+   Uri uri;
+   if(Json.Number(info,"match_id")!=match||
+    !Uri.TryCreate(Json.Str(info,"demo_url"),UriKind.Absolute,out uri)||
+    uri.Scheme!="https"&&uri.Scheme!="http"||!host.IsMatch(uri.Host)||!uri.IsDefaultPort||uri.UserInfo.Length>0||
+    uri.Query.Length>0||uri.Fragment.Length>0||!Regex.IsMatch(uri.AbsolutePath,@"\A/1422450/"+match.ToString(CultureInfo.InvariantCulture)+@"_[0-9]+\.dem(?:\.(?:bz2|zst))?\z"))return null;
+   return uri;
   }
   public static int Identify(byte[] region){
    if(region==null||region.Length<32||region.Length>CompressedLimit)return 0;

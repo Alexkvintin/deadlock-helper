@@ -1,4 +1,4 @@
-param([string]$OutputDirectory = 'dist', [switch]$ReleaseAssetsOnly, [switch]$TestFixtures, [string]$WebView2Sdk, [string]$ReplayZstdDirectory)
+param([string]$OutputDirectory = 'dist', [switch]$ReleaseAssetsOnly, [switch]$TestFixtures, [string]$WebView2Sdk, [string]$ReplayZstdDirectory, [string]$ReplayParserRuntime)
 
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -28,6 +28,17 @@ if ($ReplayZstdDirectory) {
         if (!(Test-Path -LiteralPath $dependency -PathType Leaf)) { throw "Missing replay dependency $name." }
         Copy-Item -LiteralPath $dependency -Destination $output -Force
     }
+}
+
+if ($ReplayParserRuntime) {
+    $runtime = (Resolve-Path -LiteralPath $ReplayParserRuntime).Path
+    foreach ($file in @('python.exe', 'python314.zip', 'LICENSE.txt', 'packages/boon', 'packages/polars', 'packages/zstandard')) {
+        if (!(Test-Path -LiteralPath (Join-Path $runtime $file))) { throw "Incomplete replay parser runtime: $file" }
+    }
+    $parserOutput = Join-Path $output 'replay-parser'
+    New-Item -ItemType Directory -Force $parserOutput | Out-Null
+    Get-ChildItem -LiteralPath $runtime -Exclude 'parse_replay.py' | Copy-Item -Destination $parserOutput -Recurse -Force
+    Copy-Item -LiteralPath replay-parser/parse_replay.py,replay-parser/requirements.txt -Destination $parserOutput -Force
 }
 
 Copy-Item vendor\Tesseract.dll,vendor\LICENSE*,vendor\THIRD-PARTY.md,src\DeadlockHelper.exe.config,README.md,LICENSE $output -Force

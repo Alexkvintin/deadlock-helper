@@ -27,6 +27,7 @@ namespace DeadlockOverlay {
   public int Maximum{get{return duration;}}
   public event Action<int> Seek;
   public event Action<ReplayEntry> EventSelected;
+  public event Action<ReplayEntry> EventHovered;
   public event Action<int?,int?> RangeChanged;
   public int? RangeStart{get{return rangeStart.HasValue&&rangeEnd.HasValue?Math.Min(rangeStart.Value,rangeEnd.Value):(int?)null;}}
   public int? RangeEnd{get{return rangeStart.HasValue&&rangeEnd.HasValue?Math.Max(rangeStart.Value,rangeEnd.Value):(int?)null;}}
@@ -68,10 +69,11 @@ namespace DeadlockOverlay {
    markers.Clear();backdrop=new Bitmap(Width,Height);
    using(var g=Graphics.FromImage(backdrop)){
     g.Clear(WorkspaceSkin.Solid);g.SmoothingMode=SmoothingMode.AntiAlias;
-    float unit=ScaleUnit,row=(Height-25*unit)/5;
+    bool world=events.Any(e=>e.Category==ReplayCategory.World);
+    int bands=world?6:5;float unit=ScaleUnit,row=(Height-25*unit)/bands;
     foreach(var clash in clashes){using(var ink=new SolidBrush(Color.FromArgb(40,WorkspaceSkin.Gold)))g.FillRectangle(ink,X(clash.Start),0,Math.Max(2,X(clash.End)-X(clash.Start)),Height-24*unit);}
-    string[] names={L.Choose("Enemy kills","Убийства"),L.Choose("Other deaths","Прочие смерти"),ReplayEntry.CategoryName(ReplayCategory.Objective),ReplayEntry.CategoryName(ReplayCategory.Acquisition),ReplayEntry.CategoryName(ReplayCategory.Sale)};
-    for(int i=0;i<5;i++){
+    string[] names={L.Choose("Enemy kills","Убийства"),L.Choose("Other deaths","Прочие смерти"),ReplayEntry.CategoryName(ReplayCategory.Objective),ReplayEntry.CategoryName(ReplayCategory.Acquisition),ReplayEntry.CategoryName(ReplayCategory.Sale),ReplayEntry.CategoryName(ReplayCategory.World)};
+    for(int i=0;i<bands;i++){
      float y=5*unit+i*row;
      using(var pen=new Pen(WorkspaceSkin.Elevated))g.DrawLine(pen,LeftAxis,y+row/2,RightAxis,y+row/2);
      Design.Text(g,names[i],11*unit,WorkspaceSkin.Muted,new RectangleF(8*unit,y+2*unit,LeftAxis-12*unit,row));
@@ -118,8 +120,9 @@ namespace DeadlockOverlay {
    var hit=Hit(e.Location);Cursor=hit!=null||e.X>=LeftAxis?Cursors.Hand:Cursors.Default;
    string text=hit==null?"":string.Join("\n",hit.Events.Take(3).Select(x=>ReviewReplayPane.Format(x.Second)+" · "+x.Label(catalogue)));
    if(hit!=null&&hit.Events.Length>3)text+="\n"+L.Choose("More events in journal","Другие события в журнале");
-   if(hover!=text){hover=text;tool.SetToolTip(this,text);}
+   if(hover!=text){hover=text;tool.SetToolTip(this,text);if(EventHovered!=null)EventHovered(hit==null?null:hit.Events[0]);}
   }
+  protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hover="";tool.Hide(this);if(EventHovered!=null)EventHovered(null);}
   protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);if(selecting){selecting=false;if(RangeChanged!=null)RangeChanged(RangeStart,RangeEnd);}drag=false;Capture=false;}
   protected override void OnMouseCaptureChanged(EventArgs e){base.OnMouseCaptureChanged(e);if(!Capture){drag=false;selecting=false;}}
   protected override bool IsInputKey(Keys key){return key==Keys.Left||key==Keys.Right||key==Keys.Home||key==Keys.End||base.IsInputKey(key);}
@@ -176,7 +179,8 @@ namespace DeadlockOverlay {
   string Identity(Player p){return p==null?"":p.HeroName+" · "+(string.IsNullOrWhiteSpace(p.Name)?
    L.Choose("Player ","Игрок ")+(p.Slot+1):p.Name);}
   string Tip(ReplayEntry entry){
-   return string.Join("\n",new[]{Label(entry),Identity(entry.Actor),Identity(entry.Target)}.Where(v=>v.Length>0).Distinct());
+   string source=entry.Demo==null?L.Choose("Match metadata","Метаданные матча"):entry.Demo.Evidence==0?L.Choose("Recorded in demo","Записано в демо"):L.Choose("Derived from recorded observations","Вычислено из наблюдений записи");
+   return string.Join("\n",new[]{Label(entry),Identity(entry.Actor),Identity(entry.Target),source}.Where(v=>v.Length>0).Distinct());
   }
   void Icon(Graphics g,Player p,long item,float x,float y){
    if(p==null&&item==0)return;

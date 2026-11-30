@@ -19,6 +19,7 @@ namespace DeadlockOverlay {
   public double Radius;
   public PointF[][] Lanes;
   public PointF[] Objectives;
+  public ReplayObjectTrack[] Locations;
   public PointF Map(double x,double y,RectangleF square){
    return new PointF(square.X+(float)((.5+x/(2*Radius))*square.Width),
     square.Y+(float)((.5-y/(2*Radius))*square.Height));
@@ -104,7 +105,20 @@ namespace DeadlockOverlay {
    var objectives=Json.Obj(Json.Get(data,"objective_positions")).Values.Select(Json.Obj).Select(row=>new{
     X=MatchIntelligence.DecimalField(row,"left_relative"),Y=MatchIntelligence.DecimalField(row,"top_relative")
    }).Where(p=>p.X.HasValue&&p.Y.HasValue).Take(40).Select(p=>new PointF((float)(p.X.Value+.05),(float)(p.Y.Value+.05))).ToArray();
-   return new ReviewMapResource{Build=version,Radius=radius.Value,Image=art,Lanes=lanes,Objectives=objectives};
+   var locations=new List<ReplayObjectTrack>();
+   Action<object,string> collect=(rows,layer)=>{
+    foreach(var row in (rows as object[]??new object[0]).Select(Json.Obj).Take(1500)){
+     var raw=Json.Get(row,"position");var coordinates=raw as object[];
+     string[] words=coordinates==null?Convert.ToString(raw).Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries):coordinates.Select(v=>Convert.ToString(v,CultureInfo.InvariantCulture)).ToArray();
+     double x,y;if(words.Length<2||!D(words[0],out x)||!D(words[1],out y)||Math.Abs(x)>radius.Value||Math.Abs(y)>radius.Value)continue;
+     string name=Json.Str(row,"name"),kind=Json.Str(row,"kind");
+     locations.Add(new ReplayObjectTrack{Id="map:"+locations.Count,Layer=layer,Name=(name.Length>0?name+" · ":"")+kind,Samples=new[]{new ReplayObjectSample{Second=0,X=x,Y=y,Status=3}}});
+    }
+   };
+   collect(Json.Get(data,"neutral_camps"),"camp");
+   var entities=Json.Obj(Json.Get(data,"entities"));
+   collect(Json.Get(entities,"crates"),"breakable");collect(Json.Get(entities,"tough_crates"),"breakable");collect(Json.Get(entities,"golden_statues"),"buff");
+   return new ReviewMapResource{Build=version,Radius=radius.Value,Image=art,Lanes=lanes,Objectives=objectives,Locations=locations.ToArray()};
   }
   static bool D(string s,out double value){return double.TryParse(s,NumberStyles.Float,CultureInfo.InvariantCulture,out value)&&!double.IsNaN(value)&&!double.IsInfinity(value);}
   public void Dispose(){if(Image!=null)Image.Dispose();}

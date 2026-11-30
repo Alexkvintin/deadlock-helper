@@ -1,0 +1,17 @@
+boon-deadlock==0.19.0
+polars==2.2.0
+polars-runtime-32==2.2.0
+zstandard==0.25.0
+typer==0.29.3
+pydantic==2.14.4
+pydantic-core==2.50.5
+annotated-doc==0.0.7
+annotated-types==0.8.0
+colorama==0.4.6
+markdown-it-py==4.3.0
+mdurl==0.1.2
+pygments==2.21.0
+rich==15.0.0
+shellingham==1.5.4
+typing-extensions==4.16.0
+typing-inspection==0.4.4
