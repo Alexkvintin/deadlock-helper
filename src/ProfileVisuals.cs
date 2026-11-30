@@ -5,9 +5,10 @@ using System.Drawing.Drawing2D;
 using System.Collections.Generic;
 namespace DeadlockOverlay {
  public sealed class ProfileImages:IDisposable {
-  readonly Dictionary<string,Image> images=new Dictionary<string,Image>();readonly Dictionary<string,DateTime> stamps=new Dictionary<string,DateTime>();
-  public Image Get(string path){if(string.IsNullOrEmpty(path))return null;try{DateTime stamp=File.Exists(path)?File.GetLastWriteTimeUtc(path):DateTime.MinValue;DateTime before;Image image;if(stamps.TryGetValue(path,out before)&&before==stamp){images.TryGetValue(path,out image);return image;}if(images.TryGetValue(path,out image)&&image!=null)image.Dispose();images[path]=null;stamps[path]=stamp;if(stamp==DateTime.MinValue)return null;using(var raw=Image.FromFile(path))image=new Bitmap(raw);images[path]=image;return image;}catch{return null;}}
-  public void Dispose(){foreach(var image in images.Values)if(image!=null)image.Dispose();images.Clear();stamps.Clear();}
+  sealed class Entry{public Image Image;public long Size;public DateTime Stamp,Used;}
+  readonly Dictionary<string,Entry> images=new Dictionary<string,Entry>();
+  public Image Get(string path){if(string.IsNullOrEmpty(path))return null;try{var file=new FileInfo(path);DateTime stamp=file.Exists?file.LastWriteTimeUtc:DateTime.MinValue;long size=file.Exists?file.Length:0;Entry entry;if(images.TryGetValue(path,out entry)){if(entry.Stamp==stamp&&entry.Size==size){entry.Used=DateTime.UtcNow;return entry.Image;}if(entry.Image!=null)entry.Image.Dispose();images.Remove(path);}if(images.Count>=160){string oldest=null;DateTime used=DateTime.MaxValue;foreach(var pair in images)if(pair.Value.Used<used){oldest=pair.Key;used=pair.Value.Used;}if(oldest!=null){if(images[oldest].Image!=null)images[oldest].Image.Dispose();images.Remove(oldest);}}entry=new Entry{Stamp=stamp,Size=size,Used=DateTime.UtcNow};images[path]=entry;if(size==0)return null;using(var raw=Image.FromFile(path))entry.Image=new Bitmap(raw);return entry.Image;}catch{return null;}}
+  public void Dispose(){foreach(var entry in images.Values)if(entry.Image!=null)entry.Image.Dispose();images.Clear();}
  }
  public static class ProfileVisuals {
   public static void Portrait(Graphics g,Image image,RectangleF box,string name){

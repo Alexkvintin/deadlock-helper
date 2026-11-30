@@ -261,9 +261,9 @@ namespace DeadlockOverlay {
     var image=pictures.Get(Path.Combine(HudAdvice.IconFolder,id+".png"));
     if(image!=null)g.DrawImage(image,box);else{
      Theme.Fill(g,WorkspaceSkin.Elevated,box,3);
-     WriteText(g,item==null?"?":item.Name,8,WorkspaceSkin.Muted,x+2,y+7,18,16);
+     WriteText(g,"?",11,WorkspaceSkin.Muted,x+5,y+7,18,16);
     }
-    hints.Add(new KeyValuePair<RectangleF,string>(box,item==null?T("Recorded ability ID ","ID записанной способности ")+id:item.Name));x+=25;
+    hints.Add(new KeyValuePair<RectangleF,string>(box,(item==null?T("Unidentified recorded ID ","Неопознанный ID записи ")+id:item.Name+" · ID "+id)+(image==null?"\n"+T("Icon unavailable","Иконка недоступна"):"")));x+=25;
    }
    if(ids.Length==0)WriteText(g,"—",13,WorkspaceSkin.Muted,x+2,y+8,w,18);
   }

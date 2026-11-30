@@ -76,6 +76,9 @@ namespace DeadlockOverlay {
    Pause();sequence=value;activeEvent=null;map.SelectEvent(null);
    clashes=ReplayInsights.Clashes(sequence.Entries);slider.SetClashes(map.LayerVisible("combat")?clashes:new ReplayClash[0]);
    map.SetWorld(demo);map.SetMatch(data,positions,sequence,player);card.Bind(player,data,sequence,demo);
+   BindHealth();
+   if(demo!=null)assets.RequestIcons(demo.Players.SelectMany(a=>a.Samples.Where(s=>s.Items!=null).SelectMany(s=>s.Items)).Distinct(),demo);
+   assets.RequestIcons(sequence.Entries.Where(e=>e.Item>0).Select(e=>e.Item),demo);
    int wantedBuild=demo==null?(data==null?0:data.ClientBuild):demo.Build;
    if(map.MapBuild!=wantedBuild){CancelMap();map.SetMap(null);mapChecked=false;LoadMap();}
    FilterEvents();ApplyTime(time,true);PrepareTimestamps();ResolvePending();UpdateCoverage();
@@ -93,6 +96,7 @@ namespace DeadlockOverlay {
      var loaded=cacheOnly?provider.Cached(id):provider.Load(id,source,online,token,stage=>PostStage(job,stage));
      token.ThrowIfCancellationRequested();
      if(loaded==null)return null;
+     loaded.LoadItemCatalogue(SettingsManager.Folder);
      var tracks=loaded.Positions(metadata,match);
      if(tracks.Tracks.Length!=match.Players.Length||Math.Abs(loaded.Duration-(match.DurationSeconds??loaded.Duration))>5)throw new ReplayProviderException("roster");
      return Tuple.Create(loaded,tracks,new ReplaySequence(match,metadata,assets.Get,loaded));

@@ -136,3 +136,7 @@ Match Review now resolves medium/featured hero art separately from compact icons
 ### Living Replay 3.0 and direct navigation 1.11.0-dev
 
 Added the optional full-demo provider using local Boon parsing, public match lookup, import, bounded cache and a metadata fallback. The replay presents recorded world-object observations, damage and action evidence, individual hero samples and optional versioned map locations. Direct Match Review/Replay navigation is available in the archive and player profiles. [Real-match verification, limitations, screenshots and GIF](LIVING-REPLAY-3.0-1.11.md) records two full demos and 367 checks. Local Windows x64 package: `G:/OwerLock/artifacts/DeadlockHelper-1.11.0-dev`. Further work covers exact neutral/prop entity lifetimes, reward attribution, historical builds and controlled game frame-time tests. No publication was made.
+
+### Replay HUD and item presentation 1.11.1-dev
+
+Added recorded health panels for both teams, selection/follow, saved HUD and journal options, and a Russian-UI English item-name preference. Replay inventory icons are requested from the verified item identity, with the Boon catalogue for the recorded build and the public asset API; missing images have explicit placeholders. See [validation and limitations](REPLAY-HUD-1.11.1.md). The previous package is preserved; no release publication.

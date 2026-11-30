@@ -17,7 +17,7 @@ namespace DeadlockOverlay {
   readonly bool offlineSource;
   public HudAdvice(HelperSource fixture=null){source=fixture;offlineSource=fixture!=null;}
   public string Context=L.T("Определяю вашего героя…");
-  public static readonly string IconFolder=Path.Combine(SettingsManager.Folder,"item-icons");
+  public static string IconFolder{get{return Path.Combine(SettingsManager.Folder,"item-icons");}}
   public int Revision{get{lock(gate)return revision;}}
   public CounterContext CurrentContext{get{lock(gate)return current;}}
   public ItemSuggestion[] Get(Player player){lock(gate){string identity=CounterContext.Key(player);ItemSuggestion[] items;return current.Enemies.Any(p=>CounterContext.Key(p)==identity&&p.Hero==player.Hero&&p.Team==player.Team)&&results.TryGetValue(identity,out items)?items:new ItemSuggestion[0];}}
@@ -31,7 +31,7 @@ namespace DeadlockOverlay {
   public void ToggleLane(string enemy){lock(gate){if(current.Focus==null||!current.Enemies.Any(p=>CounterContext.Key(p)==enemy))return;if(!manual.Add(enemy))manual.Remove(enemy);manualScope=current.Identity;key="";revision++;}}
   public string ManualLane{get{lock(gate)return manual.OrderBy(x=>x).FirstOrDefault()??"";}}
   public string[] ManualLanes{get{lock(gate)return manual.OrderBy(x=>x).ToArray();}}
-  public string OwnedName(long id){lock(gate){string name;return markedNames.TryGetValue(id,out name)?name:id.ToString();}}
+  public string OwnedName(long id){lock(gate){string name;return ItemPresentation.Name(id,markedNames.TryGetValue(id,out name)?name:id.ToString());}}
   public void SetOwned(long id,bool value){if(id<=0)return;lock(gate){if(value){var item=categories.Values.SelectMany(x=>x).FirstOrDefault(x=>x.Id==id);if(item!=null)markedNames[id]=item.Name;owned.Add(id);}else{owned.Remove(id);markedNames.Remove(id);}key="";revision++;}}
   public void ClearOwned(){lock(gate){owned.Clear();markedNames.Clear();key="";revision++;}}
   public long[] MarkedOwned{get{lock(gate)return owned.OrderBy(id=>id).ToArray();}}

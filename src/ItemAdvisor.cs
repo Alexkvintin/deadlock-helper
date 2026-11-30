@@ -10,6 +10,7 @@ namespace DeadlockOverlay {
     public sealed class ItemSuggestion {
         public long Id,Matches,Wins,Losses;
         public string Name;
+        public string DisplayName{get{return ItemPresentation.Name(Id,Name);}}
         public string Target,Why,Condition,Image;
         public int? Cost;
         public bool? Affordable;

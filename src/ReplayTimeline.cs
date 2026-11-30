@@ -136,6 +136,7 @@ namespace DeadlockOverlay {
  }
  sealed class ReplayJournal:Control {
   readonly ReviewAssets assets;
+  public ReplayDemoData Demo;
   readonly HeroImages images=new HeroImages();
   readonly ProfileImages icons=new ProfileImages();
   readonly ToolTip tool=new ToolTip{InitialDelay=180};
@@ -175,7 +176,7 @@ namespace DeadlockOverlay {
    if(rail==null)return;
    rail.SetBounds(Math.Max(0,Width-9),Heading,7,Math.Max(1,Height-Heading-4));RefreshView();
   }
-  string Label(ReplayEntry entry){return entry.Label(assets.Get);}
+  string Label(ReplayEntry entry){return entry.Label(id=>Demo==null?assets.Get(id):Demo.RecordedItem(id,assets));}
   string Identity(Player p){return p==null?"":p.HeroName+" · "+(string.IsNullOrWhiteSpace(p.Name)?
    L.Choose("Player ","Игрок ")+(p.Slot+1):p.Name);}
   string Tip(ReplayEntry entry){
@@ -186,8 +187,8 @@ namespace DeadlockOverlay {
    if(p==null&&item==0)return;
    var box=new RectangleF(x,y,23*Unit,23*Unit);
    if(item!=0){
-    var img=icons.Get(Path.Combine(HudAdvice.IconFolder,item+".png"));
-    if(img!=null)g.DrawImage(img,box);
+    var img=icons.Get(Demo==null?Path.Combine(HudAdvice.IconFolder,item+".png"):Demo.ItemIconPath(item,assets));
+    if(img!=null)g.DrawImage(img,box);else{Theme.Fill(g,WorkspaceSkin.Elevated,box,3);Design.Text(g,"?",12*Unit,WorkspaceSkin.Muted,new RectangleF(box.X+5*Unit,box.Y+2*Unit,box.Width-6*Unit,box.Height),true);}
     return;
    }
    ProfileVisuals.Portrait(g,images.Get(p.Hero),box,p.HeroName);

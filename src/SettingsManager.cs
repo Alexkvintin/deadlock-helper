@@ -19,6 +19,7 @@ namespace DeadlockOverlay {
         public bool LiveValidationDiagnostics=false;
         public bool ScreenRecognition=true;
         public string Language="en";
+        public bool EnglishItemNames=false,ReplayHealthPanels=true,ReplayNumericHealth=true,ReplayPlayerNames=false,ReplayHealthMotion=true,ReplayJournalVisible=true;
         public bool VisualBackground=true,VisualMotion=true,NativeProfile=false,VisualCompact=false;
         public int VisualDarkness=65,VisualBlur=WorkspaceSkin.DefaultBlur,VisualOpacity=87,VisualScale=100,VisualScene;
         public bool ShowRift=true,ShowCrystals=true,ShowMidBoss=true;

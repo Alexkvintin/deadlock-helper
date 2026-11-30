@@ -206,7 +206,7 @@ namespace DeadlockOverlay {
   void ProfileInputsChanged(ScoutRow row, RowData data){
    PartyInfo party;Parties.TryGetValue(row.Account,out party);
    string inputs=row.Account+":"+row.Name+":"+row.Hero+":"+data.Profile.Fetched.Ticks+":"+data.Profile.RankFetched.Ticks+":"+
-    data.Profile.Loaded+":"+data.Profile.Badge+":"+data.Profile.Error+":"+AssetLibrary.Revision+":"+L.Language+":"+
+    data.Profile.Loaded+":"+data.Profile.Badge+":"+data.Profile.Error+":"+AssetLibrary.Revision+":"+L.Language+":"+ItemPresentation.Revision+":"+
     (party==null?"":party.Reason)+":"+(Memory==null?0:Memory.Revision);
    if(inputs==webInputSignature)return;
    webInputSignature=inputs;ProfileSelectionChanged();

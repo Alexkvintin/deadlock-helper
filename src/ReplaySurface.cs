@@ -406,7 +406,7 @@ namespace DeadlockOverlay {
    }
    var demoSample=demo==null?null:demo.Sample(demoActor,value);
    if(!ReferenceEquals(snapshot,measure)||currentEvent!=latest||observed!=demoSample){
-    snapshot=measure;currentEvent=latest;observed=demoSample;recordedItems=observed==null||observed.Items==null?null:observed.Items.Where(id=>{var item=assets.Get(id);return item!=null&&item.Shop;}).ToArray();Invalidate();
+    snapshot=measure;currentEvent=latest;observed=demoSample;recordedItems=observed==null||observed.Items==null?null:observed.Items.Where(id=>{var item=demo.RecordedItem(id,assets);return item!=null&&item.Shop;}).ToArray();assets.RequestIcons(recordedItems??acquired,demo);Invalidate();
     var before=observed==null?null:demo.Sample(demoActor,observed.Second-1);
     economyDelta=before!=null&&observed.Second-before.Second==1&&observed.Worth.HasValue&&before.Worth.HasValue?observed.Worth-before.Worth:null;
    }
@@ -448,25 +448,26 @@ namespace DeadlockOverlay {
    var visibleItems=recordedItems??acquired;
    for(int i=0;i<Math.Min(visibleItems.Length,(int)((w-22)/25));i++){
     long item=visibleItems[i];var box=new RectangleF(11+i*25,113,22,22);
-    var icon=icons.Get(Path.Combine(HudAdvice.IconFolder,item+".png"));
+    var icon=icons.Get(demo==null?Path.Combine(HudAdvice.IconFolder,item+".png"):demo.ItemIconPath(item,assets));
     if(icon!=null)g.DrawImage(icon,box);
     else{
-     Theme.Fill(g,WorkspaceSkin.Elevated,box,4);Design.Text(g,"◇",11,WorkspaceSkin.Muted,new RectangleF(box.X+5,box.Y+2,16,19));
+     Theme.Fill(g,WorkspaceSkin.Elevated,box,4);Design.Text(g,"?",12,WorkspaceSkin.Muted,new RectangleF(box.X+5,box.Y+2,16,19),true);
     }
-    var entry=assets.Get(item);
-    hints.Add(new KeyValuePair<RectangleF,string>(box,entry==null?T("Recorded item","Предмет в записи"):entry.Name));
+    var entry=demo!=null?demo.RecordedItem(item,assets):assets.Get(item);
+    hints.Add(new KeyValuePair<RectangleF,string>(box,(entry==null?T("Unidentified recorded item","Неопознанный предмет в записи"):entry.Name)+" · ID "+item+(icon==null?"\n"+T("Icon unavailable in local assets","Иконка отсутствует в локальных ресурсах"):"")));
    }
    if(visibleItems.Length==0)Design.Text(g,recordedItems==null?T("No known purchases yet","Пока нет известных покупок"):T("No recognized shop items in sample","В срезе нет известных предметов"),10,WorkspaceSkin.Muted,new RectangleF(11,115,w-22,20));
+   if(observed!=null&&observed.Items!=null){var unknown=observed.Items.Where(id=>demo.RecordedItem(id,assets)==null).ToArray();if(unknown.Length>0)hints.Add(new KeyValuePair<RectangleF,string>(new RectangleF(11,134,w-22,10),T("Unclassified recorded IDs: ","Неклассифицированные ID записи: ")+string.Join(", ",unknown)));}
    if(selectedEvent!=null||currentEvent>=0){
-    var item=selectedEvent??events[currentEvent];string text=ReviewReplayPane.Format(item.Second)+"  "+item.Label(assets.Get);
+    var item=selectedEvent??events[currentEvent];string text=ReviewReplayPane.Format(item.Second)+"  "+item.Label(id=>demo==null?assets.Get(id):demo.RecordedItem(id,assets));
     Design.Text(g,text,10,item.Color,new RectangleF(11,143,w-22,21));
     hints.Add(new KeyValuePair<RectangleF,string>(new RectangleF(11,141,w-22,23),text));
    }
    var history=events.Take(Math.Max(0,purchaseIndex+1)).Where(item=>item.Category==ReplayCategory.Acquisition||item.Category==ReplayCategory.Sale).Reverse().Take(2).ToArray();
    for(int i=0;i<history.Length;i++){
-    var item=history[i];float y=168+i*22;var image=icons.Get(Path.Combine(HudAdvice.IconFolder,item.Item+".png"));
-    if(image!=null)g.DrawImage(image,11,y,18,18);
-    string label=ReviewReplayPane.Format(item.Second)+" · "+item.Label(assets.Get);
+    var item=history[i];float y=168+i*22;var image=icons.Get(demo==null?Path.Combine(HudAdvice.IconFolder,item.Item+".png"):demo.ItemIconPath(item.Item,assets));
+    if(image!=null)g.DrawImage(image,11,y,18,18);else Design.Text(g,"?",11,WorkspaceSkin.Muted,new RectangleF(13,y,16,18),true);
+    string label=ReviewReplayPane.Format(item.Second)+" · "+item.Label(id=>demo==null?assets.Get(id):demo.RecordedItem(id,assets));
     Design.Text(g,label,11,item.Color,new RectangleF(35,y,w-45,21));
     hints.Add(new KeyValuePair<RectangleF,string>(new RectangleF(10,y,w-20,21),label));
    }

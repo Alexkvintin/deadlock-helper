@@ -8,7 +8,7 @@ using System.Linq;
 using System.Windows.Forms;
 namespace DeadlockOverlay {
  public sealed class HudOverlay : AlphaWindow,IOverlayWidget {
-  readonly HudAdvice advice;readonly int part;readonly Dictionary<long,Image> icons=new Dictionary<long,Image>();
+  readonly HudAdvice advice;readonly int part;readonly ProfileImages icons=new ProfileImages();
   readonly ArtCache art=new ArtCache();
   readonly Font small=new Font("Segoe UI Semibold",12,FontStyle.Bold,GraphicsUnit.Pixel),timerFont=new Font("Segoe UI Semibold",25,FontStyle.Bold,GraphicsUnit.Pixel);
   Player[] left=new Player[0],right=new Player[0];MapSnapshot map=new MapSnapshot();string signature="",layoutSignature="";float scale=1;bool editing;
@@ -33,7 +33,7 @@ namespace DeadlockOverlay {
    if(moved||layout!=layoutSignature){layoutSignature=layout;}
    if(sig!=signature||moved){signature=sig;Present();}if(!PreviewOnly&&!Visible)Show();
   }
-  Image ItemIcon(long id){Image image;if(icons.TryGetValue(id,out image))return image;string file=Path.Combine(HudAdvice.IconFolder,id+".png");if(!File.Exists(file)&&PreviewOnly)file=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"assets","ui",id+".png");try{if(File.Exists(file)){using(var source=Image.FromFile(file))image=new Bitmap(source);icons[id]=image;return image;}}catch(Exception e){Log.Write("Item icon",e);}return null;}
+  Image ItemIcon(long id){string file=Path.Combine(HudAdvice.IconFolder,id+".png");if(!File.Exists(file)&&PreviewOnly)file=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"assets","ui",id+".png");return icons.Get(file);}
   protected override void DrawOverlay(Graphics g){g.SmoothingMode=SmoothingMode.AntiAlias;g.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;g.ScaleTransform(scale,scale);float center=Width/scale/2;
    if(part!=2)Theme.Fill(g,Surface(Theme.Background),new RectangleF(1,1,Width/scale-2,Height/scale-2),12);
    if(part!=2)Design.Frame(g,new RectangleF(1,1,Width/scale-2,Height/scale-2),Theme.Gold);
@@ -65,7 +65,7 @@ namespace DeadlockOverlay {
    }
   }
   void DrawTimer(Graphics g,string name,string value,Brush accent,Brush ink){var icon=art.Get(part==3?"crystals":"midboss");if(icon!=null)g.DrawImage(icon,12,12,24,24);OverlayText.Draw(g,name,small,accent,icon==null?14:40,13);OverlayText.Draw(g,value,timerFont,ink,13,43);}
-  protected override void Dispose(bool disposing){if(disposing){art.Dispose();foreach(var icon in icons.Values)icon.Dispose();small.Dispose();timerFont.Dispose();}base.Dispose(disposing);}
+  protected override void Dispose(bool disposing){if(disposing){art.Dispose();icons.Dispose();small.Dispose();timerFont.Dispose();}base.Dispose(disposing);}
  }
 }
 

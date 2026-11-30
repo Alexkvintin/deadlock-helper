@@ -40,6 +40,17 @@ namespace DeadlockOverlay {
   public ReplayDemoEvent[] Events;
   public sealed class Actor {public long Account;public int Hero,Team;public ReplayActorSample[] Samples;}
   public Actor[] Players;
+  public Dictionary<long,ReviewItem> ItemCatalogue;
+  public void LoadItemCatalogue(string root){
+   try{string path=Path.Combine(root,"match-intelligence","full-demo","catalog",Build.ToString(),Build.ToString(),"abilities.json");if(!File.Exists(path)||new FileInfo(path).Length>32*1024*1024)return;
+    var json=Json.Serializer();json.MaxJsonLength=32*1024*1024;var source=Json.Obj(json.DeserializeObject(File.ReadAllText(path)));if(Json.Str(source,"client_version")!=Build.ToString())return;
+    var map=new Dictionary<long,ReviewItem>();foreach(var row in Json.Get(source,"records") as object[]??new object[0]){var r=Json.Obj(row);long id=Json.Number(r,"ability_id")??0;if(id<=0)continue;var d=Json.Obj(Json.Get(r,"definition"));string kind=Json.Str(d,"m_eAbilityType");string image=Json.Str(Json.Obj(Json.Get(d,"m_strShopIconLarge")),"$value");bool shop=kind=="EAbilityType_Item"&&image.StartsWith("file://{images}/items/",StringComparison.Ordinal);
+     map[id]=new ReviewItem{Id=id,Name=Json.Str(r,"display_name"),ClassName=Json.Str(r,"ability_name"),Kind=kind,Shop=shop,Ability=kind=="EAbilityType_Signature"||kind=="EAbilityType_Ultimate",Image=shop?"https://assets-bucket.deadlock-api.com/assets-api-res/images/"+image.Substring("file://{images}/".Length).Replace(".psd",".png"):null};}
+    if(map.Count>0)ItemCatalogue=map;
+   }catch(Exception e){Log.Write("Replay item catalogue",e);}
+  }
+  public ReviewItem RecordedItem(long id,ReviewAssets assets){ReviewItem historical;if(ItemCatalogue==null)return assets.Get(id);if(!ItemCatalogue.TryGetValue(id,out historical))return null;var current=assets.Get(id);return current!=null&&current.ClassName==historical.ClassName&&current.Shop==historical.Shop&&(!historical.Shop||current.Image==historical.Image)?current:historical;}
+  public string ItemIconPath(long id,ReviewAssets assets){var item=RecordedItem(id,assets);if(item==null)return null;return ReferenceEquals(item,assets.Get(id))?Path.Combine(HudAdvice.IconFolder,id+".png"):Path.Combine(HudAdvice.IconFolder,"replay-"+Build,id+".png");}
   public Actor Find(Player p){return p==null?null:Players.FirstOrDefault(a=>a.Account==p.AccountId&&a.Hero==p.Hero&&a.Team==p.Team);}
   public static int Last<T>(T[] source,int second,Func<T,int> time){
    int lo=0,hi=source.Length;

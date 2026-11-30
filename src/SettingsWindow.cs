@@ -126,7 +126,7 @@ namespace DeadlockOverlay {
 #if WEBVIEW2
             Scout.UseNativeProfile=()=>nativeProfileCheck.Checked=true;
 #endif
-            L.Language=settings.Language;
+            L.Language=settings.Language;ItemPresentation.Configure(settings);
             Text="Deadlock Helper by kvintin · v"+Application.ProductVersion; Size=new Size(1320,880); MinimumSize=new Size(860,560); Icon=Design.AppIcon; StartPosition=FormStartPosition.CenterScreen;
             SetStyle(ControlStyles.ResizeRedraw|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);BackColor=Theme.Background; ForeColor=Theme.Ink; Font=new Font("Segoe UI",10.5f);
             AutoScaleDimensions=new SizeF(96,96); AutoScaleMode=AutoScaleMode.Dpi;
@@ -171,6 +171,8 @@ namespace DeadlockOverlay {
                 if(AccountLanguageChanged!=null)AccountLanguageChanged();
                 SelectPage(selectedPage);Scout.ProfileAppearanceChanged();Save();
             };Add(language);
+            var englishItems=ScoutCheck("English item names","Английские названия предметов",settings.EnglishItemNames,v=>{settings.EnglishItemNames=v;ItemPresentation.Configure(settings);Scout.ProfileAppearanceChanged();});
+            Action itemVisibility=()=>englishItems.Visible=settings.Language=="ru";scoutTranslations.Add(itemVisibility);itemVisibility();
             var automatic=Check(L.T("Автоматически определять активный матч"),settings.AutoMatch,v=>settings.AutoMatch=v);
             Check(L.Choose("Screen recognition (match, hero, clock)","Распознавание экрана (матч, герой, время)"),settings.ScreenRecognition,v=>settings.ScreenRecognition=v);
             Check(L.T("Показывать сводку после выхода из матча"),settings.ShowSummary,v=>settings.ShowSummary=v);
@@ -339,7 +341,7 @@ namespace DeadlockOverlay {
         public void EndLayoutEdit(){if(layoutCheck!=null&&layoutCheck.Checked)layoutCheck.Checked=false;else if(settings.EditLayout){settings.EditLayout=false;changed();}}
         void Section(string text){Add(new Label{Text=text,ForeColor=Theme.Gold,Font=new Font("Bahnschrift",10,FontStyle.Regular),AutoSize=true,Margin=new Padding(0,22,0,10)});}
         void RefreshAppearance(){if(starting)return;Invalidate(true);Scout.ProfileAppearanceChanged();if(Archive!=null)Archive.RefreshVisualScale();}
-        void Save() { if(starting)return; try { if(!UiReview.Active)SettingsManager.Save(settings); changed(); if(preview!=null)preview.Invalidate(); } catch(Exception e) { Log.Write("Settings save",e); MessageBox.Show(this,e.Message,L.T("Не удалось сохранить")); } }
+        void Save() { if(starting)return; try { ItemPresentation.Configure(settings);if(!UiReview.Active)SettingsManager.Save(settings); changed(); if(preview!=null)preview.Invalidate(); } catch(Exception e) { Log.Write("Settings save",e); MessageBox.Show(this,e.Message,L.T("Не удалось сохранить")); } }
         CheckBox Check(string text,bool value,Action<bool> set) {
             var c=new Toggle { Text=text,Checked=value,Margin=new Padding(0,3,0,3) };
             c.CheckedChanged+=(a,b)=>{try{set(c.Checked);Save();}catch(Exception e){Log.Write("Setting",e);MessageBox.Show(this,e.Message);}}; Add(c); return c;

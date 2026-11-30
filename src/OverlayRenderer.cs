@@ -181,7 +181,7 @@ namespace DeadlockOverlay {
                     Theme.Fill(g,Surface(Theme.Card),new RectangleF(8,426,234,logicalHeight-434),12);
                     OverlayText.Draw(g,advice.Title,heading,a,new RectangleF(16,435,220,14),ellipsis);
                     OverlayText.Draw(g,advice.Context,small,muted,new RectangleF(16,451,218,28));
-                    for(int i=0;i<advice.Items.Length;i++){var item=advice.Items[i];int y=483+i*24;OverlayText.Draw(g,item.Name,small,white,new RectangleF(16,y,140,20),ellipsis);OverlayText.Draw(g,item.WinRate.ToString("0.0")+"% · "+Format(item.Matches,true),small,a,new RectangleF(154,y,80,20),right);}
+                    for(int i=0;i<advice.Items.Length;i++){var item=advice.Items[i];int y=483+i*24;OverlayText.Draw(g,item.DisplayName,small,white,new RectangleF(16,y,140,20),ellipsis);OverlayText.Draw(g,item.WinRate.ToString("0.0")+"% · "+Format(item.Matches,true),small,a,new RectangleF(154,y,80,20),right);}
                     OverlayText.Draw(g,advice.Source,small,muted,16,logicalHeight-27);
                 }
             }
