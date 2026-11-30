@@ -9,10 +9,10 @@ namespace DeadlockOverlay {
   public bool Dead;public bool? Alive;
   public static ReplayHealthState At(ReplayDemoData demo,ReplayDemoData.Actor actor,int second){
    var result=new ReplayHealthState();if(demo==null||actor==null)return result;
-   var current=demo.Sample(actor,second);if(current==null||current.Second!=second)return result;
+   var current=demo.ExactSample(actor,second);if(current==null)return result;
    result.Maximum=current.MaxHealth>0?current.MaxHealth:null;result.Alive=current.Alive;result.Dead=current.Alive==false;
    result.Health=current.Health>=0&&(current.Health!=0||result.Dead)?current.Health:null;
-   if(second>0&&current.Alive==true){var before=demo.Sample(actor,second-1);if(before!=null&&before.Second==second-1&&before.Health>0&&before.Alive==true&&before.MaxHealth==current.MaxHealth)result.Previous=before.Health;}
+   if(second>0&&current.Alive==true){var before=demo.ExactSample(actor,second-1);if(before!=null&&before.Health>0&&before.Alive==true&&before.MaxHealth==current.MaxHealth)result.Previous=before.Health;}
    return result;
   }
  }

@@ -404,10 +404,10 @@ namespace DeadlockOverlay {
     acquired=events.Take(purchase+1).Where(e=>e.Actor==player&&(e.Category==ReplayCategory.Acquisition||e.Category==ReplayCategory.Sale))
      .GroupBy(e=>e.Item).Select(g=>g.Last()).Where(e=>e.Category==ReplayCategory.Acquisition).OrderByDescending(e=>e.Second).Select(e=>e.Item).Take(12).ToArray();
    }
-   var demoSample=demo==null?null:demo.Sample(demoActor,value);
+   var demoSample=demo==null?null:demo.ExactSample(demoActor,value);
    if(!ReferenceEquals(snapshot,measure)||currentEvent!=latest||observed!=demoSample){
     snapshot=measure;currentEvent=latest;observed=demoSample;recordedItems=observed==null||observed.Items==null?null:observed.Items.Where(id=>{var item=demo.RecordedItem(id,assets);return item!=null&&item.Shop;}).ToArray();assets.RequestIcons(recordedItems??acquired,demo);Invalidate();
-    var before=observed==null?null:demo.Sample(demoActor,observed.Second-1);
+    var before=observed==null?null:demo.ExactSample(demoActor,observed.Second-1);
     economyDelta=before!=null&&observed.Second-before.Second==1&&observed.Worth.HasValue&&before.Worth.HasValue?observed.Worth-before.Worth:null;
    }
   }

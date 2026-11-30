@@ -32,7 +32,9 @@ namespace DeadlockOverlay {
 #endif
         protected override bool ShowWithoutActivation{get{return true;}}
         readonly Panel pageHost=new Panel();
-        readonly SettingsPage[] pages=new SettingsPage[15];
+        readonly SettingsPage[] pages=new SettingsPage[16];
+        internal const int CountersPage=15;
+        internal CounterAdvicePanel CounterPanel { get; private set; }
         bool starting=true; int page=0,selectedPage=0;
         readonly WorkspaceNavigation navigation=new WorkspaceNavigation();
         readonly Label pageTitle=new Label();
@@ -56,12 +58,12 @@ namespace DeadlockOverlay {
             notice.Text=text;notice.Visible=true;notice.BringToFront();
             noticeTimer.Stop();noticeTimer.Start();
         }
-        string[] PageNames{get{return new[]{L.Choose("General","Общие"),L.Choose("Overlay","Оверлей"),L.Choose("Statistics","Статистика"),L.Choose("Appearance","Внешний вид"),L.Choose("Hotkeys","Горячие клавиши"),L.Choose("About","О программе"),"Scout",L.Choose("Settings","Настройки"),L.Choose("Match History","История матчей"),L.Choose("Player Search","Поиск игроков"),L.Choose("My Profile","Мой профиль"),L.Choose("Player tags","Метки игроков"),L.Choose("Party detection","Определение пати"),L.Choose("Privacy & data","Данные и приватность"),L.Choose("Performance","Производительность")};}}
+        string[] PageNames{get{return new[]{L.Choose("General","Общие"),L.Choose("Overlay","Оверлей"),L.Choose("Statistics","Статистика"),L.Choose("Appearance","Внешний вид"),L.Choose("Hotkeys","Горячие клавиши"),L.Choose("About","О программе"),"Scout",L.Choose("Settings","Настройки"),L.Choose("Match History","История матчей"),L.Choose("Player Search","Поиск игроков"),L.Choose("My Profile","Мой профиль"),L.Choose("Player tags","Метки игроков"),L.Choose("Party detection","Определение пати"),L.Choose("Privacy & data","Данные и приватность"),L.Choose("Performance","Производительность"),"Counter Items"};}}
         void Add(Control c){pages[page].AddSetting(c);}
         public void SelectPage(int index){
             if(index<0||index>=pages.Length)return;
             bool archive=index>=8&&index<=10;
-            bool config=index==3||index==7||index>=11;
+            bool config=index==3||index==7||index>=11&&index<CountersPage;
             if(config)settingCategory=index;
             int host=archive?8:index;
             SuspendLayout();selectedPage=index;pageTitle.Visible=index!=6;categories.Visible=config;
@@ -89,6 +91,11 @@ namespace DeadlockOverlay {
         public void AttachArchive(ArchiveWorkspace archive){
             Archive=archive;archive.VisualSettings=settings;archive.CardDensityChanged+=compact=>compactCards.Checked=compact;
             pages[8].Controls.Add(archive);archive.BringToFront();
+        }
+        internal void AttachCounters(HudAdvice advice){
+            CounterPanel=new CounterAdvicePanel(advice,settings,Save);
+            pages[CountersPage].Controls.Add(CounterPanel);
+            CounterPanel.BringToFront();
         }
         public void SetSteamCaption(string caption,Image image){var old=steamButton.Image;steamButton.Image=image;steamButton.Text=caption;steamButton.ImageAlign=caption.Length==0?ContentAlignment.MiddleCenter:ContentAlignment.MiddleLeft;steamButton.AccessibleName=caption.Length==0?L.Choose("Sign in through Steam","Войти через Steam"):caption;if(old!=null)old.Dispose();}
         public PopupMenu SteamCommands(){accountPopup.Reset();return accountPopup;}
@@ -156,7 +163,7 @@ namespace DeadlockOverlay {
             header.Resize+=(s,e)=>fitSearch();
             quickSearch.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Enter&&Archive!=null){SelectPage(9);Archive.SetQuery(quickSearch.Text.Trim());e.SuppressKeyPress=true;}};
             navigation.Dock=DockStyle.Left;navigation.Width=168;navigation.FlowDirection=FlowDirection.TopDown;navigation.WrapContents=false;navigation.Padding=new Padding(12,13,10,0);navigation.SizeChanged+=(s,e)=>FitNavigation();
-            foreach(int target in new[]{6,8,9,10,0,1,2,4,7,5}){var b=new WorkspaceNavButton(target){Text=PageNames[target],Tag=target,Width=146,Height=43};b.Click+=(a,e)=>SelectPage(target==7?settingCategory:target);navigation.Controls.Add(b);}
+            foreach(int target in new[]{6,CountersPage,8,9,10,0,1,2,4,7,5}){var b=new WorkspaceNavButton(target){Text=PageNames[target],Tag=target,Width=146,Height=43};b.Click+=(a,e)=>SelectPage(target==7?settingCategory:target);navigation.Controls.Add(b);}
             foreach(int target in new[]{3,7,11,12,13,14}){var b=new Button{Tag=target,AutoSize=true,Height=35,UseMnemonic=false};b.Click+=(s,e)=>SelectPage(target);WorkspaceSkin.ButtonStyle(b);categories.Controls.Add(b);}
             preview=new OverlayPreview(settings){Dock=DockStyle.Right,Width=530};
             pageTitle.BackColor=WorkspaceSkin.Solid;pageTitle.Dock=DockStyle.Top;pageTitle.Height=62;pageTitle.Font=new Font("Palatino Linotype",22,FontStyle.Regular);pageTitle.Padding=new Padding(24,12,0,0);pageTitle.ForeColor=WorkspaceSkin.Text;
@@ -181,7 +188,7 @@ namespace DeadlockOverlay {
             PartCheck(0);PartCheck(1);
             Section(L.T("ПОДСКАЗКИ ПО ПРЕДМЕТАМ"));
             PartCheck(2);
-            var counterDetailsButton=Button(L.Choose("Open Counter Items / choose lane opponent","Контрпредметы / выбор соперника линии"),()=>{if(CounterDetailsRequested!=null)CounterDetailsRequested();});scoutTranslations.Add(()=>counterDetailsButton.Text=L.Choose("Open Counter Items / choose lane opponent","Контрпредметы / выбор соперника линии"));
+            var counterDetailsButton=Button(L.Choose("Open Counter Items","Открыть Counter Items"),()=>{if(CounterDetailsRequested!=null)CounterDetailsRequested();});scoutTranslations.Add(()=>counterDetailsButton.Text=L.Choose("Open Counter Items","Открыть Counter Items"));
             Add(new Label{Text=L.Choose("Recommendations follow enemy portraits. Place each map timer wherever it suits you.","Подсказки следуют за портретами противников. Каждый таймер можно разместить отдельно."),Width=400,Height=62,ForeColor=Theme.Muted});
             Section(L.T("ТАЙМЕРЫ КАРТЫ"));
             PartCheck(5);

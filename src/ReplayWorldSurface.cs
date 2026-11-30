@@ -18,7 +18,7 @@ namespace DeadlockOverlay {
   public void SetWorld(ReplayDemoData data){if(world==data)return;world=data;worldSelection=null;frameSecond=-1;worldFrame=new KeyValuePair<ReplayObjectTrack,ReplayObjectSample>[0];PrepareLocations();ClearWorldTerrain();Invalidate();}
   public string HeroLocation(Player p,int second){
    if(world==null||renderMap==null||renderMap.Build!=world.Build||renderMap.Locations==null)return null;
-   var sample=world.Sample(world.Find(p),second);if(sample==null||!sample.X.HasValue||!sample.Y.HasValue)return null;
+   var sample=world.ExactSample(world.Find(p),second);if(sample==null||!sample.X.HasValue||!sample.Y.HasValue)return null;
    var nearby=renderMap.Locations.Where(l=>l.Layer=="camp").Select(l=>new{Location=l,Distance=Math.Pow(l.Samples[0].X-sample.X.Value,2)+Math.Pow(l.Samples[0].Y-sample.Y.Value,2)}).OrderBy(l=>l.Distance).FirstOrDefault();
    return nearby!=null&&nearby.Distance<=550*550?T("Near ","Рядом с ")+nearby.Location.Name.Replace('_',' '):null;
   }
@@ -74,7 +74,8 @@ namespace DeadlockOverlay {
     int removal;if(firstRemoval.TryGetValue(track,out removal)&&second>=removal)continue;
     var sample=track.Samples[0];var pixel=Project(sample.X,sample.Y,square);if(viewport.Contains(pixel))marks.Add(new MapMark{Track=track,State=sample,Pixel=pixel});
    }
-   if(zoom<1.65f)foreach(var group in marks.GroupBy(m=>Tuple.Create(m.Track.Layer,(int)(m.Pixel.X/(16*Unit)),(int)(m.Pixel.Y/(16*Unit))))){
+   float cell=(zoom<1.25f?26:16)*Unit;
+   if(zoom<1.65f)foreach(var group in marks.GroupBy(m=>Tuple.Create(m.Track.Layer,(int)(m.Pixel.X/cell),(int)(m.Pixel.Y/cell)))){
     var chosen=group.FirstOrDefault(p=>p.Track==worldSelection)??group.First();DrawWorldMark(g,chosen,group.Count());
    }else foreach(var mark in marks)DrawWorldMark(g,mark,1);
   }
@@ -89,6 +90,8 @@ namespace DeadlockOverlay {
     if(state.Status==3){using(var faint=new Pen(Color.FromArgb(95,color),1))g.DrawRectangle(faint,Rectangle.Round(box));}
     else if(state.Status!=0){g.DrawLine(ink,box.Left,box.Top,box.Right,box.Bottom);g.DrawLine(ink,box.Right,box.Top,box.Left,box.Bottom);}
     else if(track.Layer=="neutral"){if(!unknown)g.FillEllipse(fill,box);g.DrawEllipse(ink,box);}
+    else if(track.Layer=="breakable"){g.FillRectangle(fill,box);g.DrawRectangle(ink,Rectangle.Round(box));}
+    else if(track.Layer=="sinner"){g.FillEllipse(fill,box);g.DrawEllipse(ink,box);g.DrawLine(ink,box.Left,p.Y,box.Right,p.Y);g.DrawLine(ink,p.X,box.Top,p.X,box.Bottom);}
     else {var corners=new[]{new PointF(p.X,box.Top),new PointF(box.Right,p.Y),new PointF(p.X,box.Bottom),new PointF(box.Left,p.Y)};g.FillPolygon(fill,corners);g.DrawPolygon(ink,corners);}
    }
    if(count>1)Design.Text(g,count.ToString(),9*Unit,WorkspaceSkin.Text,new RectangleF(box.Right+1,box.Top-3,22*Unit,15*Unit),true);

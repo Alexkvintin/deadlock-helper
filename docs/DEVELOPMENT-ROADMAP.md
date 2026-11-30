@@ -140,3 +140,9 @@ Added the optional full-demo provider using local Boon parsing, public match loo
 ### Replay HUD and item presentation 1.11.1-dev
 
 Added recorded health panels for both teams, selection/follow, saved HUD and journal options, and a Russian-UI English item-name preference. Replay inventory icons are requested from the verified item identity, with the Boon catalogue for the recorded build and the public asset API; missing images have explicit placeholders. See [validation and limitations](REPLAY-HUD-1.11.1.md). The previous package is preserved; no release publication.
+
+### Release candidate for v1.11.1 Beta 1
+
+Counter Items now uses the existing live item snapshot, stage, confirmed roster and available lane data. The main app has automatic cards with optional manual controls. The Replay details and HUD use the same exact recorded second. The map groups nearby markers at low zoom and uses distinct icons for different objects. The portable build includes the full replay runtime and the pinned Companion Reader. [Release notes](RELEASE-v1.11.1-beta.1.md)
+
+Remaining validation covers current lane switches in a live Ranked match, mixed physical DPI and controlled frame-time comparisons. Reliable slot counts require an explicit source field. Independent, patch-matched calibration is still needed for skill ratings. Steam OpenID requires a public HTTPS service.

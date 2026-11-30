@@ -40,6 +40,7 @@ namespace DeadlockOverlay {
     var row=new Dictionary<string,object>{{"player_name",Json.Get(p,"name")},{"hero_name",name},{"hero_id",hero},{"steam_id",Json.Get(p,"steam_id")},{"is_local",Json.Get(p,"is_local")},{"team_id",team},{"lobby_slot",Json.Get(p,"lobby_slot")},
      {"hero_damage",Json.Get(p,"hero_damage")},{"object_damage",Json.Get(p,"objective_damage")},{"hero_healing",Json.Get(p,"healing")},{"kills",Json.Get(p,"kills")},{"deaths",Json.Get(p,"deaths")},{"assists",Json.Get(p,"assists")},{"souls",Json.Get(p,"net_worth")},
      {"rejuvenator",Json.Get(p,"rejuvenator")},{"rebirth",Json.Get(p,"rebirth")},{"unspent_souls",Json.Get(p,"unspent_souls")},{"lane",Json.Get(p,"lane")}};
+    row["live_items"]=Json.Get(p,"items");row["live_free_item_slots"]=Json.Get(p,"free_item_slots");
     row["hud_order"]=Json.Get(p,"hud_order");row["original_lane"]=Json.Get(p,"original_lane");row["confirmed_lane"]=Json.Get(p,"confirmed_lane");string key="roster_"+index++;roster[key]=row;ages[key]=0;
    }
    if(index==0)return null;

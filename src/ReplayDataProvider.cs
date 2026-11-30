@@ -61,6 +61,10 @@ namespace DeadlockOverlay {
    if(actor==null)return null;int i=Last(actor.Samples,second,s=>s.Second);
    return i<0||second-actor.Samples[i].Second>2?null:actor.Samples[i];
   }
+  public ReplayActorSample ExactSample(Actor actor,int second){
+   var sample=Sample(actor,second);
+   return sample!=null&&sample.Second==second?sample:null;
+  }
   static object[] List(object value){var array=value as object[];if(array!=null)return array;var rows=value as System.Collections.IList;return rows==null?new object[0]:rows.Cast<object>().ToArray();}
   static object V(object[] row,int index){return index<row.Length?row[index]:null;}
   static long? I(object value){long n;return value!=null&&long.TryParse(Convert.ToString(value,CultureInfo.InvariantCulture),NumberStyles.Integer,CultureInfo.InvariantCulture,out n)?n:(long?)null;}

@@ -39,7 +39,6 @@ namespace DeadlockOverlay {
         readonly MatchState state=new MatchState();
         readonly ItemAdvisor advisor=new ItemAdvisor();
         readonly HudAdvice hudAdvice=new HudAdvice();
-        CounterAdviceWindow counterWindow;
         readonly HudOverlay hud;readonly HudOverlay[] mapWidgets=new HudOverlay[3];readonly LayoutHandle[] handles=new LayoutHandle[6];
         MapEvents mapEvents;
         readonly HeroImages images=new HeroImages();
@@ -103,7 +102,7 @@ namespace DeadlockOverlay {
 #else
             window=new SettingsWindow(settings,Changed,_=>{});
 #endif
-            window.CounterDetailsRequested+=OpenCounterDetails;
+            window.AttachCounters(hudAdvice);window.CounterDetailsRequested+=OpenCounterDetails;
             window.Scout.Memory=memory;
             archiveWorkspace=new ArchiveWorkspace(archive,playerSearch,memory,()=>settings.Scout.Network,OpenArchiveProfile,ShowSavedSummary);
             archiveWorkspace.DirectMatch=OpenHistoricalMatch;
@@ -194,7 +193,7 @@ namespace DeadlockOverlay {
             target.Show();target.Activate();
         }
         void OpenCounterDetails(){OpenCounterDetails(0,0);}
-        void OpenCounterDetails(long account,int hero){if(counterWindow==null||counterWindow.IsDisposed)counterWindow=new CounterAdviceWindow(hudAdvice,settings,()=>SettingsManager.Save(settings));counterWindow.ShowCategory(account,hero);if(!counterWindow.Visible){if(window.Visible)counterWindow.Show(window);else counterWindow.Show();}counterWindow.Activate();}
+        void OpenCounterDetails(long account,int hero){window.SelectPage(SettingsWindow.CountersPage);window.CounterPanel.ShowCategory(account,hero);Open();}
         void ShowViewer(long id){viewer.SelectMatch(id);viewer.Show();viewer.WindowState=FormWindowState.Normal;Refresh();}
         void Changed() { ownDetector.Enabled=settings.AutoMatch&&!state.Demo;cursorWasInteractive=false;L.Language=settings.Language;if(tray!=null&&tray.ContextMenuStrip!=null)foreach(ToolStripItem item in tray.ContextMenuStrip.Items)item.Text=L.ToLanguage(item.Text);if(appliedLanguage!=settings.Language){appliedLanguage=settings.Language;foreach(Form form in Application.OpenForms){L.Apply(form);var report=form as SummaryWindow;if(report!=null)report.Localize();}}string keys=settings.Hotkey+":"+string.Join(",",settings.PartHotkeys);if(registeredKeys!=keys){hotkeyOk=hotkey.Register(settings.Hotkey,settings.PartHotkeys);registeredKeys=keys;}
             if(!state.Demo&&detector==null){if(settings.AutoMatch)settings.LiveMatchId=0;var d=new AutoMatchDetector();detector=d;d.MatchChanged+=id=>{lock(gate){if(ReferenceEquals(detector,d))detectedMatch=id;}};d.Status+=message=>{lock(gate)detectorError=message;};d.ClockRead+=(id,seconds)=>{lock(gate){if(ReferenceEquals(detector,d)){clockMatch=id;clockSeconds=seconds;clockRead=DateTime.UtcNow;}}};d.ViewRead+=(id,text)=>{lock(gate){if(ReferenceEquals(detector,d)){viewedMatch=id;viewedName=text;}}};}
@@ -261,7 +260,8 @@ namespace DeadlockOverlay {
                     if(summaryWindow!=null&&!summaryWindow.IsDisposed)summaryWindow.UpdateSummary(publicReport);
                 }
             }
-            hud.Map=map;foreach(var widget in mapWidgets)widget.Map=map;if(!viewer.Visible||counterWindow!=null&&!counterWindow.IsDisposed&&counterWindow.Visible)hudAdvice.Update(state,map,settings);if(counterWindow!=null&&!counterWindow.IsDisposed&&counterWindow.Visible&&DateTime.UtcNow>=nextCounterRefresh){nextCounterRefresh=DateTime.UtcNow.AddMilliseconds(200);counterWindow.RefreshAdvice();}
+            hud.Map=map;foreach(var widget in mapWidgets)widget.Map=map;
+            if(DateTime.UtcNow>=nextCounterRefresh){nextCounterRefresh=DateTime.UtcNow.AddMilliseconds(120);if(!viewer.Visible||window.CounterPanel.Visible)hudAdvice.Update(state,map,settings);if(window.CounterPanel.Visible)window.CounterPanel.RefreshAdvice();}
             if(window.Scout.Visible){int revision=hudAdvice.Revision;if(revision!=scoutAdviceRevision){scoutAdviceRevision=revision;window.Scout.Invalidate();}}
             Refresh();
             if(settings.Diagnostics && (DateTime.UtcNow-diagnostic).TotalSeconds>=30) {
@@ -347,7 +347,7 @@ namespace DeadlockOverlay {
 #if TEST_FIXTURES
             if(demo!=null){demo.Dispose();demo=null;}
 #endif
-            if(closing)return;closing=true;CancelSteam();scout.Dispose();localSource.Dispose();ownDetector.Dispose();foreach(var handle in handles)handle.Dispose();if(counterWindow!=null)counterWindow.Dispose();if(savedSummaryWindow!=null)savedSummaryWindow.Dispose();if(alternateSummaryWindow!=null)alternateSummaryWindow.Dispose();if(summaryWindow!=null)summaryWindow.Dispose();hudAdvice.Dispose();if(mapEvents!=null)mapEvents.Dispose();advisor.Dispose();pulse.Stop();pulse.Dispose();if(detector!=null)detector.Dispose();if(real!=null)real.Dispose();hotkey.Dispose();tray.Visible=false;var menu=tray.ContextMenuStrip;tray.Dispose();menu.Dispose();widgets.Dispose();images.Dispose();viewer.Dispose();window.Dispose();
+            if(closing)return;closing=true;CancelSteam();scout.Dispose();localSource.Dispose();ownDetector.Dispose();foreach(var handle in handles)handle.Dispose();if(savedSummaryWindow!=null)savedSummaryWindow.Dispose();if(alternateSummaryWindow!=null)alternateSummaryWindow.Dispose();if(summaryWindow!=null)summaryWindow.Dispose();hudAdvice.Dispose();if(mapEvents!=null)mapEvents.Dispose();advisor.Dispose();pulse.Stop();pulse.Dispose();if(detector!=null)detector.Dispose();if(real!=null)real.Dispose();hotkey.Dispose();tray.Visible=false;var menu=tray.ContextMenuStrip;tray.Dispose();menu.Dispose();widgets.Dispose();images.Dispose();viewer.Dispose();window.Dispose();
         }
         protected override void Dispose(bool disposing) { if(disposing)Cleanup();base.Dispose(disposing); }
     }

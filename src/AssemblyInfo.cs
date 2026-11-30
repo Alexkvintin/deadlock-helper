@@ -15,4 +15,4 @@
 [assembly: AssemblyProduct("Deadlock Helper by kvintin")]
 [assembly: AssemblyCompany("kvintin")]
 
-[assembly: AssemblyInformationalVersion("1.11.1-dev")]
+[assembly: AssemblyInformationalVersion("1.11.1-beta.1")]

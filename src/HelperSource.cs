@@ -12,6 +12,7 @@ namespace DeadlockOverlay {
         public const string Origin="https://deadlockitembuilder.com";
         Dictionary<string,object> core,picks;
         Dictionary<string,Dictionary<string,object>> catalog;
+        readonly Dictionary<long,Dictionary<string,object>> itemsById=new Dictionary<long,Dictionary<string,object>>();
         int[] costs=new int[0];
         public static string Slug(string name){return Regex.Replace((name??"").ToLowerInvariant().Replace("&","and"),"[^a-z0-9]+","-").Trim('-');}
         public static string Phase(double seconds){return seconds<720?"early":seconds<1500?"mid":"late";}
@@ -19,7 +20,7 @@ namespace DeadlockOverlay {
         public static HelperSource Parse(object core,object picks,object items){
             var s=new HelperSource{core=Json.Obj(core),picks=Json.Obj(picks),catalog=new Dictionary<string,Dictionary<string,object>>(StringComparer.OrdinalIgnoreCase)};
             if(Obj(s.picks,"heroes").Count==0||Obj(s.core,"persona").Count==0)throw new FormatException("Counter Helper format changed");
-            foreach(var item in items as object[]??new object[0]){var d=Json.Obj(item);if(Json.Str(d,"type")=="upgrade"&&Json.Bool(d,"shopable")){s.catalog[Json.Str(d,"name")]=d;if(Json.Str(d,"class_name")=="upgrade_magic_shock")s.catalog["Tank Buster"]=d;}}
+            foreach(var item in items as object[]??new object[0]){var d=Json.Obj(item);if(Json.Str(d,"type")=="upgrade"&&Json.Bool(d,"shopable")){s.catalog[Json.Str(d,"name")]=d;long id=Json.Number(d,"id")??0;if(id>0)s.itemsById[id]=d;if(Json.Str(d,"class_name")=="upgrade_magic_shock")s.catalog["Tank Buster"]=d;}}
             s.costs=s.catalog.Values.Select(d=>Json.Number(d,"cost")).Where(n=>n>0&&n<=int.MaxValue).Select(n=>(int)n.Value).Distinct().OrderBy(n=>n).ToArray();return s;
         }
         public static HelperSource Load(bool online){
@@ -29,7 +30,11 @@ namespace DeadlockOverlay {
             if(online)Parallel.For(0,3,i=>data[i]=ItemAdvisor.Fetch(paths[i].StartsWith("https")?paths[i]:Origin+paths[i]));
             else for(int i=0;i<3;i++)data[i]=serializer.DeserializeObject(File.ReadAllText(Path.Combine(folder,files[i])));
             var result=Parse(data[0],data[1],data[2]);
-            if(online)for(int i=0;i<3;i++)File.WriteAllText(Path.Combine(folder,files[i]),serializer.Serialize(data[i]));
+            if(online)for(int i=0;i<3;i++){
+                string file=Path.Combine(folder,files[i]),tmp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
+                try{File.WriteAllText(tmp,serializer.Serialize(data[i]));if(File.Exists(file))File.Replace(tmp,file,null);else File.Move(tmp,file);}
+                finally{if(File.Exists(tmp))File.Delete(tmp);}
+            }
             return result;
         }
         public string AffordabilityKey(long? souls){return souls.HasValue?costs.Count(c=>c<=souls.Value).ToString():"unknown";}
@@ -55,6 +60,16 @@ namespace DeadlockOverlay {
             return result.OrderByDescending(p=>souls.HasValue&&p.Cost.HasValue&&p.Cost<=souls.Value).ThenByDescending(p=>p.Score).Take(2).ToArray();
         }
         static readonly Regex OpponentHealingReduction=new Regex(@"\b(?:reduces? (?:(?:their|the target's|the enemy's|enemy|enemies') (?:incoming )?healing|incoming healing on (?:the )?(?:bleeding )?target)|(?:applies?|inflicts?) healing reduction|healing reduction (?:to|on) (?:the target|enemies)|enemy healing reduction)\b",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+        static readonly HashSet<string> HealingCounters=new HashSet<string>(new[]{"Healbane","Toxic Bullets","Spirit Burn","Siphon Bullets","Crippling Headshot","Inhibitor"},StringComparer.OrdinalIgnoreCase);
+        static readonly HashSet<string> HealingItems=new HashSet<string>(new[]{"Healing Booster","Healing Tempo","Rescue Beam","Healing Nova","Healing Rite","Restorative Locket"},StringComparer.OrdinalIgnoreCase);
+        public bool IsHealingCounter(HelperPick pick){return HealingCounters.Contains(pick.Name)||OpponentHealingReduction.IsMatch(Description(pick.Id));}
+        public bool HasHealingItem(long id){Dictionary<string,object> asset;return itemsById.TryGetValue(id,out asset)&&HealingItems.Contains(Json.Str(asset,"name"));}
+        string Description(long id){Dictionary<string,object> asset;if(!itemsById.TryGetValue(id,out asset))return "";var d=Obj(asset,"description");return Plain(Json.Str(d,"desc")+" "+Json.Str(d,"active")+" "+Json.Str(d,"passive"));}
+        public string ItemName(long id){Dictionary<string,object> asset;return itemsById.TryGetValue(id,out asset)?Json.Str(asset,"name"):"";}
+        public bool NeedsObservedBuild(string enemy,string item){
+            var conditions=Json.Get(Obj(Obj(picks,"heroes"),enemy),"sits") as object[]??new object[0];
+            return conditions.OfType<object[]>().Any(fields=>fields.Length>=2&&string.Equals(Convert.ToString(fields[1]),item,StringComparison.OrdinalIgnoreCase)&&Regex.IsMatch(Convert.ToString(fields[0]),@"\b(?:gun build|gun.focused|item debuffs|rifle build|weapon build)\b",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant));
+        }
         public HelperPick[] AntiHeal(string enemy,string you,string phase,ISet<long> owned,long? souls){
             var valid=Rank(enemy,you,phase,owned,souls,100).Where(p=>{
                 var item=catalog[p.Name];

@@ -1,4 +1,5 @@
-param([switch]$UseBuiltReader, [string]$ReaderDirectory = 'dist', [string]$ReleaseDirectory = 'releases', [string]$WebView2Sdk)
+param([switch]$UseBuiltReader, [string]$ReaderDirectory = 'dist', [string]$ReleaseDirectory = 'releases', [string]$WebView2Sdk,
+      [string]$ReplayZstdDirectory, [string]$ReplayParserRuntime)
 
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
@@ -13,9 +14,9 @@ if (!(Test-Path -LiteralPath $reader -PathType Leaf) -or !(Test-Path -LiteralPat
 }
 
 $stage = Join-Path $PWD ('artifacts\portable-'+[Guid]::NewGuid().ToString('N'))
-& .\build.ps1 -OutputDirectory $stage -ReleaseAssetsOnly -WebView2Sdk $WebView2Sdk
+& .\build.ps1 -OutputDirectory $stage -ReleaseAssetsOnly -WebView2Sdk $WebView2Sdk -ReplayZstdDirectory $ReplayZstdDirectory -ReplayParserRuntime $ReplayParserRuntime
 Copy-Item -LiteralPath $reader,$notices -Destination $stage -Recurse
-Copy-Item docs\images (Join-Path $stage 'docs') -Recurse
+Copy-Item docs\DEVELOPMENT-ROADMAP.md,docs\RELEASE-v1.11.1-beta.1.md (Join-Path $stage 'docs')
 
 $version = (Get-Item -LiteralPath (Join-Path $stage 'DeadlockHelper.exe')).VersionInfo.ProductVersion
 if ($version -cnotmatch '^\d+\.\d+\.\d+(?:-[a-z0-9.-]+)?$') { throw "Invalid executable version '$version'." }

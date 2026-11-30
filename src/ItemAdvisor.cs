@@ -15,6 +15,8 @@ namespace DeadlockOverlay {
         public int? Cost;
         public bool? Affordable;
         public double Priority;
+        public bool Alternative, EvidenceBacked;
+        public int Coverage;
         public double WinRate {get{return Wins+Losses>0?100.0*Wins/(Wins+Losses):0;}}
     }
     public sealed class Advice {

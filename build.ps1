@@ -37,7 +37,13 @@ if ($ReplayParserRuntime) {
     }
     $parserOutput = Join-Path $output 'replay-parser'
     New-Item -ItemType Directory -Force $parserOutput | Out-Null
-    Get-ChildItem -LiteralPath $runtime -Exclude 'parse_replay.py' | Copy-Item -Destination $parserOutput -Recurse -Force
+    Get-ChildItem -LiteralPath $runtime -Recurse -File | Where-Object {
+        $_.FullName -notmatch '[\\/]__pycache__[\\/]' -and $_.Name -ne 'parse_replay.py' -and $_.Extension -ne '.pyc'
+    } | ForEach-Object {
+        $target = Join-Path $parserOutput $_.FullName.Substring($runtime.Length + 1)
+        New-Item -ItemType Directory -Force (Split-Path -Parent $target) | Out-Null
+        Copy-Item -LiteralPath $_.FullName -Destination $target -Force
+    }
     Copy-Item -LiteralPath replay-parser/parse_replay.py,replay-parser/requirements.txt -Destination $parserOutput -Force
 }
 

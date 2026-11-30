@@ -34,6 +34,8 @@ namespace DeadlockOverlay {
         public string BridgeBuff="?";
         public bool? Rejuvenator, Rebirth;
         public long? Damage, ObjectDamage, Healing, Kills, Deaths, Assists, Souls, UnspentSouls;
+        public long[] LiveItems;
+        public int? FreeItemSlots;
         public int? RankBadge,HistoricalWinStreak;
         public DateTime Updated;
     }
@@ -63,6 +65,13 @@ namespace DeadlockOverlay {
             own[0].Local=true;var known=KnownRoster.Where(p=>p.AccountId==account).ToArray();if(known.Length==1)known[0].Local=true;Spectator=false;ViewedHeroId=own[0].Hero;
         }
         public bool Connected(DateTime now) { return (now - Received).TotalSeconds < 8; }
+        static long[] ReadLiveItems(object value) {
+            var list=value as IList;
+            if(list==null||list.Count>64)return null;
+            var ids=new HashSet<long>();
+            foreach(var raw in list){long id;if(!long.TryParse(Convert.ToString(raw,CultureInfo.InvariantCulture),NumberStyles.None,CultureInfo.InvariantCulture,out id)||id<=0||id>uint.MaxValue)return null;ids.Add(id);}
+            return ids.OrderBy(id=>id).ToArray();
+        }
         public void Reset() { if(LiveDiagnostics.Enabled&&MatchId.Length>0)LiveDiagnostics.Event("lifecycle","reset match="+LiveDiagnostics.Match(MatchId));Players.Clear();Roster.Reset();ViewedHeroId=0;WinningTeam=null;DurationSeconds=null; Phase="Init"; MatchId=""; Sequence=-1; Session=""; Healthy=false; Spectator=false; SourceStatus=L.T("Укажите ID просматриваемого матча"); Received=DateTime.MinValue; }
         public bool Apply(string json, DateTime now) {
             return Apply(Json.Obj(Json.Serializer().DeserializeObject(json)),now);
@@ -94,6 +103,12 @@ namespace DeadlockOverlay {
                     SteamId=Json.Str(p,"steam_id"),Local=Json.Bool(p,"is_local") || (steam.Length > 3 && steam == Json.Str(p,"steam_id")),
                     Lane=LaneNumber(p,"lane"),OriginalLane=LaneNumber(p,"original_lane"),ConfirmedLane=LaneNumber(p,"confirmed_lane"),HudOrder=(int?)Json.Number(p,"hud_order"),LobbySlot=HudOrder.DecodeSlot(Json.Str(p,"lobby_slot")),BridgeBuff=BridgeEffects.Name(Json.Get(p,"modifiers")),Rejuvenator=Json.Flag(p,"rejuvenator"),Rebirth=Json.Flag(p,"rebirth"),
                     Damage=Json.Number(p,"hero_damage"), ObjectDamage=Json.Number(p,"object_damage"), Healing=Json.Number(p,"hero_healing"), Kills=Json.Number(p,"kills"),Deaths=Json.Number(p,"deaths"),Assists=Json.Number(p,"assists"),Souls=Json.Number(p,"souls"),UnspentSouls=Json.Number(p,"unspent_souls"),Updated=now.AddMilliseconds(-Math.Min(age ?? 100000,100000)) };
+            }
+            if(source=="local")foreach(var entry in match){
+                int slot;Player live;
+                if(!entry.Key.StartsWith("roster_",StringComparison.Ordinal)||!int.TryParse(entry.Key.Substring(7),out slot)||!fresh.TryGetValue(slot,out live)||live.Hero<=0)continue;
+                var row=Json.Obj(entry.Value);live.LiveItems=ReadLiveItems(Json.Get(row,"live_items"));
+                var slots=Json.Number(row,"live_free_item_slots");live.FreeItemSlots=slots.HasValue&&slots<=32?(int?)slots.Value:null;
             }
             Session=session; Sequence=seq.Value; Received=now; Phase=phase;
             MatchId=incomingMatch; Healthy=Json.Bool(d,"healthy");

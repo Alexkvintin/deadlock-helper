@@ -10,13 +10,21 @@ While playing, your team is on the left. Spectator mode keeps the standard team 
 
 ## Counter Items
 
-Open **Counter Items** from the notification area or Overlay settings. Select Team, Lane, Situational or Auto. Click one or more opponent portraits to choose your lane targets, then use **Clear lane selection** to reset them. When current souls are available, the list distinguishes items you can buy now from later options. Use **Mark purchased** to exclude an item and **Undo selected mark** to restore it.
+Open **Counter Items** in the sidebar or from the notification area. Automatic mode shows up to four recommendations for the current hero and game stage. Early picks use confirmed opponents on your lane when available. Otherwise the app uses the opposing team. The cards show prices, targets and reasons. Observed purchases are excluded from future suggestions.
+
+Use **All recommendations** to expand the list. **Manual options** has the opponent picker, conditional suggestions and purchase marks. If the live source lacks inventory, you can mark owned items manually and undo them there.
 
 ## Match Review
 
 Open **Compare** in the match summary to see each player's available totals. Open a player for progression graphs and item history. The timeline includes recorded shop events and sales, with filters for weapon, vitality and spirit.
 
 In **Compare**, click a column heading to sort each team and click two players to see their exact differences. Right-click a player to open their detailed review.
+
+In **Match History**, open **2D Replay** for a finished match. Drag the timeline or click an event. Click a hero portrait to select them, or double-click to follow. Use **Full demo** to load an available public demo or import a `.dem` file. Use **Layers** to control the map and **HUD** to hide the health panels or journal.
+
+## Player profiles
+
+Search by nickname, Steam ID or public profile URL. Open a profile to see the available history, hero stats, matchups and laning data. Personal notes, colored tags and links to confirmed encounters stay on your device. Use the local profile choice in the Steam menu to select your own public account. Verified Steam sign-in requires a configured public HTTPS service.
 
 ## Shortcuts
 The global show/hide shortcut is Ctrl+Shift+F8 by default. In Hotkeys you can assign separate Ctrl+Shift+F1–F12 shortcuts to the two teams, recommendations, crystals, Mid Boss and Rift. Duplicate assignments are rejected.

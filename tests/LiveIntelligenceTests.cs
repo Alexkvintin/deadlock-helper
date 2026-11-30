@@ -35,7 +35,19 @@ class LiveIntelligenceTests {
    map.Seconds=500;advice.Update(state,map,settings);C(advice.Get(state.KnownRoster.Single(p=>p.AccountId==2)).Length>0,"automatic mode returns to team suggestions after lane phase");
    c["hero_id"]=31;b["hero_id"]=20;state.Apply(LocalSnapshot.Packet(Snapshot(5,"GameInProgress",a,b,c,d)),now);C(advice.Get(state.KnownRoster.Single(p=>p.AccountId==3)).Length==0,"stale result cannot display under a changed hero before recalculation");advice.Update(state,map,settings);C(advice.CurrentContext.LaneEnemies.Single().Hero==31&&advice.GetCategory(CounterMode.Team).All(p=>p.Id!=100),"manual account follows hero swap; stale Bebop recommendations removed");
    state.Spectator=true;state.ViewedHeroId=31;advice.Update(state,map,settings);C(advice.CurrentContext.Focus.AccountId==3&&!advice.CurrentContext.Manual,"spectator perspective separated from player hero changes");
-   foreach(var size in new[]{new Size(1280,720),new Size(1920,1080),new Size(2560,1440)})foreach(float dpi in new[]{1f,1.25f,1.5f,2f})using(var window=new CounterAdviceWindow(advice,settings,()=>{})){window.Scale(new SizeF(dpi,dpi));window.MinimumSize=new Size(Math.Min(window.MinimumSize.Width,size.Width),Math.Min(window.MinimumSize.Height,size.Height));window.Size=size;window.CreateControl();window.RefreshAdvice();using(var bmp=new Bitmap(window.Width,window.Height))window.DrawToBitmap(bmp,new Rectangle(Point.Empty,window.Size));var list=(ListView)typeof(CounterAdviceWindow).GetField("items",BindingFlags.NonPublic|BindingFlags.Instance).GetValue(window);C(list.Height>0&&list.Bottom<=window.ClientSize.Height,"counter detail viewport at "+size+" dpi "+dpi);}
+   foreach(var size in new[]{new Size(960,530),new Size(1500,810),new Size(2160,1130)})foreach(float dpi in new[]{1f,1.25f,1.5f,2f})using(var panel=new CounterAdvicePanel(advice,settings,()=>{})){
+    panel.Scale(new SizeF(dpi,dpi));panel.Size=size;panel.CreateControl();panel.RefreshAdvice();
+    using(var bmp=new Bitmap(panel.Width,panel.Height))panel.DrawToBitmap(bmp,new Rectangle(Point.Empty,panel.Size));
+    var cards=(FlowLayoutPanel)typeof(CounterAdvicePanel).GetField("cards",BindingFlags.NonPublic|BindingFlags.Instance).GetValue(panel);
+    C(cards.Height>0&&cards.Bottom<=panel.ClientSize.Height&&cards.Controls.Count<=4,"counter card viewport at "+size+" DPI simulation "+dpi);
+   }
+   var observer=new MatchState();a["items"]=new object[]{100L};a["free_item_slots"]=0;
+   observer.Apply(LocalSnapshot.Packet(Snapshot(1,"GameInProgress",a,b,c,d)),now);advice.Update(observer,map,settings);
+   C(advice.CurrentContext.InventoryKnown&&advice.CurrentContext.OwnedItems.SequenceEqual(new[]{100L})&&advice.CurrentContext.FreeItemSlots==0,"local snapshot verifies purchased items and explicit capacity");
+   C(advice.GetCategory(CounterMode.Auto).All(p=>p.Id!=100),"auto does not suggest observed owned item");
+   a["items"]=null;observer.Apply(LocalSnapshot.Packet(Snapshot(2,"GameInProgress",a,b,c,d)),now);advice.Update(observer,map,settings);
+   C(!advice.CurrentContext.InventoryKnown,"absent observation is not an empty inventory");
+   a.Remove("items");a.Remove("free_item_slots");advice.Update(state,map,settings);
    advice.ToggleLane("a:1");advice.SetOwned(200,true);var next=Snapshot(6,"PreGameWait",a,b,c,d);next["match_id"]=501;state.Apply(LocalSnapshot.Packet(next),now);advice.Update(state,map,settings);C(advice.ManualLanes.Length==0&&advice.MarkedOwned.Length==0,"new match clears manual lane and ownership context");
   }
   using(var form=new SettingsWindow(new Settings{Scout=new ScoutOptions{Network=false,AutoOpen=false}},()=>{},v=>{}))using(var controller=new ScoutController(new Settings{Scout=new ScoutOptions{Network=false,AutoOpen=false}},form)){
@@ -55,7 +67,18 @@ class LiveIntelligenceTests {
    var tick=typeof(ScoutController).GetMethod("Tick",BindingFlags.NonPublic|BindingFlags.Instance);
    Action<Dictionary<string,object>> deliver=raw=>{joinedScout.Observe(raw);tick.Invoke(joinedScout,null);joined.Apply(LocalSnapshot.Packet(raw),now);joinedAdvice.Update(joined,map,integratedSettings);};
    deliver(Snapshot(1,"PreGameWait",finalRows));C(joinedForm.Scout.Rows.Length==12&&joinedAdvice.CurrentContext.Enemies.Length==6&&joinedAdvice.GetCategory(CounterMode.Team).Any(p=>p.Id==100),"same pregame snapshot drives Scout and counter advice");
-   using(var chooser=new CounterAdviceWindow(joinedAdvice,integratedSettings,()=>{})){chooser.Size=new Size(940,640);chooser.CreateControl();chooser.RefreshAdvice();var buttons=(FlowLayoutPanel)typeof(CounterAdviceWindow).GetField("lane",BindingFlags.NonPublic|BindingFlags.Instance).GetValue(chooser);C(buttons.Controls.Count==6,"six current opponents in direct picker");var click=typeof(Button).GetMethod("OnClick",BindingFlags.Instance|BindingFlags.NonPublic);click.Invoke(buttons.Controls[4],new object[]{EventArgs.Empty});click.Invoke(buttons.Controls[5],new object[]{EventArgs.Empty});joinedAdvice.Update(joined,map,integratedSettings);chooser.RefreshAdvice();C(joinedAdvice.ManualLanes.Length==2&&buttons.Controls.Cast<Button>().Count(btn=>btn.Text.StartsWith("✓"))==2,"two portrait clicks and visible marks");}
+   using(var chooser=new CounterAdvicePanel(joinedAdvice,integratedSettings,()=>{})){
+    chooser.Size=new Size(940,640);chooser.CreateControl();chooser.RefreshAdvice();
+    const BindingFlags members=BindingFlags.NonPublic|BindingFlags.Instance;
+    var buttons=(FlowLayoutPanel)typeof(CounterAdvicePanel).GetField("lane",members).GetValue(chooser);
+    var options=(Button)typeof(CounterAdvicePanel).GetField("options",members).GetValue(chooser);
+    var click=typeof(Button).GetMethod("OnClick",members);
+    C(!buttons.Visible,"manual picker hidden by default");click.Invoke(options,new object[]{EventArgs.Empty});
+    C(buttons.Controls.Count==6,"six current opponents in expanded picker");
+    click.Invoke(buttons.Controls[4],new object[]{EventArgs.Empty});click.Invoke(buttons.Controls[5],new object[]{EventArgs.Empty});
+    joinedAdvice.Update(joined,map,integratedSettings);chooser.RefreshAdvice();
+    C(joinedAdvice.ManualLanes.Length==2&&buttons.Controls.Cast<Button>().Count(btn=>btn.Text.StartsWith("✓"))==2,"two portrait clicks and visible marks");
+   }
    var unchanged=ScoutDecorations.Get(1);finalRows[8]["hero_id"]=31;deliver(Snapshot(2,"GameInProgress",finalRows));C(joinedForm.Scout.Rows.Single(r=>r.Account==9).Hero==31&&ScoutDecorations.Get(9).Hero==31&&joinedAdvice.CurrentContext.LaneEnemies.Any(p=>p.AccountId==9&&p.Hero==31)&&joinedAdvice.GetCategory(CounterMode.Team).All(p=>p.Id!=100),"same hero swap updates Scout portrait, decoration and counter category");C(object.ReferenceEquals(unchanged,ScoutDecorations.Get(1)),"unchanged player decoration reused through another player's hero swap");
    finalRows[8]["hero_id"]=15;deliver(Snapshot(1,"GameInProgress",finalRows));C(joined.KnownRoster.Single(p=>p.AccountId==9).Hero==31&&joinedForm.Scout.Rows.Single(r=>r.Account==9).Hero==31,"stale shared response cannot restore previous hero");finalRows[8]["hero_id"]=31;
   }
