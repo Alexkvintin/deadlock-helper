@@ -15,6 +15,7 @@ namespace DeadlockOverlay {
   readonly Func<bool> online;
   readonly Action<long,string,int,Action> profile;
   readonly Action<MatchSummary> review;
+  internal Action<long,bool> DirectMatch;
   readonly HeroImages heroes=new HeroImages();
   readonly Panel history=new Panel(),people=new Panel(),own=new Panel(),roster=new Panel();
   readonly Panel guest=new Panel{Dock=DockStyle.Fill,BackColor=Theme.Background};
@@ -79,7 +80,7 @@ namespace DeadlockOverlay {
    var matchLabel=new Label{Text="Match ID",AutoSize=true,Margin=new Padding(6,5,1,0)};
    matchFrame.Width=129;filters.Controls.AddRange(new Control[]{heroFilter,modeFilter,resultFilter,periodFilter,matchLabel,matchFrame,Button("Refresh","Обновить",()=>RefreshHistory(true))});
    var historyActions=Bar();
-   historyActions.Controls.Add(Button("Open match","Открыть матч",OpenFromHistory));
+   historyActions.Controls.Add(Button("Match Review","Разбор матча",OpenFromHistory));
    var density=Button("Density","Плотность",()=>{
     bool compact=!historyList.Compact;ApplyDensity(compact);if(CardDensityChanged!=null)CardDensityChanged(compact);
    });
@@ -87,6 +88,7 @@ namespace DeadlockOverlay {
    more=Button("Show older matches","Показать более старые",()=>{limit+=30;RenderHistory();});historyActions.Controls.Add(more);
    history.Controls.Add(historyList);history.Controls.Add(historyActions);history.Controls.Add(historyStatus);history.Controls.Add(filters);
    historyList.Primary=_=>OpenChosen(historyList);
+   historyList.Secondary=_=>OpenChosen(historyList,true);
    foreach(var combo in new[]{heroFilter,modeFilter,resultFilter,periodFilter})combo.SelectedIndexChanged+=(s,e)=>{if(!selecting){limit=30;RenderHistory();}};
    matchId.TextChanged+=(s,e)=>{limit=30;RenderHistory();};
    matchId.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Enter){OpenFromHistory();e.SuppressKeyPress=true;}};
@@ -109,7 +111,7 @@ namespace DeadlockOverlay {
    var ownActions=Bar();
    ownActions.Controls.Add(Button("Steam account","Аккаунт Steam",()=>{if(AccountMenu!=null)AccountMenu();}));
    ownStats=Button("Statistics and graphs","Статистика и графики",()=>{if(selectedAccount!=null)ShowProfile(selectedAccount.Account,selectedAccount.Name,0,10);});ownActions.Controls.Add(ownStats);
-   ownActions.Controls.Add(Button("Open match","Открыть матч",()=>OpenChosen(ownList)));
+   ownActions.Controls.Add(Button("Match Review","Разбор матча",()=>OpenChosen(ownList)));
    var recent=new Panel{Dock=DockStyle.Bottom,Height=149,BackColor=Theme.Background};
    var encounterHeader=Status();localization.Add(()=>encounterHeader.Text=T("Recently encountered players","Недавние встречи с игроками"));encounterHeader.ForeColor=Theme.Gold;
    Button contactsButton=null;
@@ -144,12 +146,14 @@ namespace DeadlockOverlay {
    localization.Add(guestText);guest.VisibleChanged+=(s,e)=>guestText();
    guest.Controls.Add(guestActions);guest.Controls.Add(guestHero);
    ownList.Primary=_=>OpenChosen(ownList);
+   ownList.Secondary=_=>OpenChosen(ownList,true);
    encounterList.Primary=_=>{var contact=Chosen<PlayerContact>(encounterList);if(contact!=null)ShowProfile(contact.Account,contact.Name,contact.Hero,10);};
    var rosterActions=Bar();
    archiveBack=Button("← History","← История",()=>{Cancel(ref rosterCancel);selectedId=0;selectedRoster=null;LayoutPage();var back=returnFromArchive;returnFromArchive=null;if(back!=null)back();});rosterActions.Controls.Add(archiveBack);
    rosterActions.Controls.Add(Button("Player profile","Профиль игрока",OpenRosterPlayer));
    rosterActions.Controls.Add(Button("Personal note","Личная заметка",EditRosterNote));
    rosterActions.Controls.Add(Button("Match Review","Разбор матча",()=>{if(selectedRoster!=null&&review!=null)review(selectedRoster.Summary);}));
+   rosterActions.Controls.Add(Button("2D Replay","2D-повтор",()=>{if(selectedId>0&&DirectMatch!=null)DirectMatch(selectedId,true);}));
    roster.Controls.Add(rosterList);roster.Controls.Add(rosterStatus);roster.Controls.Add(rosterActions);
    rosterList.Primary=_=>OpenRosterPlayer();
    Translate();LayoutPage();

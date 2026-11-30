@@ -86,7 +86,7 @@ namespace DeadlockOverlay {
    var portrait=new RectangleF(box.X+13,box.Y+(box.Height-edge)/2,edge,edge);
    var image=SmallImageList!=null&&SmallImageList.Images.ContainsKey(row.ImageKey)?SmallImageList.Images[row.ImageKey]:null;
    ProfileVisuals.Portrait(g,image,portrait,row.Text);
-   float x=portrait.Right+11, free=box.Width-(x-box.X)-51;
+   float x=portrait.Right+11, free=box.Width-(x-box.X)-(game!=null&&Secondary!=null?112:51);
    bool room=free>460;
    float first=room?Math.Min(285,free*.51f):free;
    Design.Text(g,row.Text,compact?14:18,Theme.Ink,new RectangleF(x,box.Y+(compact?3:8),first,compact?19:25),true);
@@ -114,7 +114,13 @@ namespace DeadlockOverlay {
    if(room)Design.Text(g,detail,13,Theme.Ink,new RectangleF(x+first+9,box.Y+(compact?16:21),free-first-13,22),true);
    else Design.Text(g,detail,compact?10:11,Theme.Muted,new RectangleF(x,box.Y+(compact?35:52),free,17));
    if(room&&game!=null&&!compact)Design.Text(g,"#"+game.Id+"   ·   "+Part(row,9)+"   ·   "+Part(row,10),11,Theme.Muted,new RectangleF(x+first+9,box.Y+46,free-first-13,19));
-   if(Primary!=null)Design.Text(g,game!=null?"↗":"›",21,Theme.Gold,ActionRect(box));
+   if(game!=null&&Secondary!=null){
+    var review=new RectangleF(box.Right-103,box.Y+4,98,box.Height/2-5);
+    var replay=new RectangleF(review.X,box.Y+box.Height/2,review.Width,review.Height);
+    Theme.Fill(g,Theme.SurfaceRaised,review,5);Theme.Fill(g,Theme.SurfaceRaised,replay,5);
+    Design.Text(g,L.Choose("Match Review","Разбор матча"),10,Theme.Ink,new RectangleF(review.X+6,review.Y+3,review.Width-8,17));
+    Design.Text(g,L.Choose("2D Replay","2D-повтор"),10,Theme.Green,new RectangleF(replay.X+6,replay.Y+3,replay.Width-8,17));
+   }else if(Primary!=null)Design.Text(g,game!=null?"↗":"›",21,Theme.Gold,ActionRect(box));
    if(room&&person!=null&&Secondary!=null)Design.Text(g,"Steam ↗",11,Theme.SoulsBlue,new RectangleF(box.Right-111,box.Y+48,60,18));
   }
   protected override void OnMouseWheel(MouseEventArgs e){SetOffset(offset-e.Delta/120*RowHeight*2);}
@@ -131,14 +137,16 @@ namespace DeadlockOverlay {
   protected override void OnMouseDown(MouseEventArgs e){
    base.OnMouseDown(e);int hit=Hit(e.Location);if(hit<0||e.Button!=MouseButtons.Left)return;
    Focus();var row=Items[hit];SelectItem(row);
+   if(row.Tag is ArchiveEntry&&Secondary!=null&&e.X>Width-126*Unit&&e.Y+offset-positions[hit]>RowHeight/2-4*Unit){Secondary(row);return;}
+   if(row.Tag is ArchiveEntry&&Primary!=null&&Secondary!=null){Primary(row);return;}
    if(Secondary!=null&&row.Tag is SteamPerson&&Width/Unit>590&&e.X>Width-123*Unit&&e.X<Width-66*Unit&&e.Y+offset-positions[hit]>46*Unit){Secondary(row);return;}
    if(Primary!=null&&e.X>Width-59*Unit)Primary(row);
   }
-  protected override void OnDoubleClick(EventArgs e){if(Primary!=null&&SelectedItem!=null)Primary(SelectedItem);else base.OnDoubleClick(e);}
+  protected override void OnDoubleClick(EventArgs e){if(Primary!=null&&SelectedItem!=null){if(!(SelectedItem.Tag is ArchiveEntry)||Secondary==null)Primary(SelectedItem);}else base.OnDoubleClick(e);}
   protected override bool IsInputKey(Keys key){return key==Keys.Up||key==Keys.Down||key==Keys.PageDown||key==Keys.PageUp||base.IsInputKey(key);}
   protected override void OnKeyDown(KeyEventArgs e){
    base.OnKeyDown(e);
-   if(e.KeyCode==Keys.Enter&&SelectedItem!=null&&Primary!=null){Primary(SelectedItem);e.Handled=true;return;}
+   if(e.KeyCode==Keys.Enter&&SelectedItem!=null&&Primary!=null){if(e.Shift&&Secondary!=null&&SelectedItem.Tag is ArchiveEntry)Secondary(SelectedItem);else Primary(SelectedItem);e.Handled=true;return;}
    if(Items.Count==0)return;
    if(e.KeyCode!=Keys.Up&&e.KeyCode!=Keys.Down&&e.KeyCode!=Keys.PageUp&&e.KeyCode!=Keys.PageDown)return;
    int direction=e.KeyCode==Keys.Up||e.KeyCode==Keys.PageUp?-1:1;

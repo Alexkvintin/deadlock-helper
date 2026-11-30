@@ -106,8 +106,10 @@ namespace DeadlockOverlay {
             window.CounterDetailsRequested+=OpenCounterDetails;
             window.Scout.Memory=memory;
             archiveWorkspace=new ArchiveWorkspace(archive,playerSearch,memory,()=>settings.Scout.Network,OpenArchiveProfile,ShowSavedSummary);
+            archiveWorkspace.DirectMatch=OpenHistoricalMatch;
             window.AttachArchive(archiveWorkspace);
             window.Scout.OpenSavedMatch=OpenHistoricalMatch;
+            window.Scout.OpenSavedReplay=matchId=>OpenHistoricalMatch(matchId,true);
             window.Scout.SearchPlayers=query=>{window.SelectPage(9);archiveWorkspace.SetQuery(query);};
             window.Scout.OpenLastMatch=()=>{window.SelectPage(8);archiveWorkspace.OpenLast(PlayerInsightEngine.AccountId(localSteamId));};
             SetupAccount();
@@ -146,7 +148,8 @@ namespace DeadlockOverlay {
                 origin==9?L.Choose("← Player search","← Поиск игроков"):origin==10?L.Choose("← My profile","← Мой профиль"):L.Choose("← Match history","← История матчей"),30);
         }
         CancellationTokenSource historicalLookup;
-        async void OpenHistoricalMatch(long match){
+        void OpenHistoricalMatch(long match){OpenHistoricalMatch(match,false);}
+        async void OpenHistoricalMatch(long match,bool replay){
             if(match<=0)return;
             if(historicalLookup!=null)historicalLookup.Cancel();
             var task=new CancellationTokenSource();historicalLookup=task;var token=task.Token;
@@ -164,23 +167,31 @@ namespace DeadlockOverlay {
                 if(active)historicalLookup=null;
                 task.Dispose();
                 if(active&&!closing){
-                    if(result!=null)ShowSavedSummary(result.Summary);
+                    if(result!=null)ShowSavedSummary(result.Summary,replay);
                     else window.Notify(L.Choose("No saved or public records for this match","Нет сохранённых или публичных записей этого матча"));
                 }
             }
         }
         SummaryWindow CreateSummary(MatchSummary summary){
             return new SummaryWindow(summary,memory,(report,player)=>{
-                report.Hide();window.SelectPage(6);Open();
-                window.Scout.OpenHistorical(player.AccountId,player.Name,player.Hero,()=>{if(!report.IsDisposed){report.Show();report.Activate();}});
+                profileReturnWindow=report;report.Hide();window.SelectPage(6);Open();
+                window.Scout.OpenHistorical(player.AccountId,player.Name,player.Hero,()=>{
+                    if(profileReturnWindow==report)profileReturnWindow=null;
+                    if(!report.IsDisposed){report.Show();report.Activate();}
+                });
             },settings);
         }
-        SummaryWindow savedSummaryWindow;
-        void ShowSavedSummary(MatchSummary summary){
-            if(summaryWindow!=null&&!summaryWindow.IsDisposed&&lastSummary==summary){summaryWindow.Show();summaryWindow.Activate();return;}
-            if(savedSummaryWindow!=null&&!savedSummaryWindow.IsDisposed&&savedSummaryWindow.Visible)savedSummaryWindow.UpdateSummary(summary);
-            else savedSummaryWindow=CreateSummary(summary);
-            savedSummaryWindow.Show();savedSummaryWindow.Activate();
+        SummaryWindow savedSummaryWindow,alternateSummaryWindow,profileReturnWindow;
+        void ShowSavedSummary(MatchSummary summary){ShowSavedSummary(summary,false);}
+        void ShowSavedSummary(MatchSummary summary,bool replay){
+            if(summaryWindow!=null&&!summaryWindow.IsDisposed&&lastSummary==summary){if(replay)summaryWindow.Center.OpenReplay();summaryWindow.Show();summaryWindow.Activate();return;}
+            bool alternate=savedSummaryWindow!=null&&savedSummaryWindow==profileReturnWindow&&savedSummaryWindow.MatchId!=summary.MatchId;
+            var target=alternate?alternateSummaryWindow:savedSummaryWindow;
+            if(target==null||target.IsDisposed)target=CreateSummary(summary);
+            else if(target.MatchId!=summary.MatchId||target!=profileReturnWindow)target.UpdateSummary(summary);
+            if(alternate)alternateSummaryWindow=target;else savedSummaryWindow=target;
+            if(replay)target.Center.OpenReplay();
+            target.Show();target.Activate();
         }
         void OpenCounterDetails(){OpenCounterDetails(0,0);}
         void OpenCounterDetails(long account,int hero){if(counterWindow==null||counterWindow.IsDisposed)counterWindow=new CounterAdviceWindow(hudAdvice,settings,()=>SettingsManager.Save(settings));counterWindow.ShowCategory(account,hero);if(!counterWindow.Visible){if(window.Visible)counterWindow.Show(window);else counterWindow.Show();}counterWindow.Activate();}
@@ -336,7 +347,7 @@ namespace DeadlockOverlay {
 #if TEST_FIXTURES
             if(demo!=null){demo.Dispose();demo=null;}
 #endif
-            if(closing)return;closing=true;CancelSteam();scout.Dispose();localSource.Dispose();ownDetector.Dispose();foreach(var handle in handles)handle.Dispose();if(counterWindow!=null)counterWindow.Dispose();if(savedSummaryWindow!=null)savedSummaryWindow.Dispose();if(summaryWindow!=null)summaryWindow.Dispose();hudAdvice.Dispose();if(mapEvents!=null)mapEvents.Dispose();advisor.Dispose();pulse.Stop();pulse.Dispose();if(detector!=null)detector.Dispose();if(real!=null)real.Dispose();hotkey.Dispose();tray.Visible=false;var menu=tray.ContextMenuStrip;tray.Dispose();menu.Dispose();widgets.Dispose();images.Dispose();viewer.Dispose();window.Dispose();
+            if(closing)return;closing=true;CancelSteam();scout.Dispose();localSource.Dispose();ownDetector.Dispose();foreach(var handle in handles)handle.Dispose();if(counterWindow!=null)counterWindow.Dispose();if(savedSummaryWindow!=null)savedSummaryWindow.Dispose();if(alternateSummaryWindow!=null)alternateSummaryWindow.Dispose();if(summaryWindow!=null)summaryWindow.Dispose();hudAdvice.Dispose();if(mapEvents!=null)mapEvents.Dispose();advisor.Dispose();pulse.Stop();pulse.Dispose();if(detector!=null)detector.Dispose();if(real!=null)real.Dispose();hotkey.Dispose();tray.Visible=false;var menu=tray.ContextMenuStrip;tray.Dispose();menu.Dispose();widgets.Dispose();images.Dispose();viewer.Dispose();window.Dispose();
         }
         protected override void Dispose(bool disposing) { if(disposing)Cleanup();base.Dispose(disposing); }
     }

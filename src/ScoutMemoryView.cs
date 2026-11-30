@@ -6,6 +6,7 @@ namespace DeadlockOverlay {
  public sealed partial class ScoutView {
   public PlayerMemory Memory;
   public Action<long> OpenSavedMatch;
+  public Action<long> OpenSavedReplay;
   public Action<string> SearchPlayers;
   public Action OpenLastMatch;
   public long CurrentMatch;

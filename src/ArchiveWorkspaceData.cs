@@ -179,7 +179,7 @@ namespace DeadlockOverlay {
    pulseView.Visible=rows.Length>0&&own.ClientSize.Height>=460*DeviceDpi/96;
    if(more!=null)more.Enabled=filtered.Length>limit;
    historyStatus.Text=selectedAccount==null?T("Choose a Steam profile to see your history.","Выберите профиль Steam для просмотра истории."):
-    Math.Min(filtered.Length,limit)+"/"+filtered.Length+T(" matches · select a row to open the roster"," матчей · выберите строку для просмотра состава");
+    Math.Min(filtered.Length,limit)+"/"+filtered.Length+T(" matches · open Match Review or 2D Replay"," матчей · откройте разбор или 2D-повтор");
    ownStatus.Text=selectedAccount==null?T("Sign in through Steam or choose your profile to browse match history.","Войдите через Steam или укажите свой профиль для просмотра истории."):
     T("Latest available matches ","Последние доступные матчи ")+Math.Min(30,rows.Length)+"/"+rows.Length;
    ownStats.Enabled=selectedAccount!=null;
@@ -234,13 +234,14 @@ namespace DeadlockOverlay {
     }
    }finally{encounterList.EndUpdate();}
   }
-  void OpenChosen(ArchiveList list){var match=Chosen<ArchiveEntry>(list);if(match!=null)ShowMatch(match.Id,match.Local);}
+  void OpenChosen(ArchiveList list,bool replay=false){var match=Chosen<ArchiveEntry>(list);if(match!=null)OpenDirect(match.Id,match.Local,replay);}
+  void OpenDirect(long id,ArchiveMatch saved,bool replay){if(DirectMatch!=null)DirectMatch(id,replay);else ShowMatch(id,saved);}
   void OpenFromHistory(){
    string text=matchId.Text.Trim();
    if(text.Length==0){OpenChosen(historyList);return;}
    long id;
    if(!long.TryParse(text,out id)||id<=0){historyStatus.Text=T("Enter a numeric match ID.","Введите числовой ID матча.");return;}
-   ShowMatch(id,local.FirstOrDefault(m=>m.Id==id));
+   OpenDirect(id,local.FirstOrDefault(m=>m.Id==id),false);
   }
   public void OpenHistorical(long id,ArchiveMatch existing=null,Action back=null){
    returnFromArchive=back;ShowMatch(id,existing);

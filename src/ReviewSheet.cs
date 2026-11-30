@@ -14,6 +14,7 @@ namespace DeadlockOverlay {
   readonly HScrollBar horizontal=new HScrollBar{Dock=DockStyle.Bottom,Visible=false};
   int offset;
   public event Action<Player> Chosen,Compare;
+  public event Action<Player,ReplayEntry> ReplayAt {add{sheet.ReplayAt+=value;}remove{sheet.ReplayAt-=value;}}
   public event Action<int> Sort;
   public int Offset{get{return offset;}set{offset=Math.Max(0,value);Fit();}}
   public MatchReviewBoard(Settings settings,ReviewAssets catalogue){
@@ -61,6 +62,7 @@ namespace DeadlockOverlay {
   readonly List<KeyValuePair<RectangleF,string>> hints=new List<KeyValuePair<RectangleF,string>>();
   readonly List<KeyValuePair<RectangleF,Player>> hits=new List<KeyValuePair<RectangleF,Player>>();
   readonly List<KeyValuePair<RectangleF,int>> columns=new List<KeyValuePair<RectangleF,int>>();
+  readonly List<KeyValuePair<RectangleF,ReplayEntry>> replayLinks=new List<KeyValuePair<RectangleF,ReplayEntry>>();
   MatchSummary summary;
   MatchIntelligence data;
   ReviewCorridorObservation[] observations;
@@ -72,6 +74,7 @@ namespace DeadlockOverlay {
   int graphMetric;
   public int GraphMetric{get{return graphMetric;}set{graphMetric=value;ResetGraphLayer(false);Invalidate();}}
   public event Action<Player> Chosen,Compare;
+  public event Action<Player,ReplayEntry> ReplayAt;
   public event Action<int> Sort;
   public ReviewSheet(Settings settings,ReviewAssets catalogue){
    this.settings=settings;this.catalogue=catalogue;DoubleBuffered=true;ResizeRedraw=true;BackColor=WorkspaceSkin.Background;
@@ -83,7 +86,7 @@ namespace DeadlockOverlay {
   public int ContentHeight{
    get{
     float logical=route=="summary"?(compact?675:W>=1010?655:895):
-     route=="player"?(W>=760?1090:1260):route=="mvp"?970:route=="graphs"?(graphMetric==8?940:graphMetric>0?445:W>=760?940:1550):
+     route=="player"?(W>=760?1260:1430):route=="mvp"?970:route=="graphs"?(graphMetric==8?940:graphMetric>0?445:W>=760?940:1550):
      route=="lanes"?Math.Max(260,84+Lanes().Length*500+ObservationHeight()):640;
     return (int)(logical*Unit);
    }
@@ -100,7 +103,7 @@ namespace DeadlockOverlay {
   }
   protected override void OnPaint(PaintEventArgs e){
    base.OnPaint(e);
-   hints.Clear();hits.Clear();columns.Clear();
+   hints.Clear();hits.Clear();columns.Clear();replayLinks.Clear();
    if(route=="graphs"&&summary!=null&&W>=340){PaintGraphPage(e.Graphics);return;}
    if(summary==null||W<340)return;
    var g=e.Graphics;g.ScaleTransform(Unit,Unit);g.SmoothingMode=SmoothingMode.AntiAlias;
@@ -269,7 +272,7 @@ namespace DeadlockOverlay {
    HoverPlayer(p);
    string tip=GraphTip(e)??hints.Where(h=>h.Key.Contains(p)).Select(h=>h.Value).FirstOrDefault()??"";
    if(tip!=lastTip){lastTip=tip;tips.Hide(this);tips.SetToolTip(this,tip);}
-   Cursor=route=="graphs"?Cursors.Cross:hovered!=null||columns.Any(h=>h.Key.Contains(p))?Cursors.Hand:Cursors.Default;
+   Cursor=route=="graphs"?Cursors.Cross:hovered!=null||columns.Any(h=>h.Key.Contains(p))||replayLinks.Any(h=>h.Key.Contains(p))?Cursors.Hand:Cursors.Default;
   }
   void HoverPlayer(PointF at){
    if(route!="summary"||hits.Count==0)return;
@@ -287,6 +290,7 @@ namespace DeadlockOverlay {
   protected override void OnMouseCaptureChanged(EventArgs e){base.OnMouseCaptureChanged(e);if(!Capture&&graphDragging)GraphUp();}
   protected override void OnMouseClick(MouseEventArgs e){
    base.OnMouseClick(e);var p=new PointF(e.X/Unit,e.Y/Unit);
+   if(e.Button==MouseButtons.Left&&ReplayAt!=null)foreach(var link in replayLinks)if(link.Key.Contains(p)){ReplayAt(primary,link.Value);return;}
    foreach(var header in columns)if(header.Key.Contains(p)&&e.Button==MouseButtons.Left){if(Sort!=null)Sort(header.Value);return;}
    foreach(var pair in hits)if(pair.Key.Contains(p)){
     if(e.Button==MouseButtons.Right){if(Compare!=null)Compare(pair.Value);}

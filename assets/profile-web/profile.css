@@ -23,6 +23,7 @@ h3 {font-size:1rem}
 small, .small {font-size:.84rem;color:var(--muted)}
 strong {font-variant-numeric:tabular-nums}
 img {object-fit:contain}
+.history-actions {display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px}
 #scene {position:fixed;inset:0;pointer-events:none;overflow:hidden;background:
   radial-gradient(ellipse at 87% 8%,#76533655,transparent 53%),
   radial-gradient(ellipse at 15% 58%,#32635742,transparent 58%),#0b1319}

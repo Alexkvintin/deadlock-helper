@@ -149,6 +149,14 @@ static class MatchArchiveTests {
    var list=CardList(browser,"historyList");
    var self=CardList(browser,"ownList");
    Check(CardRows(list,"Items").Count==30&&CardRows(self,"Items").Count==30,"headless personal/archived history page sizes");
+   long opened=0;bool replay=false;
+   typeof(ArchiveWorkspace).GetField("DirectMatch",Hidden).SetValue(browser,(Action<long,bool>)((idValue,replayValue)=>{opened=idValue;replay=replayValue;}));
+   var row=(ListViewItem)CardRows(list,"Items")[0];
+   list.GetType().GetMethod("SelectItem").Invoke(list,new object[]{row});
+   typeof(ArchiveWorkspace).GetMethod("OpenChosen",Hidden).Invoke(browser,new object[]{list,true});
+   Check(opened==((ArchiveEntry)row.Tag).Id&&replay,"history route opens exact match directly in replay");
+   typeof(ArchiveWorkspace).GetMethod("OpenChosen",Hidden).Invoke(browser,new object[]{list,false});
+   Check(opened==((ArchiveEntry)row.Tag).Id&&!replay,"history route opens exact match review directly");
    var raw=ArchiveTransport.Serializer().DeserializeObject(File.ReadAllText(fixture));
    long id=Json.Number(Json.Obj(Json.Get(Json.Obj(raw),"match_info")),"match_id").Value;
    typeof(ArchiveWorkspace).GetMethod("RenderRoster",Hidden).Invoke(browser,new object[]{ArchiveMatch.FromPublic(id,raw)});

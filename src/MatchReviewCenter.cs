@@ -30,7 +30,7 @@ namespace DeadlockOverlay {
   CancellationTokenSource request;
   string route="summary";
   Player primary,secondary;
-  bool compact,descending=true,loaded;
+  bool compact,descending=true,loaded,replayFetchAttempted;
   int sortColumn=3,graphMetric,comparisonMetric=5;
   public string Route{get{return route;}}
   public bool Compact{get{return compact;}}
@@ -53,6 +53,7 @@ namespace DeadlockOverlay {
    hero.Controls.Add(header);hero.Controls.Add(source);
    navigation=Bar();actions=Bar();
    board=new MatchReviewBoard(options,catalogue);board.Chosen+=OpenPlayer;board.Compare+=SelectComparison;board.Sort+=Sort;
+   board.ReplayAt+=(p,entry)=>{if(!summary.Players.Contains(p))return;primary=p;ShowRoute("replay");replay.OpenAt(p,entry.Second,entry);LoadReplayMetadataIfNeeded();};
    replay=new ReviewReplayPane(options,catalogue);replay.PlayerSelected+=p=>{primary=p;if(secondary==primary)secondary=null;};replay.OpenDetails+=OpenPlayer;
    if(openProfile!=null)replay.OpenProfile+=openProfile;
    Controls.Add(host);Controls.Add(actions);Controls.Add(navigation);Controls.Add(hero);
@@ -67,13 +68,13 @@ namespace DeadlockOverlay {
    WorkspaceSkin.ButtonStyle(b,active);b.Height=32;b.Click+=(s,e)=>click();bar.Controls.Add(b);return b;
   }
   static void Clear(FlowLayoutPanel bar){while(bar.Controls.Count>0)bar.Controls[0].Dispose();}
-  protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);if(!loaded)LoadData(false);}
+  protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);if(!loaded)LoadData(route=="replay"&&settings!=null&&settings.Scout.Network);}
   public void UpdateMatch(MatchSummary next){
    var same=summary!=null&&next.MatchId==summary.MatchId;
    var old=primary;var other=secondary;
    summary=next;ranked=next.Rank();
    if(!same)HeroArtResolver.Request(next.Players.Select(p=>p.Hero),settings!=null&&settings.Scout.Network);
-   if(!same){Cancel();CancelCorridors();loaded=false;data=null;replayData=null;corridorEvidence=null;route="summary";scrollPositions.Clear();board.Offset=0;}
+   if(!same){Cancel();CancelCorridors();loaded=false;replayFetchAttempted=false;data=null;replayData=null;corridorEvidence=null;route="summary";scrollPositions.Clear();board.Offset=0;}
    primary=same?Find(old):null;secondary=same?Find(other):null;
    primary=primary??next.Players.FirstOrDefault(p=>p.Local||p.AccountId>0&&p.AccountId==next.OwnerAccount)??ranked.Select(r=>r.Player).FirstOrDefault();
    var prior=legacy;legacy=null;
@@ -103,6 +104,13 @@ namespace DeadlockOverlay {
    secondary=secondary==player?null:player;RefreshActions();
    if(route!="replay")SyncBoard();
   }
+  public void OpenReplay(){ShowRoute("replay");LoadReplayMetadataIfNeeded();}
+  public void OpenReplay(Player player,int? second=null){
+   if(!summary.Players.Contains(player))return;
+   primary=player;if(secondary==primary)secondary=null;
+   ShowRoute("replay");replay.OpenAt(player,second);LoadReplayMetadataIfNeeded();
+  }
+  void LoadReplayMetadataIfNeeded(){if(IsHandleCreated&&request==null&&!replayFetchAttempted&&replayData==null&&settings!=null&&settings.Scout.Network){replayFetchAttempted=true;LoadData(true);}}
   public void SetCompact(bool value){compact=value;RefreshActions();SyncBoard();}
   void Sort(int column){
    if(sortColumn==column)descending=!descending;else{sortColumn=column;descending=column!=0&&column!=1;}
@@ -118,6 +126,7 @@ namespace DeadlockOverlay {
    if(route=="replay"){
     replay.SetMatch(summary,data,replayData,primary);
     ShowContent(replay);
+    LoadReplayMetadataIfNeeded();
    }else if(route=="compare"){
     if(legacy==null){
      legacy=new ReviewDashboard(summary){VisualSettings=settings,Metric=comparisonMetric};
@@ -186,6 +195,7 @@ namespace DeadlockOverlay {
      if(route!="replay"&&primary.AccountId>0&&openProfile!=null)Button(actions,T("Open profile","Открыть профиль"),()=>openProfile(primary));
      if(primary.AccountId>0&&openNote!=null&&route=="player")Button(actions,T("Personal note","Личная заметка"),()=>openNote(primary));
      if(route=="player"&&RecordedDetails!=null)Button(actions,T("Item and event history","История предметов и событий"),()=>RecordedDetails(primary));
+     if(route=="player")Button(actions,T("First event in replay","Первое событие в повторе"),()=>OpenReplay(primary));
     }
     if(route=="compare"){
      Button(actions,T("Player comparison","Сравнить игроков"),()=>{comparisonMetric=5;if(legacy!=null)legacy.Metric=5;RefreshActions();},comparisonMetric==5);
@@ -258,7 +268,7 @@ namespace DeadlockOverlay {
      request=null;job.Dispose();
      if(!IsDisposed){
       SetSource(status);RefreshActions();
-      if(route=="replay")replay.SetMatch(summary,data,replayData,primary);else SyncBoard();
+      if(route=="replay"){replay.SetMatch(summary,data,replayData,primary);if(!fetch)LoadReplayMetadataIfNeeded();}else SyncBoard();
       if(route=="lanes")LoadCorridors();
      }
     }else job.Dispose();
@@ -270,8 +280,9 @@ namespace DeadlockOverlay {
   }
   void HeroArtChanged(){if(IsDisposed||!IsHandleCreated)return;try{BeginInvoke((Action)(()=>{if(IsDisposed)return;board.RefreshCatalogue();replay.Invalidate(true);if(legacy!=null)legacy.Invalidate();}));}catch(InvalidOperationException){}}
   protected override void OnVisibleChanged(EventArgs e){base.OnVisibleChanged(e);if(!Visible)CancelCorridors();else if(route=="lanes")LoadCorridors();}
+  bool disposingReview;
   protected override void Dispose(bool disposing){
-   if(disposing){HeroArtResolver.Changed-=HeroArtChanged;Cancel();CancelCorridors();catalogue.Dispose();board.Dispose();replay.Dispose();if(legacy!=null)legacy.Dispose();}
+   if(disposing&&!disposingReview){disposingReview=true;HeroArtResolver.Changed-=HeroArtChanged;Cancel();CancelCorridors();catalogue.Dispose();if(board.Parent==null)board.Dispose();if(replay.Parent==null)replay.Dispose();if(legacy!=null&&legacy.Parent==null)legacy.Dispose();}
    base.Dispose(disposing);
   }
  }

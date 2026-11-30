@@ -3,10 +3,10 @@
 (() => {
   const bridge = window.chrome?.webview;
   if (!bridge) return;
-  const sections = ["overview", "heroes", "playstyle", "matchups", "laning", "history"];
+  const sections = ["overview", "heroes", "playstyle", "history", "matchups", "laning"];
   const captions = {
     overview:["Overview","Обзор"], heroes:["Heroes","Герои"], playstyle:["Playstyle","Стиль игры"],
-    matchups:["Matchups","Матчапы"], laning:["Laning","Лайнинг"], history:["Match history","История матчей"]
+    matchups:["Opponents","Противники"], laning:["Laning","Лайнинг"], history:["Matches","Матчи"]
   };
   const regions = Object.fromEntries(["scene","toolbar","identity","tabs","scope","content","source"].map(id => [id, document.getElementById(id)]));
   const keys = new Map();
@@ -325,14 +325,18 @@
   }
   function history() {
     const selected = state.selectedMatch;
+    const actions = match => node("div","history-actions",
+      state.canReview?button(pick("Match Review","Разбор матча"),()=>send("review",{match:match.id})):null,
+      state.canReplay?button(pick("2D Replay","2D-повтор"),()=>send("replay",{match:match.id})):null,
+      !state.canReview?button(pick("Details","Детали"),()=>send("match",{match:match.id})):null);
     const header = selected ? panel(selected.name+" · "+result(selected.won)+" · #"+selected.id, node("p","",selected.date+" · "+selected.duration),
-      cards(state.selectedMetrics || []),state.canReview?button(pick("Open Match Review","Открыть разбор"),() => send("review",{match:selected.id})):null) : null;
+      cards(state.selectedMetrics || []),actions(selected)) : null;
     return node("div","",header,panel(pick("Completed matches","Завершённые матчи"),...state.matches.map(m=>node("div","row",
       node("div","cell",image(m.hero,"portrait"),node("div","cut",node("strong","",m.name),node("div","small",[m.date,mode(m.mode),m.duration,m.rank].filter(Boolean).join(" · ")))),
       node("div","history-score",node("small",m.won===true?"badge state-win":m.won===false?"badge state-loss":"badge",result(m.won)),
         node("strong","",number(m.kills,0)+" / "+number(m.deaths,0)+" / "+number(m.assists,0)),
         Number.isFinite(m.souls)?node("small","soul-value",number(m.souls)+" "+pick("souls","душ")):null),
-      button(m.hasDetail?pick("Match stats","Статистика матча"):pick("Details","Детали"),() => send("match",{match:m.id}),m.hasDetail?"":"quiet"))),
+      actions(m))),
       state.matches.length ? null : empty(),
       state.moreHistory?button(pick("Show older matches","Показать более старые матчи"),()=>send("more"),"more-matches"):null));
   }
@@ -355,7 +359,7 @@
     const shared = [state.language,state.generation,state.tab,state.hero,state.mode,state.limit,state.assets,state.scope,state.matches,state.metrics];
     const inputs = {overview:[state.distribution,state.form,state.play],heroes:[state.heroRows,state.form,state.trend,state.economy,state.economyMatch,trend,sort],
       playstyle:[state.play,state.form,state.trend,trend,state.items,state.kills,state.deaths],matchups:[state.personal,state.global,state.globalLoading,state.globalAttempted,state.globalDate,state.network,matchupSort,matchupMin],
-      laning:[state.lanes,state.laneLimit],history:[state.selectedMatch,state.selectedMetrics,state.canReview,state.moreHistory]};
+      laning:[state.lanes,state.laneLimit],history:[state.selectedMatch,state.selectedMetrics,state.canReview,state.canReplay,state.moreHistory]};
     const canCompareGlobal=state.tab==="matchups"&&state.mode&&state.hero&&state.seasonKnown;
     const noData=!state.scope&&!state.matches.length&&!state.global?.length&&!canCompareGlobal;
     update("content",[...shared,...inputs[state.tab],noData,state.status,state.loading],() =>

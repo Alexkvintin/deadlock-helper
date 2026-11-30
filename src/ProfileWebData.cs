@@ -87,7 +87,7 @@ namespace DeadlockOverlay {
     recentHero=recentMain.Id,recentHeroName=LocalSnapshot.HeroName(recentMain.Id),recentGames=recentMain.Games,recentTies=recentMain.Ties,heroHeaderGames=profileSample.Length,
     tags=data.Tags.Select(t=>new{key=t.Key,label=t.Label,reason=t.Reason}).ToArray(),
     likelyParty=historical==null&&party!=null&&Options!=null&&ScoutDecorations.VisibleParty(party,Options)?party.Reason:null,
-    note=memo!=null,notesAvailable=Memory!=null,canReview=OpenSavedMatch!=null,
+    note=memo!=null,notesAvailable=Memory!=null,canReview=OpenSavedMatch!=null,canReplay=OpenSavedReplay!=null,
     noteEditor=WebNotes(row),noteNotice=noteNotice,noticeRevision=noticeRevision,
     loading=details!=null&&details.IsLoading(row.Account)||!data.Profile.Loaded&&data.Profile.Error.Length==0&&Options!=null&&Options.Network,
     status=!data.Profile.Loaded&&data.Profile.Error.Length>0?"error":details==null?"":details.StatusFor(row.Account),network=Options!=null&&Options.Network,scope=sample.Length,
@@ -156,8 +156,9 @@ namespace DeadlockOverlay {
    if(action=="native"){if(UseNativeProfile!=null)UseNativeProfile();return;}
 #endif
    var data=Data(row);
-   if(action=="review"){
-    long id; if(long.TryParse(Json.Str(command,"match"),out id)&&data.History.Any(m=>m.Id==id)&&OpenSavedMatch!=null)OpenSavedMatch(id);
+   if(action=="review"||action=="replay"){
+    var open=action=="review"?OpenSavedMatch:OpenSavedReplay;
+    long id; if(long.TryParse(Json.Str(command,"match"),out id)&&data.History.Any(m=>m.Id==id)&&open!=null)open(id);
     return;
    }
    if(action=="global"&&analyticsTab=="matchups"){GlobalLookup(analyticsMode);return;}

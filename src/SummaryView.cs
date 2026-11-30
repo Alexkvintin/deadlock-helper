@@ -69,6 +69,7 @@ namespace DeadlockOverlay {
         readonly Action<SummaryWindow,Player> openProfile;
         readonly Button exportButton;
         public MatchReviewCenter Center{get;private set;}
+        public string MatchId{get{return current==null?null:current.MatchId;}}
         Panel detailPane;
         MatchSummary current;
         Player detailPlayer;

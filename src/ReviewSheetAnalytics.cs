@@ -93,7 +93,28 @@ namespace DeadlockOverlay {
    DrawIncrements(g,record,new RectangleF(16,710,columns?half:W-32,181));
    DrawDamageSources(g,entry,new RectangleF(columns?32+half:16,columns?710:905,columns?half:W-32,158));
    DrawAbilityDamage(g,entry,new RectangleF(16,columns?905:1075,W-32,170));
+   DrawReplayLinks(g,p,new RectangleF(16,columns?1087:1257,W-32,148));
   }
+  void DrawReplayLinks(Graphics g,Player player,RectangleF box){
+   Plate(g,box,true);
+   WriteText(g,T("Actions on the map","Действия на карте"),17,WorkspaceSkin.Text,box.X+14,box.Y+9,box.Width-28,25,true);
+   if(data==null||Entry(player)==null){WriteText(g,T("Event data unavailable","Данные событий недоступны"),12,WorkspaceSkin.Muted,box.X+14,box.Y+42,box.Width-28,24);return;}
+   if(replayLinkData!=data||replayLinkPlayer!=player||replayCatalogueRevision!=catalogue.CatalogueRevision){
+    replayLinkData=data;replayLinkPlayer=player;replayCatalogueRevision=catalogue.CatalogueRevision;
+    var events=new ReplaySequence(summary,data,catalogue.Get).Entries.Where(e=>e.Actor==player||e.Target==player).ToArray();
+    playerReplayLinks=new[]{events.FirstOrDefault(e=>e.Kill&&e.Actor==player),events.FirstOrDefault(e=>e.Target==player&&e.Category==ReplayCategory.Combat),events.FirstOrDefault(e=>e.Category==ReplayCategory.Acquisition),events.FirstOrDefault(e=>e.Category==ReplayCategory.Sale)}.Where(e=>e!=null).OrderBy(e=>e.Second).ToArray();
+   }
+   if(playerReplayLinks.Length==0){WriteText(g,T("No linked actions recorded","Нет записанных действий игрока"),12,WorkspaceSkin.Muted,box.X+14,box.Y+42,box.Width-28,24);return;}
+   for(int i=0;i<playerReplayLinks.Length;i++){
+    var ev=playerReplayLinks[i];var row=new RectangleF(box.X+10,box.Y+36+i*25,box.Width-20,22);
+    WriteText(g,"↗  "+Clock(ev.Second)+"  ·  "+ev.Label(catalogue.Get),12,ev.Color,row.X+5,row.Y,row.Width-10,row.Height);
+    replayLinks.Add(new KeyValuePair<RectangleF,ReplayEntry>(row,ev));hints.Add(new KeyValuePair<RectangleF,string>(row,T("Open this action in 2D Replay","Открыть это действие в 2D-повторе")));
+   }
+  }
+  MatchIntelligence replayLinkData;
+  Player replayLinkPlayer;
+  int replayCatalogueRevision;
+  ReplayEntry[] playerReplayLinks=new ReplayEntry[0];
   void DrawAbilityDamage(Graphics g,ReviewParticipant entry,RectangleF box){
    Plate(g,box,true);WriteText(g,T("Recorded ability damage","Урон записанных способностей"),17,WorkspaceSkin.Text,box.X+14,box.Y+9,box.Width-28,26,true);
    WriteText(g,T("Exact source names + hero identity · separate from aggregate totals","Точные имена источников и герой · отдельно от общих итогов"),11,WorkspaceSkin.Muted,box.X+14,box.Y+37,box.Width-28,20);
